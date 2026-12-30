@@ -2,6 +2,11 @@
 
 Each one gives the problem, the choice and what it costs.
 
+- **Staying right:** [locks and constraints](#1-locks-explain-constraints-protect), [PostgreSQL only](#2-postgresql-only), [retries](#3-retry-records-live-in-the-same-transaction), [webhooks](#4-webhooks-wait-in-postgresql-not-in-redis)
+- **Staying fast and up:** [cursors](#5-cursors-not-page-numbers), [working without Redis](#6-the-api-works-without-redis), [migrations](#7-migrations-dont-block-writes)
+- **Many companies:** [one database, two walls](#8-many-companies-share-one-database-behind-two-walls), [API keys](#9-an-api-key-never-allows-more-than-its-maker)
+- **The web app:** [tokens stay on the server](#10-the-browser-never-holds-a-token), [live screens](#11-live-messages-only-say-that-something-changed)
+
 ## 1. Locks explain, constraints protect
 
 **Problem:** two people check out the same asset in the same second.
@@ -18,7 +23,7 @@ Locks only work if every piece of code remembers to take them. So the database a
 
 **Choice:** an exclusion constraint on the asset and the time range. PostgreSQL has the operators for this built in, and it holds at any level of traffic.
 
-**Cost:** no SQLite, not even for tests. That's also a gain, because the tests now run on the same database as production. Version 1 had to skip its most important test on SQLite.
+**Cost:** no SQLite, not even for tests. That's also a gain, because the tests now run on the same database as production. The first version had to skip its most important test on SQLite.
 
 ## 3. Retry records live in the same transaction
 
@@ -66,8 +71,48 @@ Assets kept page numbers at first, since 50,000 rows seemed small. Then the load
 
 **Cost:** the migration can't run in one transaction. If it fails halfway, someone has to remove an unfinished index before running it again.
 
+## 8. Many companies share one database, behind two walls
+
+**Problem:** a single forgotten filter would show one company's records to another. In a product for many companies, that's the worst bug there is.
+
+**Choice:** the first wall is the code: every view starts from its own company's records. The second is PostgreSQL's row-level security. Each connection says which company it works for, and the database hides all other rows. Until a connection has said so, it sees no rows at all, so a mistake shows up as missing data and never as someone else's.
+
+Foreign keys include the company too. A check-out can't point at another company's camera, whatever the code does.
+
+**Why not a database per company:** it's the stronger wall, but every migration would run hundreds of times, and connections couldn't be shared. For small companies that's a lot of cost for little gain. A company that needs its own database can still get its own installation.
+
+**Cost:** about a tenth of the throughput, for telling PostgreSQL who's asking. Row-level security also makes the planner guess worse. A list of late items took 20 ms because PostgreSQL misjudged a join, and 7 ms after the list loaded its page first and the items on it afterwards. It protects against our own mistakes, not against someone who can already run SQL: the app itself chooses the company.
+
+## 9. An API key never allows more than its maker
+
+**Problem:** keys outlive the reasons for making them. Someone creates one with full access, then loses their role or leaves, and the key keeps working.
+
+**Choice:** what a key may do is worked out on every request: what it was given, and what its maker may still do now, whichever is less. When its maker leaves the company, the key stops. The table only holds a hash of each key, so a leaked backup gives none away.
+
+**Cost:** one database lookup for every request, where a signed token would need none. It means that revoking works at once.
+
+## 10. The browser never holds a token
+
+**Problem:** a token in the page's storage can be read by any script that gets into the page, for example through a compromised package.
+
+**Choice:** the web app's own server keeps both tokens in cookies that scripts can't read. It passes the browser's requests on to the API and adds the token on the way. It also renews tokens shortly before they run out, so no page has to deal with that, and it refuses changes that another website asks for.
+
+Two tabs often renew at the same moment with the same token, and a renewal token only works once. So for 20 seconds the API gives the same answer to the same token, instead of signing the second tab out.
+
+**Cost:** every request makes one more hop, about 3 ms. Other programs skip it and use the API directly.
+
+## 11. Live messages only say that something changed
+
+**Problem:** when someone returns a camera, everyone else's board should show it. Sending the new data over the live connection means checking again who may see what, and a screen that missed one message would stay wrong.
+
+**Choice:** a message says "camera 7 is available", and nothing about who did it. The board changes at once, and the rest is loaded from the API, with its usual rules. Each screen waits a random moment first, so a thousand of them don't ask in the same instant. After any gap, a screen simply loads everything again.
+
+Browsers can't send a header when they open a WebSocket, and a token in the address would end up in log files. So the page first asks for a ticket that only opens a live connection, and only within 30 seconds.
+
+**Cost:** one extra request per change and screen. In return, there's one set of access rules instead of two.
+
 ## What it doesn't do
 
-- **One company only.** Several companies would need a tenant on every table and in every query.
 - **Webhook receivers share workers.** One that's slow to answer can delay the others. Separate queues per receiver would fix that.
 - **Workers don't have metrics of their own.** `/metrics` reads the webhook backlog from the database instead, which is what an alert would need.
+- **The board stops at 2,000 items.** A larger company gets the first 2,000 and a link to the full list.

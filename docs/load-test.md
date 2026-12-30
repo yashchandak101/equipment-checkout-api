@@ -2,75 +2,66 @@
 
 ## Setup
 
-- **Data:** 2 million check-outs over three years, 50,000 assets, 5,000 employees and 2,000 accounts. 10,000 check-outs are open, a third of them overdue.
+- **Data:** 20 companies with 2 million check-outs over three years, 50,000 items, 5,000 people and 2,000 accounts. One company is much bigger than the others, as in real life: it has half of everything. 10,000 items are out, a third of them late.
 - **Machine:** one virtual server with 2 cores (2.3 GHz) and 7 GB of memory. It ran the API, PostgreSQL 16, Redis and the simulated users together, so they competed for the same two cores.
 - **API:** 3 Gunicorn processes with 4 threads each. PostgreSQL used its default settings.
-- **Version 1** is commit `2b67bba`, with its own settings: 3 processes without threads. Both versions had the same data and the same traffic.
 
 ## One request at a time
 
-Middle value of 10 to 40 requests.
+Middle value of 25 requests, for the company with a million check-outs.
 
-| Request | Version 1 | Now |
+| Request | Time | Size |
 |---|---:|---:|
-| Newest check-outs | 1,082 ms | 5 ms |
-| Check-outs, 1 million rows back | 2,850 ms | 5 ms |
-| Overdue report | 102 ms, 762 KB | 5 ms, 4 KB a page |
-| Asset search | 28 ms | 4 ms |
-| Available assets | 14 ms | 5 ms |
-| One asset with its holder | 10 ms | 5 ms |
-| One employee's totals | 10 ms | 5 ms |
+| Newest check-outs | 8 ms | 5 KB |
+| Check-outs from two years ago | 8 ms | 6 KB |
+| Late items | 7 ms | 4 KB |
+| Search for an item | 7 ms | 5 KB |
+| One item and who has it | 7 ms | under 1 KB |
+| One person's totals | 5 ms | under 1 KB |
+| Numbers for the dashboard | 12 ms | under 1 KB |
+| The board, with 2,000 items | 54 ms | 337 KB |
 
-What made the difference:
+The first version of this project served one company, without these indexes. Its newest check-outs took 1,082 ms, and a page from far back took 2,850 ms. What made the difference:
 
-- **An index in the order of the list, and cursors.** PostgreSQL reads 21 rows instead of sorting 2 million.
-- **Small indexes for open check-outs.** They hold 10,000 rows and stay small, however long the history gets.
-- **Pages for the overdue report.** Version 1 sent all 3,673 rows at once.
-- **A connection pool.** Version 1 opened a new database connection for every request.
+- **An index in the order of the list, and cursors.** PostgreSQL reads 21 rows instead of sorting a million.
+- **Small indexes for items that are out.** They hold 10,000 rows and stay small, however long the history gets.
+- **A connection pool.** The first version opened a new database connection for every request.
 
-## 40 managers at once
+## Many people at once
 
-They list check-outs, open the overdue report, look up assets and people, and lend items.
-
-| | Version 1 | Now (three runs) |
-|---|---:|---:|
-| Requests answered per second | 2.5 | 45 to 46 |
-| Typical response | 15 s | 10 ms |
-| 95% answered within | 19 s | 20 to 22 ms |
-| Errors | 0 | 0 |
-
-Version 1 couldn't keep up, so requests waited in line. The new version answered everything these 40 people asked for, so this doesn't show its limit. The next test does.
-
-## A realistic mix
-
-Nine in ten are members who browse, check out, return and book. The others are managers.
+One in twenty is a manager. They browse, look at items, check out, return, book and cancel, and the managers open the report of late items. Each row is one minute.
 
 | People | Requests per second | Typical | 95% within | 99% within | Errors |
 |---:|---:|---:|---:|---:|---:|
-| 50 | 57 | 13 ms | 30 ms | 380 ms | 0 |
-| 100 | 114 | 15 to 17 ms | 45 to 48 ms | 84 to 140 ms | 0 |
-| 150 | 169 | 20 ms | 78 ms | 170 ms | 0 |
-| 200 | 203 | 96 ms | 340 ms | 560 ms | 0 |
-| 250 | 199 | 390 ms | 790 ms | 1,000 ms | 0 |
+| 50 | 57 | 16 ms | 140 ms | 380 ms | 0 |
+| 100 | 111 | 21 ms | 75 ms | 520 ms | 0 |
+| 150 | 156 | 47 ms | 230 ms | 820 ms | 0 |
+| 200 | 181 | 190 ms | 580 ms | 1,000 ms | 0 |
+| 250 | 186 | 280 ms | 1,300 ms | 1,600 ms | 0 |
 
-The limit on this machine is about 200 requests a second. Both cores are fully busy by then, mostly with Python. More web processes on more cores is the next step.
+The limit on this machine is about 185 requests a second. Both cores are fully busy by then, mostly with Python. More processes on more cores is the next step.
 
-Afterwards, a check of the whole database found no asset with two open check-outs, and every asset's status was right.
+With one company and without row-level security, the limit was about 200. So keeping companies apart costs about a tenth.
 
-## Changing the table while it's in use
+Afterwards, a check of the whole database found every item's status right, and no check-out that mixed two companies.
 
-A script kept writing to the check-out table while the migration ran on 2 million rows. Three runs each.
+## Changing a table while it's in use
+
+A script kept writing to the check-out table while a migration added indexes and rules to 2 million rows. Three runs each.
 
 | Migration | Took | Longest wait for a write |
 |---|---:|---:|
 | The one Django generates | 5.2 to 5.9 s | 2.4 to 2.6 s |
-| The one in this repository | 6.3 to 6.7 s | 0.2 to 0.3 s |
+| The one in this repository (`core/0003`) | 6.3 to 6.7 s | 0.2 to 0.3 s |
+
+Moving 2 million check-outs into their company (`core/0005`) took 40 seconds and does block the table. It only runs once.
 
 ## Run it yourself
 
-You need PostgreSQL and Redis, an empty database, and `.env` copied from `.env.example`.
+You need PostgreSQL and Redis, an empty database, and `backend/.env` copied from `backend/.env.example`.
 
 ```bash
+cd backend
 pip install -r requirements-dev.txt
 python manage.py migrate
 python manage.py seed_load_data        # about a minute

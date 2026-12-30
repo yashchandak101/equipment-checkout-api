@@ -1,61 +1,14 @@
-# Equipment Check-Out API
+# Kitroom
 
 [![CI](../../actions/workflows/ci.yml/badge.svg)](../../actions/workflows/ci.yml)
 
-An API for companies that lend equipment to their staff, such as cameras, laptops, sensors and vans. People check items out, return them and book them ahead. Managers see what's overdue and who had what.
+Kitroom keeps track of the equipment that a company shares: cameras, laptops, survey gear, vans. People check items out, return them and book them ahead. Everyone sees what's out, who has it and what's late.
 
-Storing that is easy. The hard part is staying right when two people ask for the same item in the same second, when a phone loses its connection halfway, or when a server dies.
+![The board: every item hangs in its place, and a tag shows who has the ones that are out](docs/images/board.webp)
 
-Built with Python 3.14, Django 6.1, Django REST Framework, PostgreSQL 16, Redis, Celery and Docker.
+The board works like a tool wall in a workshop. What's here hangs in its place. What isn't leaves its painted shadow behind, with a tag that says who has it. When someone takes something, every open screen changes at once.
 
-## What it guarantees
-
-| When this happens | You get | Because of |
-|---|---|---|
-| 20 people ask for the same item at once | One check-out and 19 clear refusals | Row locks, backed by a [unique index](core/models.py) |
-| Two bookings overlap | A refusal from PostgreSQL itself | An [exclusion constraint](core/models.py) on asset and time |
-| An app sends the same request twice | The first answer again, and one check-out | [Idempotency keys](common/idempotency.py) saved with the change |
-| A worker dies while sending a webhook | Another worker sends it | A [transactional outbox](events/deliveries.py) in PostgreSQL |
-| Redis hangs | Check-outs that still work, and webhooks that wait | Short timeouts and a [circuit breaker](common/breaker.py) |
-| A webhook points at an internal address | Nothing is sent | An [address check](events/transport.py) that also stops DNS tricks |
-| Someone asks for a colleague's records | "Not found" | [Access rules](core/access.py) in every query |
-
-[The tests](tests) cover every row, on real PostgreSQL and Redis. [Design decisions](docs/decisions.md) explains the choices and what they cost.
-
-## How fast it is
-
-With 2 million check-outs, on one 2-core machine that also ran the database and the simulated users:
-
-| | Version 1 | Now |
-|---|---:|---:|
-| Newest check-outs | 1,082 ms | 5 ms |
-| Check-outs 1 million rows back | 2,850 ms | 5 ms |
-| Typical response with 40 people at once | 15 s | 10 ms |
-| Longest blocked write while upgrading the table | 2.6 s | 0.3 s |
-
-A realistic mix from 100 people runs at 114 requests a second, with 95% answered within 48 ms and no errors. The [load test](docs/load-test.md) has the method, the limits and how to run it yourself.
-
-## How it fits together
-
-```mermaid
-flowchart TD
-    app([App or kiosk]) -->|check out| api[API]
-    api -->|"check-out, event and webhook,<br/>all in one transaction"| db[(PostgreSQL)]
-    api -.->|wake up| redis[(Redis)]
-    scheduler[Scheduler] -->|every 15 seconds| redis
-    redis --> worker[Worker]
-    worker <-->|"claim what's due,<br/>save the result"| db
-    worker -->|signed webhook| other([Other systems])
-```
-
-The dotted line is only a shortcut. If Redis is down, webhooks wait in PostgreSQL and go out once it's back.
-
-| Folder | What's in it |
-|---|---|
-| `core` | Assets, employees, check-outs and bookings. The rules are in `services.py` |
-| `events` | The history of every asset, and webhooks |
-| `common` | Idempotency keys, errors, rate limits, logs and health checks |
-| `loadtest` | Simulated users, and a test that writes during a migration |
+Storing all that is easy. The hard part is staying right when two people ask for the same item in the same second, when a phone loses its connection halfway, when a server dies, or when a hundred companies share one database.
 
 ## Try it
 
@@ -65,7 +18,7 @@ cd equipment-checkout-api
 docker compose up --build
 ```
 
-Open http://localhost:8000/api/v1/docs/. It starts with demo data and four accounts: `asha`, `rohan`, `priya` and `manager`, all with the password `demo-password`. Send one to `POST /auth/token/`, then press Authorize and paste the `access` token.
+Open http://localhost:3000 and press **Open a demo company**. You get 60 items, 8 people and 90 days of history to play with. "See it as someone else" shows what a manager or a member sees.
 
 Then break it on purpose:
 
@@ -74,51 +27,77 @@ docker compose pause redis      # Redis stops answering. Check-outs still work.
 docker compose unpause redis    # Webhooks that waited go out within 15 seconds.
 ```
 
-## Endpoints
+The API has [its own pages](http://localhost:8000/api/v1/docs/), where you can try every request.
 
-Everything is under `/api/v1/`.
+## What it guarantees
+
+| When this happens | You get | Because of |
+|---|---|---|
+| 20 people ask for the same item at once | One check-out and 19 clear refusals | Row locks, backed by a [unique index](backend/core/models.py) |
+| Two bookings overlap | A refusal from PostgreSQL itself | An [exclusion constraint](backend/core/models.py) on item and time |
+| A query forgets to filter by company | Nothing, instead of someone else's data | [Row-level security](backend/companies/rls.py) in PostgreSQL |
+| An app sends the same request twice | The first answer again, and one check-out | [Idempotency keys](backend/common/idempotency.py) saved with the change |
+| A worker dies while sending a webhook | Another worker sends it | A [transactional outbox](backend/events/deliveries.py) in PostgreSQL |
+| Redis hangs | Check-outs that still work, and webhooks that wait | Short timeouts and a [circuit breaker](backend/common/breaker.py) |
+| A live connection drops | A screen that reconnects and catches up | [One hub per process](backend/live/hub.py), and a reload after every gap |
+| A script gets into the page | No tokens to steal | [Cookies that scripts can't read](web/src/proxy.ts), and a strict content policy |
+
+[The tests](backend/tests) cover these on real PostgreSQL and Redis. [Design decisions](docs/decisions.md) explains the choices and what they cost.
+
+## How it fits together
+
+```mermaid
+flowchart TD
+    browser([Browser]) -->|pages and requests| web["Web app<br/>Next.js"]
+    browser <-->|live changes| live["Live server<br/>Django Channels"]
+    programs([Other programs]) -->|API keys| api
+    web -->|adds the access token| api["API<br/>Django REST Framework"]
+    api -->|"check-out, event and webhook,<br/>all in one transaction"| db[("PostgreSQL<br/>row-level security")]
+    api -.->|"something changed"| redis[(Redis)]
+    redis -.-> live
+    redis -.->|wake up| worker["Workers<br/>Celery"]
+    worker <-->|"claim what's due,<br/>save the result"| db
+    worker -->|signed webhooks| other([Other systems])
+```
+
+Dotted lines are only shortcuts. If Redis is down, screens stop updating by themselves and webhooks wait in PostgreSQL, but nothing is lost.
+
+| Folder | What's in it |
+|---|---|
+| [`backend/core`](backend/core) | Equipment, check-outs and bookings. The rules are in `services.py` |
+| [`backend/companies`](backend/companies) | Companies, people, roles, API keys, and the walls between companies |
+| [`backend/events`](backend/events) | The history of everything, and webhooks |
+| [`backend/live`](backend/live) | Tells open screens what changed |
+| [`backend/common`](backend/common) | Idempotency keys, errors, rate limits, logs and health checks |
+| [`web`](web) | The web app: Next.js, TypeScript, TanStack Query and Tailwind |
+| [`deploy`](deploy) | What a server needs |
+
+## How fast it is
+
+With 20 companies and 2 million check-outs, on one 2-core machine that also ran the database and the simulated users:
 
 | | |
-|---|---|
-| `POST /auth/token/`, `/auth/token/refresh/` | Sign in, or stay signed in |
-| `GET /assets/`, `/assets/{id}/` | Find assets and see who has one |
-| `GET /assets/{id}/schedule/` | When an asset is taken |
-| `GET /checkouts/`, `POST /checkouts/` | See check-outs, or check something out |
-| `POST /checkouts/{id}/return/` | Return it |
-| `GET /reservations/`, `POST /reservations/` | See bookings, or book ahead |
-| `POST /reservations/{id}/cancel/` | Cancel a booking |
-| `GET /employees/{code}/summary/` | One person's totals |
-| **Managers only** | |
-| `POST /assets/`, `/assets/{id}/finish-maintenance/` | Add an asset, or put it back in use |
-| `GET /assets/{id}/history/` | Everything that happened to an asset |
-| `GET /reports/overdue/` | What's late, longest first |
-| `/webhooks/`, `/webhook-deliveries/` | Tell other systems, and see what arrived |
-| **For machines** | |
-| `GET /health/live/`, `/health/ready/` | Restart it? Send it traffic? |
-| `GET /metrics` (not under `/api/v1/`) | Numbers for Prometheus |
+|---|---:|
+| Newest check-outs of a company with a million of them | 8 ms |
+| The same, two years back | 8 ms |
+| Everything on the board, for 2,000 items | 54 ms |
+| 100 people at once, typical response | 21 ms |
+| 100 people at once, 95% answered within | 75 ms |
 
-Members act for themselves. Managers can act for anyone.
-
-Every error has the same shape ([RFC 9457](https://www.rfc-editor.org/rfc/rfc9457)), with a `code` that programs can rely on:
-
-```json
-{
-  "title": "Conflict",
-  "status": 409,
-  "code": "asset_reserved",
-  "detail": "This asset is booked from 14 Jan 2027, 09:00 UTC."
-}
-```
+The [load test](docs/load-test.md) has the method, the limits and how to run it yourself.
 
 ## Tests
 
 ```bash
-pip install -r requirements-dev.txt
-pytest          # needs PostgreSQL and Redis, see .env.example
+cd backend && pip install -r requirements-dev.txt && pytest   # needs PostgreSQL and Redis
+cd web && npm ci && npm test
+npm run e2e                                                   # needs docker compose up
 ```
 
 - **Races:** up to 20 threads go for the same record at the same instant, each on its own database connection.
 - **Random sequences:** [Hypothesis](https://hypothesis.readthedocs.io) invents hundreds of series of check-outs, returns and bookings, and checks the rules after every step.
-- **From the outside:** CI starts the whole stack in Docker and uses it like a client would. Then it freezes Redis and does that again.
+- **Walls between companies:** every address in the API is asked for another company's records, and has to answer "not found".
+- **In a real browser:** Chrome does what people do, on a desktop and a phone, checks that another screen follows, and looks for barriers for people with disabilities.
+- **From the outside:** CI starts everything in Docker, uses it like a client would, freezes Redis, and does that again.
 
-CI also checks style, types, missing migrations and production settings, and needs 90% coverage. When it passes on `main`, a Docker image tagged with the commit goes to GitHub's registry.
+CI also checks style, types, missing migrations, production settings, and that the web app's types match the API. It needs 90% coverage. When it passes on `main`, Docker images tagged with the commit go to GitHub's registry.
