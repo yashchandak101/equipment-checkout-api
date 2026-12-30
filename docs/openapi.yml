@@ -1,0 +1,3257 @@
+openapi: 3.0.3
+info:
+  title: Kitroom API
+  version: 3.0.0
+  description: 'Tracks a company''s equipment: who has it, who booked it and what''s
+    late.'
+paths:
+  /api/v1/activity/:
+    get:
+      operationId: activity_list
+      description: Everything that happened in the company, newest first. Managers
+        only.
+      parameters:
+      - name: cursor
+        required: false
+        in: query
+        description: The pagination cursor value.
+        schema:
+          type: string
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      - in: query
+        name: type
+        schema:
+          type: string
+          enum:
+          - api_key.created
+          - api_key.revoked
+          - asset.added
+          - asset.changed
+          - asset.maintenance_finished
+          - assets.imported
+          - checkout.created
+          - checkout.overdue
+          - checkout.returned
+          - company.created
+          - person.added
+          - person.changed
+          - person.invited
+          - person.joined
+          - reservation.cancelled
+          - reservation.created
+          - reservation.expired
+        description: |-
+          * `checkout.created` - Checked out
+          * `checkout.returned` - Returned
+          * `checkout.overdue` - Overdue
+          * `reservation.created` - Booked
+          * `reservation.cancelled` - Booking cancelled
+          * `reservation.expired` - Booking not collected
+          * `asset.maintenance_finished` - Maintenance finished
+          * `asset.added` - Added
+          * `asset.changed` - Changed
+          * `assets.imported` - Imported from a file
+          * `company.created` - Company created
+          * `person.added` - Person added
+          * `person.invited` - Person invited
+          * `person.joined` - Person joined
+          * `person.changed` - Person changed
+          * `api_key.created` - API key created
+          * `api_key.revoked` - API key revoked
+      tags:
+      - activity
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedEventList'
+          description: ''
+  /api/v1/api-keys/:
+    get:
+      operationId: api_keys_list
+      description: Keys that let other programs use the API as you. Owners only.
+      parameters:
+      - name: cursor
+        required: false
+        in: query
+        description: The pagination cursor value.
+        schema:
+          type: string
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      tags:
+      - api-keys
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedApiKeyList'
+          description: ''
+    post:
+      operationId: api_keys_create
+      description: Makes a key. The answer holds the key itself, which isn't shown
+        again.
+      tags:
+      - api-keys
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApiKeyRequest'
+        required: true
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NewApiKey'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A rule refused this. `code` says which one.
+  /api/v1/api-keys/{id}/:
+    delete:
+      operationId: api_keys_destroy
+      description: Stops a key from working, right away.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this api key.
+        required: true
+      tags:
+      - api-keys
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '204':
+          description: No response body
+  /api/v1/assets/:
+    get:
+      operationId: assets_list
+      description: 'The first wall between companies: a view only starts from its
+        own company''s records.'
+      parameters:
+      - in: query
+        name: category
+        schema:
+          type: string
+      - name: cursor
+        required: false
+        in: query
+        description: The pagination cursor value.
+        schema:
+          type: string
+      - in: query
+        name: location
+        schema:
+          type: string
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - AVAILABLE
+          - CHECKED_OUT
+          - MAINTENANCE
+        description: |-
+          * `AVAILABLE` - Available
+          * `CHECKED_OUT` - Checked out
+          * `MAINTENANCE` - Maintenance
+      tags:
+      - assets
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedAssetList'
+          description: ''
+    post:
+      operationId: assets_create
+      description: Adds an asset. Managers only.
+      tags:
+      - assets
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssetRequest'
+        required: true
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Asset'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A rule refused this. `code` says which one.
+  /api/v1/assets/{asset_id}/history/:
+    get:
+      operationId: assets_history_list
+      description: Everything that ever happened to an asset, newest first. Managers
+        only.
+      parameters:
+      - in: path
+        name: asset_id
+        schema:
+          type: integer
+        required: true
+      - name: cursor
+        required: false
+        in: query
+        description: The pagination cursor value.
+        schema:
+          type: string
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      tags:
+      - assets
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedEventList'
+          description: ''
+  /api/v1/assets/{id}/:
+    get:
+      operationId: assets_retrieve
+      description: 'The first wall between companies: a view only starts from its
+        own company''s records.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this asset.
+        required: true
+      tags:
+      - assets
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssetDetail'
+          description: ''
+    patch:
+      operationId: assets_partial_update
+      description: Changes an asset's details. Managers only.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this asset.
+        required: true
+      tags:
+      - assets
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedAssetRequest'
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Asset'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A rule refused this. `code` says which one.
+  /api/v1/assets/{id}/finish-maintenance/:
+    post:
+      operationId: assets_finish_maintenance_create
+      description: Makes an asset available again after maintenance. Managers only.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this asset.
+        required: true
+      tags:
+      - assets
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Asset'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A rule refused this. `code` says which one.
+  /api/v1/assets/{id}/schedule/:
+    get:
+      operationId: assets_schedule_list
+      description: When the asset is taken, without saying by whom. Useful before
+        booking it.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this asset.
+        required: true
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      tags:
+      - assets
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/BusyPeriod'
+          description: ''
+  /api/v1/assets/export/:
+    get:
+      operationId: assets_export_retrieve
+      description: All equipment as a file, with the same columns that the import
+        reads.
+      parameters:
+      - in: query
+        name: file_type
+        schema:
+          type: string
+          enum:
+          - csv
+          - xlsx
+          default: xlsx
+      tags:
+      - assets
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+          description: ''
+  /api/v1/assets/import/:
+    post:
+      operationId: assets_import_create
+      description: Adds equipment from a file. If any row has a problem, nothing is
+        saved.
+      tags:
+      - assets
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ImportInputRequest'
+        required: true
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Imported'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A rule refused this. `code` says which one.
+  /api/v1/auth/switch/:
+    post:
+      operationId: auth_switch_create
+      description: Tokens for another company you belong to.
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SwitchInputRequest'
+        required: true
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SignedIn'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A rule refused this. `code` says which one.
+  /api/v1/auth/token/:
+    post:
+      operationId: auth_token_create
+      description: Exchanges an email and password for tokens.
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SignInInputRequest'
+        required: true
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SignedIn'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A rule refused this. `code` says which one.
+  /api/v1/auth/token/refresh/:
+    post:
+      operationId: auth_token_refresh_create
+      description: |-
+        Exchanges a refresh token for a new pair. The old one stops working.
+
+        Two browser tabs often do this at the same moment with the same token. The second one
+        would be refused and sign the person out. So for a few seconds, the same token gets the
+        same answer again.
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TokenRefreshRequest'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenRefresh'
+          description: ''
+  /api/v1/board/:
+    get:
+      operationId: board_retrieve
+      description: Every item at once, for drawing the equipment room on one screen.
+      tags:
+      - board
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Board'
+          description: ''
+  /api/v1/categories/:
+    get:
+      operationId: categories_list
+      description: A short list that everyone in the company sees and managers keep
+        up to date.
+      parameters:
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      tags:
+      - categories
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Category'
+          description: ''
+    post:
+      operationId: categories_create
+      description: A short list that everyone in the company sees and managers keep
+        up to date.
+      tags:
+      - categories
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CategoryRequest'
+        required: true
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Category'
+          description: ''
+  /api/v1/categories/{id}/:
+    patch:
+      operationId: categories_partial_update
+      description: A short list that everyone in the company sees and managers keep
+        up to date.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this category.
+        required: true
+      tags:
+      - categories
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedCategoryRequest'
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Category'
+          description: ''
+    delete:
+      operationId: categories_destroy
+      description: A short list that everyone in the company sees and managers keep
+        up to date.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this category.
+        required: true
+      tags:
+      - categories
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '204':
+          description: No response body
+  /api/v1/checkouts/:
+    get:
+      operationId: checkouts_list
+      description: 'The first wall between companies: a view only starts from its
+        own company''s records.'
+      parameters:
+      - in: query
+        name: asset_tag
+        schema:
+          type: string
+      - name: cursor
+        required: false
+        in: query
+        description: The pagination cursor value.
+        schema:
+          type: string
+      - in: query
+        name: employee_code
+        schema:
+          type: string
+      - in: query
+        name: late
+        schema:
+          type: boolean
+        description: Still out, and past the due date.
+      - in: query
+        name: open
+        schema:
+          type: boolean
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      tags:
+      - checkouts
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedCheckOutList'
+          description: ''
+    post:
+      operationId: checkouts_create
+      description: Checks out an asset, for yourself or (as a manager) for someone
+        else.
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        description: 'A unique value, such as a UUID. Repeating a request with the
+          same key is safe for 24 hours: you get the first answer again and nothing
+          happens twice.'
+      tags:
+      - checkouts
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CheckOutInputRequest'
+        required: true
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CheckOut'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A rule refused this. `code` says which one.
+  /api/v1/checkouts/{id}/:
+    get:
+      operationId: checkouts_retrieve
+      description: 'The first wall between companies: a view only starts from its
+        own company''s records.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this check out.
+        required: true
+      tags:
+      - checkouts
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CheckOut'
+          description: ''
+  /api/v1/checkouts/{id}/return/:
+    post:
+      operationId: checkouts_return_create
+      description: Returns an asset, and sends it to maintenance if it needs repair.
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        description: 'A unique value, such as a UUID. Repeating a request with the
+          same key is safe for 24 hours: you get the first answer again and nothing
+          happens twice.'
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this check out.
+        required: true
+      tags:
+      - checkouts
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReturnInputRequest'
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CheckOut'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A rule refused this. `code` says which one.
+  /api/v1/company/:
+    get:
+      operationId: company_retrieve
+      tags:
+      - company
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Company'
+          description: ''
+    patch:
+      operationId: company_partial_update
+      description: Changes the company's name, time zone or lending rules. Owners
+        only.
+      tags:
+      - company
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedCompanyRequest'
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Company'
+          description: ''
+  /api/v1/dashboard/:
+    get:
+      operationId: dashboard_retrieve
+      description: The numbers for the first screen. Members get their own, managers
+        the whole company's.
+      tags:
+      - dashboard
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Dashboard'
+          description: ''
+  /api/v1/demo/:
+    post:
+      operationId: demo_create
+      description: A company of your own to try, full of example data. It's erased
+        after a day.
+      tags:
+      - demo
+      security:
+      - {}
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SignedIn'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A rule refused this. `code` says which one.
+  /api/v1/demo/person/:
+    post:
+      operationId: demo_person_create
+      description: Shows a demo company the way someone else in it sees it. Real companies
+        don't have this.
+      tags:
+      - demo
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DemoPersonInputRequest'
+        required: true
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SignedIn'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A rule refused this. `code` says which one.
+  /api/v1/employees/:
+    get:
+      operationId: employees_list
+      description: The people in your company.
+      parameters:
+      - name: cursor
+        required: false
+        in: query
+        description: The pagination cursor value.
+        schema:
+          type: string
+      - in: query
+        name: is_active
+        schema:
+          type: boolean
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - in: query
+        name: role
+        schema:
+          type: string
+          enum:
+          - MANAGER
+          - MEMBER
+          - OWNER
+        description: |-
+          * `OWNER` - Owner
+          * `MANAGER` - Manager
+          * `MEMBER` - Member
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      tags:
+      - employees
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedEmployeeList'
+          description: ''
+    post:
+      operationId: employees_create
+      description: Adds someone. Invite them afterwards if they should sign in themselves.
+      tags:
+      - employees
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmployeeRequest'
+        required: true
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Employee'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A rule refused this. `code` says which one.
+  /api/v1/employees/{employee_code}/:
+    get:
+      operationId: employees_retrieve
+      description: The people in your company.
+      parameters:
+      - in: path
+        name: employee_code
+        schema:
+          type: string
+        required: true
+      tags:
+      - employees
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Employee'
+          description: ''
+    patch:
+      operationId: employees_partial_update
+      description: Changes someone's details. Only an owner can change a role.
+      parameters:
+      - in: path
+        name: employee_code
+        schema:
+          type: string
+        required: true
+      tags:
+      - employees
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedEmployeeRequest'
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Employee'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A rule refused this. `code` says which one.
+  /api/v1/employees/{employee_code}/invite/:
+    post:
+      operationId: employees_invite_create
+      description: Emails a link to join. An earlier link stops working.
+      parameters:
+      - in: path
+        name: employee_code
+        schema:
+          type: string
+        required: true
+      tags:
+      - employees
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invitation'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A rule refused this. `code` says which one.
+  /api/v1/employees/{employee_code}/summary/:
+    get:
+      operationId: employees_summary_retrieve
+      description: One employee's totals. Members can only see their own.
+      parameters:
+      - in: path
+        name: employee_code
+        schema:
+          type: string
+        required: true
+      tags:
+      - employees
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmployeeSummary'
+          description: ''
+  /api/v1/health/live/:
+    get:
+      operationId: health_live_retrieve
+      description: Is the process running? If this fails, restart it.
+      tags:
+      - health
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Live'
+          description: ''
+  /api/v1/health/ready/:
+    get:
+      operationId: health_ready_retrieve
+      description: |-
+        Can this process handle requests? If this fails, stop sending it traffic.
+
+        Only the database decides that. Without Redis, check-outs still work.
+      tags:
+      - health
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ready'
+          description: ''
+  /api/v1/invitations/accept/:
+    post:
+      operationId: invitations_accept_create
+      description: Joins the company and signs you in.
+      tags:
+      - invitations
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AcceptInvitationInputRequest'
+        required: true
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SignedIn'
+          description: ''
+        '410':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A rule refused this. `code` says which one.
+  /api/v1/invitations/preview/:
+    post:
+      operationId: invitations_preview_create
+      description: What an invitation is for, before you accept it.
+      tags:
+      - invitations
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InvitationTokenInputRequest'
+        required: true
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvitationPreview'
+          description: ''
+        '410':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A rule refused this. `code` says which one.
+  /api/v1/live/ticket/:
+    post:
+      operationId: live_ticket_create
+      description: A ticket to open `/ws/live/?ticket=...`, which sends every change
+        as it happens.
+      tags:
+      - live
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LiveTicket'
+          description: ''
+  /api/v1/locations/:
+    get:
+      operationId: locations_list
+      description: A short list that everyone in the company sees and managers keep
+        up to date.
+      parameters:
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      tags:
+      - locations
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Location'
+          description: ''
+    post:
+      operationId: locations_create
+      description: A short list that everyone in the company sees and managers keep
+        up to date.
+      tags:
+      - locations
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LocationRequest'
+        required: true
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Location'
+          description: ''
+  /api/v1/locations/{id}/:
+    patch:
+      operationId: locations_partial_update
+      description: A short list that everyone in the company sees and managers keep
+        up to date.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this location.
+        required: true
+      tags:
+      - locations
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedLocationRequest'
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Location'
+          description: ''
+    delete:
+      operationId: locations_destroy
+      description: A short list that everyone in the company sees and managers keep
+        up to date.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this location.
+        required: true
+      tags:
+      - locations
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '204':
+          description: No response body
+  /api/v1/me/:
+    get:
+      operationId: me_retrieve
+      description: Who you are, what you may do, and which companies you can switch
+        to.
+      tags:
+      - me
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Me'
+          description: ''
+  /api/v1/reports/overdue/:
+    get:
+      operationId: reports_overdue_list
+      description: Open check-outs past their due date, longest overdue first. Managers
+        only.
+      parameters:
+      - name: cursor
+        required: false
+        in: query
+        description: The pagination cursor value.
+        schema:
+          type: string
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      tags:
+      - reports
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedOverdueRowList'
+          description: ''
+  /api/v1/reservations/:
+    get:
+      operationId: reservations_list
+      description: 'The first wall between companies: a view only starts from its
+        own company''s records.'
+      parameters:
+      - in: query
+        name: asset_tag
+        schema:
+          type: string
+      - name: cursor
+        required: false
+        in: query
+        description: The pagination cursor value.
+        schema:
+          type: string
+      - in: query
+        name: employee_code
+        schema:
+          type: string
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - ACTIVE
+          - CANCELLED
+          - EXPIRED
+          - FULFILLED
+        description: |-
+          * `ACTIVE` - Active
+          * `FULFILLED` - Collected
+          * `CANCELLED` - Cancelled
+          * `EXPIRED` - Not collected
+      tags:
+      - reservations
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedReservationList'
+          description: ''
+    post:
+      operationId: reservations_create
+      description: Books an asset for a future period.
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        description: 'A unique value, such as a UUID. Repeating a request with the
+          same key is safe for 24 hours: you get the first answer again and nothing
+          happens twice.'
+      tags:
+      - reservations
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReservationInputRequest'
+        required: true
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reservation'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A rule refused this. `code` says which one.
+  /api/v1/reservations/{id}/:
+    get:
+      operationId: reservations_retrieve
+      description: 'The first wall between companies: a view only starts from its
+        own company''s records.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this reservation.
+        required: true
+      tags:
+      - reservations
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reservation'
+          description: ''
+  /api/v1/reservations/{id}/cancel/:
+    post:
+      operationId: reservations_cancel_create
+      description: 'The first wall between companies: a view only starts from its
+        own company''s records.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this reservation.
+        required: true
+      tags:
+      - reservations
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reservation'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A rule refused this. `code` says which one.
+  /api/v1/signup/:
+    post:
+      operationId: signup_create
+      description: Creates a company with you as its owner, and signs you in.
+      tags:
+      - signup
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SignUpInputRequest'
+        required: true
+      security:
+      - {}
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SignedIn'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A rule refused this. `code` says which one.
+  /api/v1/webhook-deliveries/:
+    get:
+      operationId: webhook_deliveries_list
+      description: What was sent, what's waiting and what failed. Managers only.
+      parameters:
+      - name: cursor
+        required: false
+        in: query
+        description: The pagination cursor value.
+        schema:
+          type: string
+      - in: query
+        name: endpoint
+        schema:
+          type: string
+          format: uuid
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - DEAD
+          - DELIVERED
+          - PENDING
+        description: |-
+          * `PENDING` - Waiting to be sent
+          * `DELIVERED` - Delivered
+          * `DEAD` - Gave up
+      tags:
+      - webhook-deliveries
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedWebhookDeliveryList'
+          description: ''
+  /api/v1/webhook-deliveries/{id}/:
+    get:
+      operationId: webhook_deliveries_retrieve
+      description: What was sent, what's waiting and what failed. Managers only.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this webhook delivery.
+        required: true
+      tags:
+      - webhook-deliveries
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookDelivery'
+          description: ''
+  /api/v1/webhook-deliveries/{id}/retry/:
+    post:
+      operationId: webhook_deliveries_retry_create
+      description: Sends an event again, for example after the receiver has been fixed.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this webhook delivery.
+        required: true
+      tags:
+      - webhook-deliveries
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookDelivery'
+          description: ''
+  /api/v1/webhooks/:
+    get:
+      operationId: webhooks_list
+      description: Addresses that receive events. Managers only.
+      parameters:
+      - name: cursor
+        required: false
+        in: query
+        description: The pagination cursor value.
+        schema:
+          type: string
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      tags:
+      - webhooks
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedWebhookEndpointList'
+          description: ''
+    post:
+      operationId: webhooks_create
+      description: Adds an address. The answer holds its signing secret, which isn't
+        shown again.
+      tags:
+      - webhooks
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WebhookEndpointRequest'
+        required: true
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NewEndpoint'
+          description: ''
+  /api/v1/webhooks/{id}/:
+    get:
+      operationId: webhooks_retrieve
+      description: Addresses that receive events. Managers only.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this webhook endpoint.
+        required: true
+      tags:
+      - webhooks
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookEndpoint'
+          description: ''
+    patch:
+      operationId: webhooks_partial_update
+      description: Addresses that receive events. Managers only.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this webhook endpoint.
+        required: true
+      tags:
+      - webhooks
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedWebhookEndpointRequest'
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookEndpoint'
+          description: ''
+    delete:
+      operationId: webhooks_destroy
+      description: Addresses that receive events. Managers only.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this webhook endpoint.
+        required: true
+      tags:
+      - webhooks
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '204':
+          description: No response body
+  /api/v1/webhooks/{id}/rotate-secret/:
+    post:
+      operationId: webhooks_rotate_secret_create
+      description: Replaces the signing secret. The old one stops working right away.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this webhook endpoint.
+        required: true
+      tags:
+      - webhooks
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NewEndpoint'
+          description: ''
+components:
+  schemas:
+    AcceptInvitationInputRequest:
+      type: object
+      properties:
+        token:
+          type: string
+          minLength: 1
+          maxLength: 100
+        password:
+          type: string
+          writeOnly: true
+          minLength: 1
+          description: A new password, or your current one if you already have an
+            account.
+          maxLength: 128
+      required:
+      - password
+      - token
+    ApiKey:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          maxLength: 60
+        shown_as:
+          type: string
+          readOnly: true
+        permissions:
+          type: array
+          items:
+            $ref: '#/components/schemas/Permission'
+        created_by:
+          type: string
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        last_used_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+      required:
+      - created_at
+      - created_by
+      - id
+      - last_used_at
+      - name
+      - permissions
+      - shown_as
+    ApiKeyRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 60
+        permissions:
+          type: array
+          items:
+            $ref: '#/components/schemas/Permission'
+      required:
+      - name
+    Asset:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        asset_tag:
+          type: string
+          maxLength: 32
+        name:
+          type: string
+          maxLength: 120
+        category:
+          type: string
+        location:
+          type: string
+          nullable: true
+        serial_number:
+          type: string
+          maxLength: 64
+        status:
+          allOf:
+          - $ref: '#/components/schemas/AssetStatus'
+          readOnly: true
+        purchase_date:
+          type: string
+          format: date
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - asset_tag
+      - category
+      - created_at
+      - id
+      - location
+      - name
+      - purchase_date
+      - serial_number
+      - status
+      - updated_at
+    AssetDetail:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        asset_tag:
+          type: string
+          maxLength: 32
+        name:
+          type: string
+          maxLength: 120
+        category:
+          type: string
+        location:
+          type: string
+          nullable: true
+        serial_number:
+          type: string
+          maxLength: 64
+        status:
+          allOf:
+          - $ref: '#/components/schemas/AssetStatus'
+          readOnly: true
+        purchase_date:
+          type: string
+          format: date
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+        current_holder:
+          allOf:
+          - $ref: '#/components/schemas/CurrentHolder'
+          nullable: true
+          readOnly: true
+      required:
+      - asset_tag
+      - category
+      - created_at
+      - current_holder
+      - id
+      - location
+      - name
+      - purchase_date
+      - serial_number
+      - status
+      - updated_at
+    AssetRequest:
+      type: object
+      properties:
+        asset_tag:
+          type: string
+          minLength: 1
+          maxLength: 32
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        category:
+          type: string
+          minLength: 1
+        location:
+          type: string
+          minLength: 1
+          nullable: true
+        serial_number:
+          type: string
+          maxLength: 64
+        purchase_date:
+          type: string
+          format: date
+      required:
+      - asset_tag
+      - category
+      - name
+      - purchase_date
+    AssetStatus:
+      enum:
+      - AVAILABLE
+      - CHECKED_OUT
+      - MAINTENANCE
+      type: string
+      description: |-
+        * `AVAILABLE` - Available
+        * `CHECKED_OUT` - Checked out
+        * `MAINTENANCE` - Maintenance
+    Board:
+      type: object
+      properties:
+        categories:
+          type: array
+          items:
+            $ref: '#/components/schemas/Category'
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/BoardItem'
+        total:
+          type: integer
+          description: Larger than the list if some are left out.
+      required:
+      - categories
+      - items
+      - total
+    BoardItem:
+      type: object
+      properties:
+        id:
+          type: integer
+        asset_tag:
+          type: string
+        name:
+          type: string
+        category:
+          type: string
+        status:
+          $ref: '#/components/schemas/AssetStatus'
+        due_at:
+          type: string
+          format: date-time
+          nullable: true
+        is_mine:
+          type: boolean
+          description: You have it.
+        holder:
+          type: string
+          nullable: true
+          description: Who has it.
+      required:
+      - asset_tag
+      - category
+      - due_at
+      - holder
+      - id
+      - is_mine
+      - name
+      - status
+    BusyPeriod:
+      type: object
+      properties:
+        kind:
+          $ref: '#/components/schemas/KindEnum'
+        starts_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
+      required:
+      - ends_at
+      - kind
+      - starts_at
+    Category:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          maxLength: 60
+        slug:
+          type: string
+          readOnly: true
+          pattern: ^[-a-zA-Z0-9_]+$
+        shape:
+          $ref: '#/components/schemas/Shape'
+      required:
+      - id
+      - name
+      - shape
+      - slug
+    CategoryRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 60
+        shape:
+          $ref: '#/components/schemas/Shape'
+      required:
+      - name
+    CheckOut:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        asset_id:
+          type: integer
+          readOnly: true
+        asset_tag:
+          type: string
+        asset_name:
+          type: string
+        employee_code:
+          type: string
+        employee_name:
+          type: string
+        checked_out_at:
+          type: string
+          format: date-time
+          readOnly: true
+        due_at:
+          type: string
+          format: date-time
+          readOnly: true
+        returned_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        condition_note:
+          type: string
+          readOnly: true
+      required:
+      - asset_id
+      - asset_name
+      - asset_tag
+      - checked_out_at
+      - condition_note
+      - due_at
+      - employee_code
+      - employee_name
+      - id
+      - returned_at
+    CheckOutInputRequest:
+      type: object
+      properties:
+        asset_tag:
+          type: string
+          minLength: 1
+        employee_code:
+          type: string
+          minLength: 1
+          description: Leave this out to check out for yourself.
+        due_at:
+          type: string
+          format: date-time
+      required:
+      - asset_tag
+      - due_at
+    Company:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 120
+        slug:
+          type: string
+          readOnly: true
+          pattern: ^[-a-zA-Z0-9_]+$
+        timezone:
+          type: string
+          maxLength: 64
+        items_per_person:
+          type: integer
+          maximum: 100
+          minimum: 1
+          description: How many items one person can have at the same time.
+        longest_loan_days:
+          type: integer
+          maximum: 365
+          minimum: 1
+          description: For how long an item can be taken or booked.
+        demo_ends_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+          description: 'Only for demo companies: when everything in it is erased.'
+      required:
+      - demo_ends_at
+      - items_per_person
+      - longest_loan_days
+      - name
+      - slug
+      - timezone
+    CurrentHolder:
+      type: object
+      properties:
+        employee_code:
+          type: string
+        full_name:
+          type: string
+        due_at:
+          type: string
+          format: date-time
+      required:
+      - due_at
+      - employee_code
+      - full_name
+    Dashboard:
+      type: object
+      properties:
+        assets:
+          $ref: '#/components/schemas/StatusCounts'
+        checked_out:
+          type: integer
+        overdue:
+          type: integer
+        due_today:
+          type: integer
+          description: Due within the next 24 hours.
+        bookings_this_week:
+          type: integer
+      required:
+      - assets
+      - bookings_this_week
+      - checked_out
+      - due_today
+      - overdue
+    DeliveryStatus:
+      enum:
+      - PENDING
+      - DELIVERED
+      - DEAD
+      type: string
+      description: |-
+        * `PENDING` - Waiting to be sent
+        * `DELIVERED` - Delivered
+        * `DEAD` - Gave up
+    DemoPersonInputRequest:
+      type: object
+      properties:
+        employee_code:
+          type: string
+          minLength: 1
+          maxLength: 16
+      required:
+      - employee_code
+    Employee:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        employee_code:
+          type: string
+          maxLength: 16
+        full_name:
+          type: string
+          maxLength: 120
+        email:
+          type: string
+          format: email
+          maxLength: 150
+        role:
+          $ref: '#/components/schemas/Role'
+        is_active:
+          type: boolean
+        can_sign_in:
+          type: boolean
+          readOnly: true
+      required:
+      - can_sign_in
+      - email
+      - employee_code
+      - full_name
+      - id
+      - is_active
+      - role
+    EmployeeRequest:
+      type: object
+      properties:
+        employee_code:
+          type: string
+          minLength: 1
+          maxLength: 16
+        full_name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        email:
+          type: string
+          format: email
+          minLength: 1
+          maxLength: 150
+        role:
+          $ref: '#/components/schemas/Role'
+        is_active:
+          type: boolean
+      required:
+      - email
+      - full_name
+    EmployeeSummary:
+      type: object
+      properties:
+        employee_code:
+          type: string
+        lifetime_checkout_count:
+          type: integer
+        currently_held_count:
+          type: integer
+        currently_overdue_count:
+          type: integer
+        mean_hold_duration_days:
+          type: number
+          format: double
+          nullable: true
+      required:
+      - currently_held_count
+      - currently_overdue_count
+      - employee_code
+      - lifetime_checkout_count
+      - mean_hold_duration_days
+    Event:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        type:
+          allOf:
+          - $ref: '#/components/schemas/EventType'
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        actor:
+          type: string
+          readOnly: true
+        asset:
+          type: integer
+          readOnly: true
+          nullable: true
+        request_id:
+          type: string
+          readOnly: true
+        data:
+          readOnly: true
+      required:
+      - actor
+      - asset
+      - created_at
+      - data
+      - id
+      - request_id
+      - type
+    EventType:
+      enum:
+      - checkout.created
+      - checkout.returned
+      - checkout.overdue
+      - reservation.created
+      - reservation.cancelled
+      - reservation.expired
+      - asset.maintenance_finished
+      - asset.added
+      - asset.changed
+      - assets.imported
+      - company.created
+      - person.added
+      - person.invited
+      - person.joined
+      - person.changed
+      - api_key.created
+      - api_key.revoked
+      type: string
+      description: |-
+        * `checkout.created` - Checked out
+        * `checkout.returned` - Returned
+        * `checkout.overdue` - Overdue
+        * `reservation.created` - Booked
+        * `reservation.cancelled` - Booking cancelled
+        * `reservation.expired` - Booking not collected
+        * `asset.maintenance_finished` - Maintenance finished
+        * `asset.added` - Added
+        * `asset.changed` - Changed
+        * `assets.imported` - Imported from a file
+        * `company.created` - Company created
+        * `person.added` - Person added
+        * `person.invited` - Person invited
+        * `person.joined` - Person joined
+        * `person.changed` - Person changed
+        * `api_key.created` - API key created
+        * `api_key.revoked` - API key revoked
+    ImportInputRequest:
+      type: object
+      properties:
+        file:
+          type: string
+          format: binary
+          description: An .xlsx or .csv file, up to 5 MB.
+      required:
+      - file
+    Imported:
+      type: object
+      properties:
+        added:
+          type: integer
+      required:
+      - added
+    Invitation:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        expires_at:
+          type: string
+          format: date-time
+      required:
+      - expires_at
+      - id
+    InvitationPreview:
+      type: object
+      properties:
+        company:
+          $ref: '#/components/schemas/Company'
+        full_name:
+          type: string
+        email:
+          type: string
+          format: email
+        has_account:
+          type: boolean
+      required:
+      - company
+      - email
+      - full_name
+      - has_account
+    InvitationTokenInputRequest:
+      type: object
+      properties:
+        token:
+          type: string
+          minLength: 1
+          maxLength: 100
+      required:
+      - token
+    KindEnum:
+      enum:
+      - checked_out
+      - reserved
+      type: string
+      description: |-
+        * `checked_out` - checked_out
+        * `reserved` - reserved
+    Live:
+      type: object
+      properties:
+        status:
+          type: string
+      required:
+      - status
+    LiveTicket:
+      type: object
+      properties:
+        ticket:
+          type: string
+        valid_seconds:
+          type: integer
+      required:
+      - ticket
+      - valid_seconds
+    Location:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          maxLength: 120
+        address:
+          type: string
+          maxLength: 300
+      required:
+      - address
+      - id
+      - name
+    LocationRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        address:
+          type: string
+          maxLength: 300
+      required:
+      - name
+    Me:
+      type: object
+      properties:
+        full_name:
+          type: string
+        email:
+          type: string
+          format: email
+        employee_code:
+          type: string
+        role:
+          $ref: '#/components/schemas/Role'
+        permissions:
+          type: array
+          items:
+            $ref: '#/components/schemas/Permission'
+        company:
+          $ref: '#/components/schemas/Company'
+        companies:
+          type: array
+          items:
+            $ref: '#/components/schemas/Company'
+          description: Every company you can switch to.
+      required:
+      - companies
+      - company
+      - email
+      - employee_code
+      - full_name
+      - permissions
+      - role
+    NewApiKey:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          maxLength: 60
+        shown_as:
+          type: string
+          readOnly: true
+        permissions:
+          type: array
+          items:
+            $ref: '#/components/schemas/Permission'
+        created_by:
+          type: string
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        last_used_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        key:
+          type: string
+          description: The key itself. It isn't shown again.
+      required:
+      - created_at
+      - created_by
+      - id
+      - key
+      - last_used_at
+      - name
+      - permissions
+      - shown_as
+    NewEndpoint:
+      type: object
+      description: Adds the signing secret. Only shown when it's created or replaced.
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        url:
+          type: string
+          maxLength: 500
+        event_types:
+          type: array
+          items:
+            $ref: '#/components/schemas/EventType'
+          description: Leave this empty to receive every type.
+        is_active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        secret:
+          type: string
+          readOnly: true
+      required:
+      - created_at
+      - event_types
+      - id
+      - is_active
+      - secret
+      - url
+    OverdueRow:
+      type: object
+      properties:
+        checkout_id:
+          type: integer
+        asset_id:
+          type: integer
+        asset_tag:
+          type: string
+        asset_name:
+          type: string
+        employee_code:
+          type: string
+        employee_name:
+          type: string
+        due_at:
+          type: string
+          format: date-time
+        days_overdue:
+          type: integer
+          readOnly: true
+      required:
+      - asset_id
+      - asset_name
+      - asset_tag
+      - checkout_id
+      - days_overdue
+      - due_at
+      - employee_code
+      - employee_name
+    PaginatedApiKeyList:
+      type: object
+      required:
+      - next
+      - previous
+      - results
+      properties:
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?cursor=cD00ODY%3D"
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?cursor=cj0xJnA9NDg3
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/ApiKey'
+    PaginatedAssetList:
+      type: object
+      required:
+      - next
+      - previous
+      - results
+      properties:
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?cursor=cD00ODY%3D"
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?cursor=cj0xJnA9NDg3
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Asset'
+    PaginatedCheckOutList:
+      type: object
+      required:
+      - next
+      - previous
+      - results
+      properties:
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?cursor=cD00ODY%3D"
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?cursor=cj0xJnA9NDg3
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/CheckOut'
+    PaginatedEmployeeList:
+      type: object
+      required:
+      - next
+      - previous
+      - results
+      properties:
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?cursor=cD00ODY%3D"
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?cursor=cj0xJnA9NDg3
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Employee'
+    PaginatedEventList:
+      type: object
+      required:
+      - next
+      - previous
+      - results
+      properties:
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?cursor=cD00ODY%3D"
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?cursor=cj0xJnA9NDg3
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Event'
+    PaginatedOverdueRowList:
+      type: object
+      required:
+      - next
+      - previous
+      - results
+      properties:
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?cursor=cD00ODY%3D"
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?cursor=cj0xJnA9NDg3
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/OverdueRow'
+    PaginatedReservationList:
+      type: object
+      required:
+      - next
+      - previous
+      - results
+      properties:
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?cursor=cD00ODY%3D"
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?cursor=cj0xJnA9NDg3
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Reservation'
+    PaginatedWebhookDeliveryList:
+      type: object
+      required:
+      - next
+      - previous
+      - results
+      properties:
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?cursor=cD00ODY%3D"
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?cursor=cj0xJnA9NDg3
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/WebhookDelivery'
+    PaginatedWebhookEndpointList:
+      type: object
+      required:
+      - next
+      - previous
+      - results
+      properties:
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?cursor=cD00ODY%3D"
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?cursor=cj0xJnA9NDg3
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/WebhookEndpoint'
+    PatchedAssetRequest:
+      type: object
+      properties:
+        asset_tag:
+          type: string
+          minLength: 1
+          maxLength: 32
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        category:
+          type: string
+          minLength: 1
+        location:
+          type: string
+          minLength: 1
+          nullable: true
+        serial_number:
+          type: string
+          maxLength: 64
+        purchase_date:
+          type: string
+          format: date
+    PatchedCategoryRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 60
+        shape:
+          $ref: '#/components/schemas/Shape'
+    PatchedCompanyRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        timezone:
+          type: string
+          minLength: 1
+          maxLength: 64
+        items_per_person:
+          type: integer
+          maximum: 100
+          minimum: 1
+          description: How many items one person can have at the same time.
+        longest_loan_days:
+          type: integer
+          maximum: 365
+          minimum: 1
+          description: For how long an item can be taken or booked.
+    PatchedEmployeeRequest:
+      type: object
+      properties:
+        employee_code:
+          type: string
+          minLength: 1
+          maxLength: 16
+        full_name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        email:
+          type: string
+          format: email
+          minLength: 1
+          maxLength: 150
+        role:
+          $ref: '#/components/schemas/Role'
+        is_active:
+          type: boolean
+    PatchedLocationRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        address:
+          type: string
+          maxLength: 300
+    PatchedWebhookEndpointRequest:
+      type: object
+      properties:
+        url:
+          type: string
+          minLength: 1
+          maxLength: 500
+        event_types:
+          type: array
+          items:
+            $ref: '#/components/schemas/EventType'
+          description: Leave this empty to receive every type.
+        is_active:
+          type: boolean
+    Permission:
+      enum:
+      - act_for_others
+      - manage_assets
+      - manage_people
+      - view_reports
+      - manage_webhooks
+      - manage_company
+      type: string
+      description: |-
+        * `act_for_others` - Check out, return and book for other people
+        * `manage_assets` - Add, change and import equipment
+        * `manage_people` - Add people and invite them
+        * `view_reports` - See reports and history for the whole company
+        * `manage_webhooks` - Send events to other systems
+        * `manage_company` - Change roles, API keys and company settings
+    Problem:
+      type: object
+      properties:
+        title:
+          type: string
+        status:
+          type: integer
+        code:
+          type: string
+          description: For programs. It doesn't change.
+        detail:
+          type: string
+          description: For people.
+      required:
+      - code
+      - detail
+      - status
+      - title
+    Ready:
+      type: object
+      properties:
+        status:
+          type: string
+        database:
+          type: string
+        redis:
+          type: string
+      required:
+      - database
+      - redis
+      - status
+    Reservation:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        asset_id:
+          type: integer
+          readOnly: true
+        asset_tag:
+          type: string
+        asset_name:
+          type: string
+        employee_code:
+          type: string
+        employee_name:
+          type: string
+        starts_at:
+          type: string
+          format: date-time
+          readOnly: true
+        ends_at:
+          type: string
+          format: date-time
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/ReservationStatus'
+          readOnly: true
+        checkout:
+          type: integer
+          readOnly: true
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - asset_id
+      - asset_name
+      - asset_tag
+      - checkout
+      - created_at
+      - employee_code
+      - employee_name
+      - ends_at
+      - id
+      - starts_at
+      - status
+    ReservationInputRequest:
+      type: object
+      properties:
+        asset_tag:
+          type: string
+          minLength: 1
+        employee_code:
+          type: string
+          minLength: 1
+          description: Leave this out to book for yourself.
+        starts_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
+      required:
+      - asset_tag
+      - ends_at
+      - starts_at
+    ReservationStatus:
+      enum:
+      - ACTIVE
+      - FULFILLED
+      - CANCELLED
+      - EXPIRED
+      type: string
+      description: |-
+        * `ACTIVE` - Active
+        * `FULFILLED` - Collected
+        * `CANCELLED` - Cancelled
+        * `EXPIRED` - Not collected
+    ReturnInputRequest:
+      type: object
+      properties:
+        condition_note:
+          type: string
+          default: ''
+        needs_maintenance:
+          type: boolean
+          default: false
+    Role:
+      enum:
+      - OWNER
+      - MANAGER
+      - MEMBER
+      type: string
+      description: |-
+        * `OWNER` - Owner
+        * `MANAGER` - Manager
+        * `MEMBER` - Member
+    Shape:
+      enum:
+      - camera
+      - lens
+      - light
+      - microphone
+      - laptop
+      - drone
+      - vehicle
+      - tool
+      - sensor
+      - tripod
+      - case
+      type: string
+      description: |-
+        * `camera` - Camera
+        * `lens` - Lens
+        * `light` - Light
+        * `microphone` - Microphone
+        * `laptop` - Laptop
+        * `drone` - Drone
+        * `vehicle` - Vehicle
+        * `tool` - Tool
+        * `sensor` - Sensor
+        * `tripod` - Tripod
+        * `case` - Case
+    SignInInputRequest:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+          minLength: 1
+        password:
+          type: string
+          writeOnly: true
+          minLength: 1
+          maxLength: 128
+        company:
+          type: string
+          minLength: 1
+          description: For people in several companies. The first one by default.
+          pattern: ^[-a-zA-Z0-9_]+$
+      required:
+      - email
+      - password
+    SignUpInputRequest:
+      type: object
+      properties:
+        company_name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        full_name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        email:
+          type: string
+          format: email
+          minLength: 1
+          maxLength: 150
+        password:
+          type: string
+          writeOnly: true
+          minLength: 1
+          maxLength: 128
+      required:
+      - company_name
+      - email
+      - full_name
+      - password
+    SignedIn:
+      type: object
+      properties:
+        access:
+          type: string
+          description: Send this as a bearer token. It works for 15 minutes.
+        refresh:
+          type: string
+          description: Exchange this for a new pair within 7 days.
+        company:
+          $ref: '#/components/schemas/Company'
+      required:
+      - access
+      - company
+      - refresh
+    StatusCounts:
+      type: object
+      properties:
+        AVAILABLE:
+          type: integer
+        CHECKED_OUT:
+          type: integer
+        MAINTENANCE:
+          type: integer
+      required:
+      - AVAILABLE
+      - CHECKED_OUT
+      - MAINTENANCE
+    SwitchInputRequest:
+      type: object
+      properties:
+        company:
+          type: string
+          minLength: 1
+          pattern: ^[-a-zA-Z0-9_]+$
+      required:
+      - company
+    TokenRefresh:
+      type: object
+      properties:
+        access:
+          type: string
+          readOnly: true
+        refresh:
+          type: string
+      required:
+      - access
+      - refresh
+    TokenRefreshRequest:
+      type: object
+      properties:
+        refresh:
+          type: string
+          minLength: 1
+      required:
+      - refresh
+    WebhookDelivery:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        endpoint:
+          type: string
+          format: uuid
+          readOnly: true
+        event:
+          type: string
+          format: uuid
+          readOnly: true
+        event_type:
+          type: string
+        status:
+          allOf:
+          - $ref: '#/components/schemas/DeliveryStatus'
+          readOnly: true
+        attempts:
+          type: integer
+          readOnly: true
+        next_attempt_at:
+          type: string
+          format: date-time
+          readOnly: true
+        delivered_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        last_error:
+          type: string
+          readOnly: true
+      required:
+      - attempts
+      - delivered_at
+      - endpoint
+      - event
+      - event_type
+      - id
+      - last_error
+      - next_attempt_at
+      - status
+    WebhookEndpoint:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        url:
+          type: string
+          maxLength: 500
+        event_types:
+          type: array
+          items:
+            $ref: '#/components/schemas/EventType'
+          description: Leave this empty to receive every type.
+        is_active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - event_types
+      - id
+      - is_active
+      - url
+    WebhookEndpointRequest:
+      type: object
+      properties:
+        url:
+          type: string
+          minLength: 1
+          maxLength: 500
+        event_types:
+          type: array
+          items:
+            $ref: '#/components/schemas/EventType'
+          description: Leave this empty to receive every type.
+        is_active:
+          type: boolean
+      required:
+      - url
+  securitySchemes:
+    apiKey:
+      type: http
+      scheme: bearer
+      description: An API key that starts with kr_
+    token:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT

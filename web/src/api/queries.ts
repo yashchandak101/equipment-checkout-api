@@ -1,0 +1,122 @@
+import {
+  type InfiniteData,
+  infiniteQueryOptions,
+  keepPreviousData,
+  queryOptions,
+} from "@tanstack/react-query";
+import type { Client } from "openapi-fetch";
+import { api } from "./browser";
+import { unwrap } from "./problem";
+import type { components, operations, paths } from "./schema";
+
+export type Schemas = components["schemas"];
+
+type Page<Row> = { next: string | null; results: Row[] };
+type Filters<Operation extends keyof operations> = Omit<
+  NonNullable<operations[Operation]["parameters"]["query"]>,
+  "cursor" | "page_size"
+>;
+
+function pages<Row, Key extends readonly unknown[]>(
+  queryKey: Key,
+  load: (cursor: string | undefined) => Promise<Page<Row>>,
+) {
+  return infiniteQueryOptions({
+    queryKey,
+    queryFn: ({ pageParam }) => load(pageParam),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: ({ next }) =>
+      (next && URL.parse(next)?.searchParams.get("cursor")) || undefined,
+    // While a filter changes, the old rows stay instead of flashing away.
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** For `select`: the rows of every page that's loaded so far. */
+export function rowsOf<Row>(data: InfiniteData<Page<Row>, unknown>): Row[] {
+  return data.pages.flatMap((page) => page.results);
+}
+
+/**
+ * Everything the screens read, each with the key that it's cached under. The server uses these
+ * too, with its own connection to the API, so a page arrives with its data already in it.
+ */
+export function queriesFor(client: Client<paths>) {
+  return {
+    board: () =>
+      queryOptions({
+        queryKey: ["board"],
+        queryFn: () => unwrap(client.GET("/api/v1/board/")),
+      }),
+    dashboard: () =>
+      queryOptions({
+        queryKey: ["dashboard"],
+        queryFn: () => unwrap(client.GET("/api/v1/dashboard/")),
+      }),
+    categories: () =>
+      queryOptions({
+        queryKey: ["categories"],
+        queryFn: () => unwrap(client.GET("/api/v1/categories/")),
+      }),
+    locations: () =>
+      queryOptions({
+        queryKey: ["locations"],
+        queryFn: () => unwrap(client.GET("/api/v1/locations/")),
+      }),
+    assets: (query: Filters<"assets_list">) =>
+      pages(["assets", "list", query], (cursor) =>
+        unwrap(client.GET("/api/v1/assets/", { params: { query: { ...query, cursor } } })),
+      ),
+    asset: (id: number) =>
+      queryOptions({
+        queryKey: ["assets", "one", id],
+        queryFn: () => unwrap(client.GET("/api/v1/assets/{id}/", { params: { path: { id } } })),
+      }),
+    schedule: (id: number) =>
+      queryOptions({
+        queryKey: ["assets", "schedule", id],
+        queryFn: () =>
+          unwrap(client.GET("/api/v1/assets/{id}/schedule/", { params: { path: { id } } })),
+      }),
+    history: (id: number) =>
+      pages(["assets", "history", id], (cursor) =>
+        unwrap(
+          client.GET("/api/v1/assets/{asset_id}/history/", {
+            params: { path: { asset_id: id }, query: { cursor } },
+          }),
+        ),
+      ),
+    checkOuts: (query: Filters<"checkouts_list">) =>
+      pages(["check-outs", query], (cursor) =>
+        unwrap(client.GET("/api/v1/checkouts/", { params: { query: { ...query, cursor } } })),
+      ),
+    bookings: (query: Filters<"reservations_list">) =>
+      pages(["bookings", query], (cursor) =>
+        unwrap(client.GET("/api/v1/reservations/", { params: { query: { ...query, cursor } } })),
+      ),
+    people: (query: Filters<"employees_list">) =>
+      pages(["people", query], (cursor) =>
+        unwrap(client.GET("/api/v1/employees/", { params: { query: { ...query, cursor } } })),
+      ),
+    activity: (query: Filters<"activity_list">) =>
+      pages(["activity", query], (cursor) =>
+        unwrap(client.GET("/api/v1/activity/", { params: { query: { ...query, cursor } } })),
+      ),
+    apiKeys: () =>
+      pages(["api-keys"], (cursor) =>
+        unwrap(client.GET("/api/v1/api-keys/", { params: { query: { cursor } } })),
+      ),
+    webhooks: () =>
+      pages(["webhooks"], (cursor) =>
+        unwrap(client.GET("/api/v1/webhooks/", { params: { query: { cursor } } })),
+      ),
+    deliveries: (query: Filters<"webhook_deliveries_list">) =>
+      pages(["deliveries", query], (cursor) =>
+        unwrap(
+          client.GET("/api/v1/webhook-deliveries/", { params: { query: { ...query, cursor } } }),
+        ),
+      ),
+  };
+}
+
+export const queries = queriesFor(api);

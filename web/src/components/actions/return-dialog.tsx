@@ -1,0 +1,79 @@
+"use client";
+
+import { type FormEvent, useState } from "react";
+import { api } from "@/api/browser";
+import { messageOf, unwrap } from "@/api/problem";
+import type { Schemas } from "@/api/queries";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogButtons } from "@/components/ui/dialog";
+import { Checkbox, Field, FormError, TextArea } from "@/components/ui/field";
+import { useChange } from "./use-change";
+
+type CheckOut = Pick<Schemas["CheckOut"], "id" | "asset_tag" | "asset_name">;
+type Props = { checkOut: CheckOut | null; onClose: () => void };
+
+export function ReturnDialog({ checkOut, onClose }: Props) {
+  return (
+    <Dialog
+      open={checkOut !== null}
+      onOpenChange={(open) => !open && onClose()}
+      title={checkOut ? `Return ${checkOut.asset_tag}` : "Return"}
+      description={checkOut?.asset_name}
+    >
+      {checkOut && <ReturnForm checkOut={checkOut} onClose={onClose} />}
+    </Dialog>
+  );
+}
+
+function ReturnForm({ checkOut, onClose }: { checkOut: CheckOut; onClose: () => void }) {
+  const [note, setNote] = useState("");
+  const [needsRepair, setNeedsRepair] = useState(false);
+  const giveBack = useChange({
+    run: (body: Schemas["ReturnInputRequest"], key) =>
+      unwrap(
+        api.POST("/api/v1/checkouts/{id}/return/", {
+          body,
+          params: { path: { id: checkOut.id }, header: { "Idempotency-Key": key } },
+        }),
+      ),
+    success: ({ asset_tag }) => `Returned ${asset_tag}.`,
+    onDone: onClose,
+  });
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    giveBack.mutate({ condition_note: note.trim(), needs_maintenance: needsRepair });
+  }
+
+  return (
+    <form onSubmit={submit} className="flex flex-col gap-5">
+      <Field label="How is it?" hint="Optional. Everyone who looks at this item later sees it.">
+        {(control) => (
+          <TextArea
+            {...control}
+            value={note}
+            onChange={(event) => setNote(event.target.value)}
+            placeholder="Works fine, but the battery was low"
+          />
+        )}
+      </Field>
+      <Checkbox
+        checked={needsRepair}
+        onChange={(event) => setNeedsRepair(event.target.checked)}
+        label={
+          <>
+            It needs repair.{" "}
+            <span className="text-soft">Nobody can take it until a manager says it's fixed.</span>
+          </>
+        }
+      />
+      <FormError>{giveBack.isError && messageOf(giveBack.error)}</FormError>
+      <DialogButtons>
+        <Button onClick={onClose}>Cancel</Button>
+        <Button type="submit" look="main" busy={giveBack.isPending}>
+          Return
+        </Button>
+      </DialogButtons>
+    </form>
+  );
+}

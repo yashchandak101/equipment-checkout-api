@@ -1,0 +1,125 @@
+import { type NextRequest, NextResponse } from "next/server";
+import { env } from "@/lib/env";
+import { ACCESS, expiryOf, REFRESH, sessionCookies } from "@/session/cookies";
+
+/**
+ * Runs before every page and API request. It keeps the session fresh, sends people without one
+ * to the sign-in page, and refuses requests that another website made.
+ */
+export async function proxy(request: NextRequest): Promise<NextResponse> {
+  const { pathname, search } = request.nextUrl;
+  const isApi = pathname.startsWith("/api/");
+  if (isApi && isFromAnotherSite(request)) {
+    return refusal(403, "cross_site", "This request came from another website.");
+  }
+
+  const session = await freshSession(request);
+  if (session === "ended" && isApi) {
+    return forget(refusal(401, "signed_out", "Your session has ended. Sign in again."));
+  }
+  if (session === "ended" && !isPublic(pathname)) {
+    const signIn = new URL("/sign-in", request.url);
+    signIn.searchParams.set("next", pathname + search);
+    return forget(NextResponse.redirect(signIn));
+  }
+
+  const nonce = btoa(crypto.randomUUID());
+  const policy = contentPolicy(nonce);
+  const headers = new Headers(request.headers);
+  if (Array.isArray(session)) {
+    for (const { name, value } of session) {
+      request.cookies.set(name, value);
+    }
+    headers.set("cookie", request.cookies.toString());
+  }
+  if (!isApi) {
+    // Next.js reads the nonce from here and puts it on its own scripts.
+    headers.set("Content-Security-Policy", policy);
+  }
+  const response = NextResponse.next({ request: { headers } });
+  if (!isApi) {
+    response.headers.set("Content-Security-Policy", policy);
+  }
+  if (Array.isArray(session)) {
+    for (const cookie of session) {
+      response.cookies.set(cookie);
+    }
+  }
+  return response;
+}
+
+const PUBLIC = new Set(["/", "/sign-in", "/sign-up", "/join"]);
+const isPublic = (pathname: string) => PUBLIC.has(pathname.replace(/(.)\/$/, "$1"));
+
+type NewCookies = ReturnType<typeof sessionCookies>;
+
+/** Gets new tokens a little before the old ones stop working, so no page has to retry. */
+async function freshSession(request: NextRequest): Promise<"good" | "ended" | NewCookies> {
+  const almostNow = Date.now() + 30_000;
+  if (expiryOf(request.cookies.get(ACCESS)?.value) > almostNow) {
+    return "good";
+  }
+  const refresh = request.cookies.get(REFRESH)?.value;
+  if (expiryOf(refresh) <= Date.now()) {
+    return "ended";
+  }
+  try {
+    const answer = await fetch(`${env.apiUrl}/api/v1/auth/token/refresh/`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ refresh }),
+      signal: AbortSignal.timeout(5000),
+    });
+    if (answer.ok) {
+      return sessionCookies(await answer.json());
+    }
+    // Only "no" ends the session. If the API is busy or restarting, the next request tries again.
+    return answer.status === 401 ? "ended" : "good";
+  } catch {
+    return "good";
+  }
+}
+
+/** Cookies are already "SameSite=Lax". This also stops a page on a neighboring subdomain. */
+function isFromAnotherSite(request: NextRequest): boolean {
+  if (["GET", "HEAD"].includes(request.method)) {
+    return false;
+  }
+  const site = request.headers.get("sec-fetch-site");
+  if (site) {
+    return site !== "same-origin";
+  }
+  const origin = request.headers.get("origin");
+  return origin !== null && URL.parse(origin)?.host !== request.headers.get("host");
+}
+
+function contentPolicy(nonce: string): string {
+  const isDevelopment = process.env.NODE_ENV === "development";
+  const live = URL.parse(env.liveUrl)?.origin ?? "";
+  return [
+    "default-src 'self'",
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${isDevelopment ? " 'unsafe-eval'" : ""}`,
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' blob: data:",
+    `connect-src 'self' ${live}`,
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+  ].join("; ");
+}
+
+/** The same shape as the API's own errors, so the pages handle both alike. */
+function refusal(status: number, code: string, detail: string): NextResponse {
+  return NextResponse.json({ title: "Refused", status, code, detail }, { status });
+}
+
+function forget(response: NextResponse): NextResponse {
+  response.cookies.delete(ACCESS);
+  response.cookies.delete(REFRESH);
+  return response;
+}
+
+export const config = {
+  matcher: ["/((?!_next/static|_next/image|icon.svg|health).*)"],
+};

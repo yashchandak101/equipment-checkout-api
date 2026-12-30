@@ -1,0 +1,148 @@
+@import "tailwindcss";
+
+/* The colors of an equipment room: a painted green tool wall, enamel, and yellow label tape. */
+@theme {
+  --color-wall: #174b46;
+  --color-wall-hole: #113c38;
+  --color-shadow: #0e3532;
+  --color-enamel: #e4f0e9;
+  --color-tape: #ffd23f;
+  --color-tape-deep: #f3bf17;
+  --color-late: #ff7a4d;
+  --color-late-ink: #a93415;
+  --color-late-wash: #fdeae3;
+  --color-ink: #14312d;
+  --color-soft: #4a645f;
+  --color-rule: #d3deda;
+  --color-bench: #f2f6f4;
+  --color-paper: #ffffff;
+
+  --font-sans: var(--font-archivo), var(--font-archivo-ext), "Arial Narrow", Arial, sans-serif;
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.4;
+  --text-sm: 0.9375rem;
+  --text-sm--line-height: 1.5;
+  --text-base: 1.0625rem;
+  --text-base--line-height: 1.55;
+  --radius-tag: 3px;
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+    color: var(--color-ink);
+    background: var(--color-bench);
+    font-family: var(--font-sans);
+    font-size: 100%;
+    -webkit-font-smoothing: antialiased;
+  }
+  body {
+    @apply text-sm;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-ink);
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: var(--color-tape);
+    color: var(--color-ink);
+  }
+}
+
+@layer components {
+  /* Headings are set wide and heavy, tags and numbers narrow, like a label printer's two rolls. */
+  .title {
+    font-stretch: 116%;
+    font-weight: 750;
+    letter-spacing: -0.018em;
+    line-height: 1.12;
+  }
+  .tag-text {
+    font-stretch: 78%;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums lining-nums;
+    letter-spacing: 0.01em;
+  }
+  .figures {
+    font-variant-numeric: tabular-nums lining-nums;
+  }
+
+  /* The holes are part of the wall, so they also show where nothing hangs. */
+  .pegboard {
+    --hole: 1.5rem;
+    color: var(--color-enamel);
+    background-color: var(--color-wall);
+    background-image: radial-gradient(
+      circle at center,
+      var(--color-wall-hole) 2.1px,
+      transparent 2.6px
+    );
+    background-size: var(--hole) var(--hole);
+  }
+  .pegboard :focus-visible {
+    outline-color: var(--color-tape);
+  }
+
+  .peg {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: var(--peg, 3rem);
+    height: var(--peg, 3rem);
+    color: var(--color-enamel);
+    transition: color 160ms ease-out;
+  }
+  .peg[data-state="out"],
+  .peg[data-state="mine"],
+  .peg[data-state="late"],
+  .peg[data-state="repair"] {
+    color: var(--color-shadow);
+  }
+  .peg svg {
+    width: 82%;
+    height: 82%;
+  }
+
+  /* When something leaves the wall, a tag goes up in its place. */
+  .peg-tag {
+    position: absolute;
+    top: 68%;
+    left: 50%;
+    min-width: 1.625rem;
+    padding: 0.09375rem 0.25rem 0.03125rem;
+    border-radius: var(--radius-tag);
+    font-size: 0.6875rem;
+    line-height: 1.25;
+    text-align: center;
+    color: var(--color-ink);
+    background: #f7faf8;
+    box-shadow: 0 1px 0 rgb(6 30 28 / 45%);
+    transform: translate(-50%, -50%) rotate(-3deg);
+  }
+  .peg[data-state="mine"] .peg-tag {
+    background: var(--color-tape);
+  }
+  .peg[data-state="late"] .peg-tag {
+    background: var(--color-late);
+  }
+  .peg[data-state="repair"] .peg-tag {
+    color: var(--color-enamel);
+    background: #3d6f69;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .peg-tag[data-new] {
+      animation: hang 420ms cubic-bezier(0.3, 1.5, 0.5, 1);
+    }
+  }
+  @keyframes hang {
+    from {
+      transform: translate(-50%, -130%) rotate(9deg);
+      opacity: 0;
+    }
+  }
+}
