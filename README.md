@@ -38,17 +38,17 @@ A realistic mix from 100 people runs at 114 requests a second, with 95% answered
 ## How it fits together
 
 ```mermaid
-flowchart LR
-    app([App or kiosk]) -->|sign in, check out| api[API]
-    api -->|check-out, event and webhook<br/>in one transaction| db[(PostgreSQL)]
-    api -.->|wake up a worker| redis[(Redis)]
+flowchart TD
+    app([App or kiosk]) -->|check out| api[API]
+    api -->|"check-out, event and webhook,<br/>all in one transaction"| db[(PostgreSQL)]
+    api -.->|wake up| redis[(Redis)]
     scheduler[Scheduler] -->|every 15 seconds| redis
     redis --> worker[Worker]
-    worker -->|take what's due| db
+    worker <-->|"claim what's due,<br/>save the result"| db
     worker -->|signed webhook| other([Other systems])
 ```
 
-The dotted line is optional: if Redis is down, the schedule catches up later.
+The dotted line is only a shortcut. If Redis is down, webhooks wait in PostgreSQL and go out once it's back.
 
 | Folder | What's in it |
 |---|---|
