@@ -5,6 +5,7 @@ urlpatterns = [
     path("admin/", admin.site.urls),
     path("api/v1/", include("common.urls")),
     path("api/v1/", include("core.urls")),
+    path("api/v1/", include("events.urls")),
 ]
 
 handler404 = "common.errors.not_found"

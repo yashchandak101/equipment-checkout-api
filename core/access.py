@@ -20,6 +20,8 @@ MANAGER_PERMISSIONS = [
     "core.view_reports",
     "core.add_asset",
     "core.change_asset",
+    "events.view_event",
+    "events.change_webhookendpoint",
 ]
 
 

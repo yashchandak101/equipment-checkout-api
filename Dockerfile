@@ -7,8 +7,8 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
-# This key is only used to start Django for this one command.
-RUN DJANGO_SECRET_KEY=build python manage.py collectstatic --noinput
+# These keys are only used to start Django for this one command.
+RUN DJANGO_SECRET_KEY=build WEBHOOK_SIGNING_KEY=build python manage.py collectstatic --noinput
 
 RUN useradd --create-home --uid 1000 app
 USER app

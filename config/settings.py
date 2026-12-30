@@ -44,6 +44,7 @@ INSTALLED_APPS = [
     "drf_spectacular",
     "common",
     "core",
+    "events",
 ]
 
 MIDDLEWARE = [
@@ -158,8 +159,22 @@ CELERY_BEAT_SCHEDULE = {
         "task": "core.tasks.release_uncollected_reservations",
         "schedule": timedelta(minutes=15),
     },
+    "dispatch-webhooks": {
+        "task": "events.tasks.dispatch_webhooks",
+        "schedule": timedelta(seconds=15),
+    },
     "clean-up": {"task": "common.tasks.clean_up", "schedule": timedelta(days=1)},
 }
+
+# --- Webhooks -------------------------------------------------------------
+# Every endpoint's signing secret is derived from this key. Changing it replaces them all.
+WEBHOOK_SIGNING_KEY = os.environ.get("WEBHOOK_SIGNING_KEY", "")
+if not WEBHOOK_SIGNING_KEY:
+    if not DEBUG:
+        raise ImproperlyConfigured("Set WEBHOOK_SIGNING_KEY to a long random value.")
+    WEBHOOK_SIGNING_KEY = "local-webhook-signing-key"
+# Allows http:// and private addresses, so you can try webhooks on your own machine.
+WEBHOOK_ALLOW_INTERNAL = flag("WEBHOOK_ALLOW_INTERNAL")
 
 # --- Sign-in --------------------------------------------------------------
 AUTH_PASSWORD_VALIDATORS = [
@@ -218,6 +233,8 @@ SPECTACULAR_SETTINGS = {
     "ENUM_NAME_OVERRIDES": {
         "AssetStatus": "core.models.Asset.Status",
         "ReservationStatus": "core.models.Reservation.Status",
+        "DeliveryStatus": "events.models.WebhookDelivery.Status",
+        "EventType": "events.models.Event.Type",
     },
 }
 

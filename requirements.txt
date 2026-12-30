@@ -92,6 +92,8 @@ tzlocal==5.4.5
     # via celery
 uritemplate==4.2.0
     # via drf-spectacular
+urllib3==2.8.1
+    # via -r requirements.in
 vine==5.1.0
     # via
     #   amqp

@@ -3,8 +3,9 @@ x-app: &app
   build: .
   image: equipment-checkout-api
   environment:
-    # Only for local use: it allows default keys and demo accounts.
+    # Only for local use: it allows default keys, demo accounts and plain HTTP.
     DJANGO_DEBUG: "1"
+    WEBHOOK_ALLOW_INTERNAL: "1"
     POSTGRES_HOST: db
     REDIS_URL: redis://redis:6379
 

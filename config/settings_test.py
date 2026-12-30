@@ -3,6 +3,7 @@
 import os
 
 os.environ.setdefault("DJANGO_SECRET_KEY", "test-key-that-is-only-used-by-the-test-suite")
+os.environ.setdefault("WEBHOOK_SIGNING_KEY", "test-webhook-signing-key")
 # The race tests open one connection per thread.
 os.environ.setdefault("POSTGRES_POOL_SIZE", "40")
 

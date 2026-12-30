@@ -7,14 +7,20 @@ waiting for each other.
 The locks let us explain why a request was refused. The constraints in
 models.py are the safety net: even code that skips this module can't create a
 second open check-out for an asset, or bookings that overlap.
+
+Every change also records an event, in the same transaction.
 """
 
 from datetime import datetime, timedelta
 
+from django.contrib.auth.models import User
 from django.db import IntegrityError, connection, transaction
 from django.db.models import Q
 from django.utils import timezone
 from psycopg.errors import ExclusionViolation
+
+from events.models import Event
+from events.services import new_event, record
 
 from . import exceptions
 from .models import Asset, CheckOut, Employee, Reservation
@@ -27,6 +33,33 @@ MAX_BOOKING_AHEAD = timedelta(days=90)
 PICKUP_WINDOW = timedelta(hours=24)
 
 BATCH_SIZE = 1000
+
+
+def checkout_event(event_type: Event.Type, checkout: CheckOut, actor: User | None = None) -> Event:
+    data = {
+        "checkout_id": checkout.pk,
+        "asset_tag": checkout.asset.asset_tag,
+        "employee_code": checkout.employee.employee_code,
+        "checked_out_at": checkout.checked_out_at,
+        "due_at": checkout.due_at,
+        "returned_at": checkout.returned_at,
+        "condition_note": checkout.condition_note,
+        "asset_status": checkout.asset.status,
+    }
+    return new_event(event_type, checkout.asset_id, data, actor)
+
+
+def reservation_event(
+    event_type: Event.Type, booking: Reservation, actor: User | None = None
+) -> Event:
+    data = {
+        "reservation_id": booking.pk,
+        "asset_tag": booking.asset.asset_tag,
+        "employee_code": booking.employee.employee_code,
+        "starts_at": booking.starts_at,
+        "ends_at": booking.ends_at,
+    }
+    return new_event(event_type, booking.asset_id, data, actor)
 
 
 def lock_asset(**lookup: object) -> Asset:
@@ -49,7 +82,9 @@ def lock_employee(employee_code: str) -> Employee:
 
 
 @transaction.atomic
-def check_out(*, asset_tag: str, employee_code: str, due_at: datetime) -> CheckOut:
+def check_out(
+    *, asset_tag: str, employee_code: str, due_at: datetime, actor: User | None = None
+) -> CheckOut:
     now = timezone.now()
     if not now < due_at <= now + MAX_LOAN:
         raise exceptions.InvalidPeriod(
@@ -81,6 +116,7 @@ def check_out(*, asset_tag: str, employee_code: str, due_at: datetime) -> CheckO
         booking.status = Reservation.Status.FULFILLED
         booking.checkout = checkout
     Reservation.objects.bulk_update(bookings, ["status", "checkout"])
+    record([checkout_event(Event.Type.CHECKED_OUT, checkout, actor)])
     return checkout
 
 
@@ -90,6 +126,7 @@ def return_checkout(
     *,
     condition_note: str = "",
     needs_maintenance: bool = False,
+    actor: User | None = None,
 ) -> CheckOut:
     checkout = CheckOut.objects.select_related("employee").get(pk=checkout_id)
     asset = lock_asset(pk=checkout.asset_id)
@@ -104,16 +141,19 @@ def return_checkout(
     checkout.save(update_fields=["returned_at", "condition_note"])
     asset.status = Asset.Status.MAINTENANCE if needs_maintenance else Asset.Status.AVAILABLE
     asset.save(update_fields=["status", "updated_at"])
+    record([checkout_event(Event.Type.RETURNED, checkout, actor)])
     return checkout
 
 
 @transaction.atomic
-def finish_maintenance(asset_id: int) -> Asset:
+def finish_maintenance(asset_id: int, *, actor: User | None = None) -> Asset:
     asset = lock_asset(pk=asset_id)
     if asset.status != Asset.Status.MAINTENANCE:
         raise exceptions.NotInMaintenance()
     asset.status = Asset.Status.AVAILABLE
     asset.save(update_fields=["status", "updated_at"])
+    data = {"asset_tag": asset.asset_tag}
+    record([new_event(Event.Type.MAINTENANCE_FINISHED, asset.pk, data, actor)])
     return asset
 
 
@@ -124,6 +164,7 @@ def reserve(
     employee_code: str,
     starts_at: datetime,
     ends_at: datetime,
+    actor: User | None = None,
 ) -> Reservation:
     now = timezone.now()
     if not now < starts_at <= now + MAX_BOOKING_AHEAD:
@@ -153,11 +194,12 @@ def reserve(
         if isinstance(error.__cause__, ExclusionViolation):
             raise exceptions.ReservationClash() from error
         raise
+    record([reservation_event(Event.Type.RESERVED, booking, actor)])
     return booking
 
 
 @transaction.atomic
-def cancel_reservation(reservation_id: int) -> Reservation:
+def cancel_reservation(reservation_id: int, *, actor: User | None = None) -> Reservation:
     booking = (
         Reservation.objects.select_for_update(of=("self",), no_key=True)
         .select_related("asset", "employee")
@@ -167,6 +209,7 @@ def cancel_reservation(reservation_id: int) -> Reservation:
         raise exceptions.ReservationClosed()
     booking.status = Reservation.Status.CANCELLED
     booking.save(update_fields=["status"])
+    record([reservation_event(Event.Type.RESERVATION_CANCELLED, booking, actor)])
     return booking
 
 
@@ -198,6 +241,8 @@ def flag_overdue() -> int:
                 {"today": timezone.localdate(), "now": timezone.now(), "batch": BATCH_SIZE},
             )
             flagged = [row[0] for row in cursor.fetchall()]
+            late = CheckOut.objects.filter(pk__in=flagged).select_related("asset", "employee")
+            record([checkout_event(Event.Type.OVERDUE, checkout) for checkout in late])
         total += len(flagged)
         if not flagged:
             return total
@@ -219,6 +264,7 @@ def release_uncollected_reservations() -> int:
             for booking in missed:
                 booking.status = Reservation.Status.EXPIRED
             Reservation.objects.bulk_update(missed, ["status"])
+            record([reservation_event(Event.Type.RESERVATION_EXPIRED, b) for b in missed])
         total += len(missed)
         if not missed:
             return total

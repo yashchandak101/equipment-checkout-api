@@ -31,7 +31,7 @@ ignore = [
 [tool.mypy]
 python_version = "3.14"
 plugins = ["mypy_django_plugin.main", "mypy_drf_plugin.main"]
-files = ["common", "config", "core"]
+files = ["common", "config", "core", "events"]
 exclude = ["/migrations/"]
 disallow_untyped_defs = true
 warn_unused_ignores = true
@@ -42,6 +42,6 @@ warn_unreachable = true
 django_settings_module = "config.settings_test"
 
 [tool.coverage.run]
-source = ["common", "config", "core"]
+source = ["common", "config", "core", "events"]
 omit = ["*/migrations/*", "config/wsgi.py", "config/gunicorn.py", "*/seed_*.py"]
 branch = true

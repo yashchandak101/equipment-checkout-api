@@ -9,4 +9,5 @@ drf-spectacular
 gunicorn
 psycopg[binary,pool]
 python-dotenv
+urllib3
 whitenoise

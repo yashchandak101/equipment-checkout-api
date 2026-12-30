@@ -53,6 +53,7 @@ class Command(BaseCommand):
         manager = User.objects.create_user("manager", "manager@example.com", PASSWORD)
         manager.groups.add(Group.objects.get(name=MANAGERS))
 
+        # Going through the services means that this also creates the history.
         returned = check_out(
             asset_tag="SEN-001", employee_code="EMP-003", due_at=now + timedelta(days=5)
         )

@@ -22,7 +22,7 @@ def use_django_logging(**kwargs: Any) -> None:
 
 
 # A task keeps the ID of the request that started it, so one search in the logs
-# finds both.
+# finds the check-out and the webhook it led to.
 @before_task_publish.connect
 def send_request_id(headers: dict[str, Any], **kwargs: Any) -> None:
     headers["request_id"] = current_request_id.get()

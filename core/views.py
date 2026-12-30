@@ -88,7 +88,7 @@ class AssetViewSet(
     @action(detail=True, methods=["post"], url_path="finish-maintenance")
     def finish_maintenance(self, request: Request, pk: str) -> Response:
         """Makes an asset available again after maintenance. Managers only."""
-        asset = services.finish_maintenance(self.get_object().pk)
+        asset = services.finish_maintenance(self.get_object().pk, actor=signed_in(request))
         return Response(AssetSerializer(asset).data)
 
 
@@ -130,6 +130,7 @@ class CheckOutViewSet(viewsets.ReadOnlyModelViewSet):
             asset_tag=data["asset_tag"],
             employee_code=employee_code_for(signed_in(request), data.get("employee_code")),
             due_at=data["due_at"],
+            actor=signed_in(request),
         )
         return Response(CheckOutSerializer(checkout).data, status=status.HTTP_201_CREATED)
 
@@ -142,7 +143,9 @@ class CheckOutViewSet(viewsets.ReadOnlyModelViewSet):
     @idempotent
     def return_asset(self, request: Request, pk: str) -> Response:
         """Returns an asset, and sends it to maintenance if it needs repair."""
-        checkout = services.return_checkout(self.get_object().pk, **valid(ReturnInput, request))
+        checkout = services.return_checkout(
+            self.get_object().pk, **valid(ReturnInput, request), actor=signed_in(request)
+        )
         return Response(CheckOutSerializer(checkout).data)
 
 
@@ -179,13 +182,14 @@ class ReservationViewSet(viewsets.ReadOnlyModelViewSet):
             employee_code=employee_code_for(signed_in(request), data.get("employee_code")),
             starts_at=data["starts_at"],
             ends_at=data["ends_at"],
+            actor=signed_in(request),
         )
         return Response(ReservationSerializer(reservation).data, status=status.HTTP_201_CREATED)
 
     @extend_schema(request=None, responses={200: ReservationSerializer, 409: REFUSAL})
     @action(detail=True, methods=["post"])
     def cancel(self, request: Request, pk: str) -> Response:
-        reservation = services.cancel_reservation(self.get_object().pk)
+        reservation = services.cancel_reservation(self.get_object().pk, actor=signed_in(request))
         return Response(ReservationSerializer(reservation).data)
 
 
