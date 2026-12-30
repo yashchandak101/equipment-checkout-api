@@ -15,7 +15,7 @@ import { cell, headCell, More, Nothing, PageHeader, Waiting } from "@/components
 type Person = Schemas["Employee"];
 
 export function PeopleScreen() {
-  const { can } = useHere();
+  const { can, isDemo } = useHere();
   const [search, setSearch] = useState("");
   const [works, setWorks] = useState<"here" | "left">("here");
   const [editing, setEditing] = useState<Person | "new" | null>(null);
@@ -90,7 +90,7 @@ export function PeopleScreen() {
                 <td className={`${cell} max-sm:hidden`}>{ROLE_NAMES[person.role]}</td>
                 <td className={`${cell} text-right`}>
                   <span className="inline-flex flex-wrap justify-end gap-2">
-                    {person.is_active && !person.can_sign_in && (
+                    {person.is_active && !person.can_sign_in && !isDemo && (
                       <Button
                         size="small"
                         busy={invite.isPending && invite.variables === person.employee_code}

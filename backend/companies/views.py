@@ -200,6 +200,7 @@ class EmployeeViewSet(
     filterset_fields = ["role", "is_active"]
     search_fields = ["full_name", "email", "employee_code"]
     lookup_field = "employee_code"
+    throttle_scope: str | None = None
 
     @extend_schema(responses={201: EmployeeSerializer, 409: REFUSAL})
     def create(self, request: Request) -> Response:
@@ -220,7 +221,7 @@ class EmployeeViewSet(
         return Response(self.get_serializer(person).data)
 
     @extend_schema(request=None, responses={201: InvitationSerializer, 409: REFUSAL})
-    @action(detail=True, methods=["post"])
+    @action(detail=True, methods=["post"], throttle_scope="invite")
     def invite(self, request: Request, employee_code: str) -> Response:
         """Emails a link to join. An earlier link stops working."""
         invitation = services.invite(access_of(request), self.get_object().pk)

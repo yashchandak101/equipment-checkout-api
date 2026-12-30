@@ -134,6 +134,10 @@ def change_person(access: Access, person_id: int, **changes: Any) -> Employee:
 @transaction.atomic
 def invite(access: Access, person_id: int) -> Invitation:
     """Emails a link that lets this person sign in. An older link stops working."""
+    company = access.person.company
+    if company.erase_after:
+        # Anyone can open a demo. It mustn't become a way to send emails to strangers.
+        raise exceptions.NoEmailsFromDemos()
     person = Employee.objects.select_for_update(of=("self",), no_key=True).get(
         company_id=access.company_id, pk=person_id
     )
@@ -149,7 +153,6 @@ def invite(access: Access, person_id: int) -> Invitation:
         expires_at=now + Invitation.VALID_FOR,
     )
     record([person_event(Event.Type.PERSON_INVITED, person, access.person)])
-    company = access.person.company
     transaction.on_commit(lambda: send_invitation(person, company, access.person, token))
     return invitation
 

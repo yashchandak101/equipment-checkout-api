@@ -4,7 +4,13 @@ import { createContext, type ReactNode, use, useEffect, useMemo, useState } from
 import type { Schemas } from "@/api/queries";
 
 type Me = Schemas["Me"];
-type Here = { me: Me; timeZone: string; can: (permission: Schemas["Permission"]) => boolean };
+type Here = {
+  me: Me;
+  timeZone: string;
+  /** Demo companies can do everything except send emails. */
+  isDemo: boolean;
+  can: (permission: Schemas["Permission"]) => boolean;
+};
 
 const HereContext = createContext<Here | null>(null);
 const NowContext = createContext(0);
@@ -16,6 +22,7 @@ export function HereProvider({ me, startedAt, children }: Props) {
     () => ({
       me,
       timeZone: me.company.timezone,
+      isDemo: me.company.demo_ends_at !== null,
       can: (permission) => me.permissions.includes(permission),
     }),
     [me],

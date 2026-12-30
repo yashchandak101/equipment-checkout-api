@@ -31,6 +31,11 @@ class InvitationNotValid(DomainError):
     message = "This invitation was used or has expired. Ask for a new one."
 
 
+class NoEmailsFromDemos(DomainError):
+    code = "no_emails_from_demos"
+    message = "Demo companies don't send emails, so nobody can be invited here."
+
+
 class AlreadyJoined(DomainError):
     code = "already_joined"
     message = "This person can already sign in."

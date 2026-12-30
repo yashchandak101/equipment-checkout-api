@@ -47,12 +47,12 @@ export function PersonDialog(props: Props) {
 }
 
 function PersonForm({ person, onOpenChange }: Props) {
-  const { can } = useHere();
+  const { can, isDemo } = useHere();
   const [fullName, setFullName] = useState(person?.full_name ?? "");
   const [email, setEmail] = useState(person?.email ?? "");
   const [role, setRole] = useState<Schemas["Role"]>(person?.role ?? "MEMBER");
   const [isActive, setIsActive] = useState(person?.is_active ?? true);
-  const [invites, setInvites] = useState(!person);
+  const [invites, setInvites] = useState(!person && !isDemo);
 
   const invite = useInvite();
   const save = useChange({
@@ -145,8 +145,14 @@ function PersonForm({ person, onOpenChange }: Props) {
       ) : (
         <Checkbox
           checked={invites}
+          disabled={isDemo}
           onChange={(event) => setInvites(event.target.checked)}
-          label="Send an invitation, so they can sign in themselves"
+          label={
+            <>
+              Send an invitation, so they can sign in themselves.{" "}
+              {isDemo && <span className="text-soft">Demo companies don't send emails.</span>}
+            </>
+          }
         />
       )}
       <FormError>

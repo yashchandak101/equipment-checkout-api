@@ -231,6 +231,7 @@ REST_FRAMEWORK = {
         "anon": "30/minute",
         "checkout-create": "20/minute",
         "sign-in": "10/minute",
+        "invite": "30/hour",
         "demo": f"{os.environ.get('DEMOS_PER_HOUR', '5')}/hour",
     },
 }
@@ -274,7 +275,10 @@ MAILERS = {
         },
     }
 }
-if not os.environ.get("EMAIL_HOST"):  # Without a mail server, emails are printed in the log.
+if not os.environ.get("EMAIL_HOST"):
+    if not DEBUG:
+        raise ImproperlyConfigured("Set EMAIL_HOST, so that people get their invitations.")
+    # On your own machine, emails are printed in the log.
     MAILERS = {"default": {"BACKEND": "django.core.mail.backends.console.EmailBackend"}}
 
 # --- Logs -----------------------------------------------------------------

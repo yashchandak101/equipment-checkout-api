@@ -10,7 +10,15 @@ from companies.tasks import erase_old_demos
 from core.models import Asset, CheckOut, Employee
 from events.models import Event
 
-from .factories import api, in_days, make_asset, make_checkout, make_member, make_owner
+from .factories import (
+    api,
+    in_days,
+    make_asset,
+    make_checkout,
+    make_employee,
+    make_member,
+    make_owner,
+)
 
 pytestmark = pytest.mark.django_db
 
@@ -69,6 +77,16 @@ def test_nobody_can_become_someone_else_in_a_real_company():
     assert api(create_demo_company()).post(url, body).status_code == 404
 
 
+def test_a_demo_cannot_send_emails(mailoutbox):
+    owner = create_demo_company()
+    make_employee(company=owner.company, employee_code="NEW")
+
+    answer = api(owner).post("/api/v1/employees/NEW/invite/")
+
+    assert answer.json()["code"] == "no_emails_from_demos"
+    assert mailoutbox == []
+
+
 def test_demo_data_follows_the_rules():
     company = create_demo_company().company
     for asset in Asset.objects.filter(company=company):
@@ -104,8 +122,6 @@ def test_erasing_a_company_leaves_nothing_behind_and_touches_nobody_else():
 def test_someone_who_also_works_elsewhere_keeps_their_account():
     demo = create_demo_company().company
     person = make_member()
-    from .factories import make_employee
-
     make_employee(company=demo, user=person.user, email=person.email)
     erase_company(demo.pk)
     assert User.objects.filter(pk=person.user_id).exists()
