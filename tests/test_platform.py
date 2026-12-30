@@ -13,7 +13,7 @@ from kombu.exceptions import OperationalError as QueueError
 from common.logs import JsonFormatter
 from core.models import Asset, CheckOut
 
-from .factories import api, in_days, make_asset, make_member
+from .factories import api, in_days, make_asset, make_checkout, make_member
 
 pytestmark = pytest.mark.django_db
 
@@ -226,6 +226,29 @@ class TestRequestId:
         assert entry["status"] == 200
         assert entry["user_id"] == member.user.pk
         assert entry["duration_ms"] > 0
+
+
+class TestMetrics:
+    def test_needs_the_token(self, settings):
+        settings.METRICS_TOKEN = ""
+        assert api(None).get("/metrics").status_code == 404
+        settings.METRICS_TOKEN = "metrics-token"
+        assert api(None).get("/metrics").status_code == 401
+
+    def test_shows_requests_refusals_and_what_is_overdue(self, settings):
+        settings.METRICS_TOKEN = "metrics-token"
+        member = make_member()
+        make_checkout(make_asset(), member, checked_out_at=in_days(-9), due_at=in_days(-1))
+        data = {"asset_tag": "NO-SUCH", "due_at": in_days(1).isoformat()}
+        api(member).post("/api/v1/checkouts/", data)
+
+        headers = {"Authorization": "Bearer metrics-token"}
+        text = api(None).get("/metrics", headers=headers).content.decode()
+
+        assert "checkouts_overdue 1.0" in text
+        assert "webhooks_lag_seconds 0.0" in text
+        assert 'requests_refused_total{code="not_found"}' in text
+        assert 'route="checkout-list",status="404"' in text
 
 
 def test_the_api_description_is_complete(capsys):

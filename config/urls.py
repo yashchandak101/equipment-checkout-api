@@ -1,8 +1,11 @@
 from django.contrib import admin
 from django.urls import include, path
 
+from .metrics import metrics
+
 urlpatterns = [
     path("admin/", admin.site.urls),
+    path("metrics", metrics),
     path("api/v1/", include("common.urls")),
     path("api/v1/", include("core.urls")),
     path("api/v1/", include("events.urls")),

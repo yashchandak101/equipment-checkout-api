@@ -257,6 +257,10 @@ LOGGING = {
     "loggers": {"django.request": {"level": "ERROR"}},
 }
 
+# --- Metrics --------------------------------------------------------------
+# Prometheus sends this as a bearer token. Without it, /metrics only works in debug mode.
+METRICS_TOKEN = os.environ.get("METRICS_TOKEN", "")
+
 # --- HTTPS ----------------------------------------------------------------
 # Turn this on when a proxy or load balancer handles TLS in front of the API.
 # It's separate from DEBUG so the local Docker stack can use plain HTTP.

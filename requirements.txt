@@ -54,6 +54,8 @@ kombu==5.7.0
     # via celery
 packaging==26.3
     # via kombu
+prometheus-client==0.27.0
+    # via -r requirements.in
 prompt-toolkit==3.0.53
     # via click-repl
 psycopg==3.3.11

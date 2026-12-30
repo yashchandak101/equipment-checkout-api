@@ -12,6 +12,8 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.views import exception_handler
 
+from .metrics import REFUSED
+
 logger = logging.getLogger(__name__)
 
 PROBLEM_JSON = "application/problem+json"
@@ -55,6 +57,7 @@ def problem(status: int, code: str, detail: str, **extra: Any) -> dict[str, Any]
 
 def handle_exception(exc: Exception, context: dict[str, Any]) -> Response | None:
     if isinstance(exc, DomainError):
+        REFUSED.labels(exc.code).inc()
         body = problem(exc.status, exc.code, str(exc))
         return Response(body, status=exc.status, content_type=PROBLEM_JSON)
 

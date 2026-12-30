@@ -163,6 +163,8 @@ pluggy==1.7.0
     # via
     #   pytest
     #   pytest-cov
+prometheus-client==0.27.0
+    # via -r requirements.txt
 prompt-toolkit==3.0.53
     # via
     #   -r requirements.txt
