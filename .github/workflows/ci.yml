@@ -8,9 +8,10 @@ on:
 permissions:
   contents: read
 
+# On a pull request, a new push replaces the old run. On main, a run is left to finish.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   code:
