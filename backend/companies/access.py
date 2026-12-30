@@ -46,6 +46,15 @@ def access_of(request: Request) -> Access:
     return cast(Access, request.auth)
 
 
+class IsSession(BasePermission):
+    """Refuses API keys. For whatever hands out a session, which could do more than the key."""
+
+    message = "API keys can't do this. Sign in instead."
+
+    def has_permission(self, request: Request, view: APIView) -> bool:
+        return isinstance(request.auth, Access) and request.auth.api_key is None
+
+
 def requires(permission: Can) -> type[BasePermission]:
     class HasPermission(BasePermission):
         def has_permission(self, request: Request, view: APIView) -> bool:

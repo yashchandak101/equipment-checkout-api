@@ -1,4 +1,7 @@
+from datetime import timedelta
+
 import pytest
+from django.utils import timezone
 
 from core.models import Asset, CheckOut
 
@@ -8,6 +11,7 @@ from .factories import (
     in_days,
     make_asset,
     make_checkout,
+    make_company,
     make_employee,
     make_member,
     make_owner,
@@ -192,3 +196,67 @@ def test_late_check_outs_can_be_listed_on_their_own(manager):
 
     assert listed("true") == [late.pk]
     assert listed("false") == [on_time.pk]
+
+
+class TestAfterBeingOffline:
+    """A phone without internet keeps what people do, and tells us later."""
+
+    def take(self, member, asset, hours_ago, due_in_days=1):
+        happened_at = timezone.now() - timedelta(hours=hours_ago)
+        data = body(asset, days=due_in_days) | {"happened_at": happened_at.isoformat()}
+        return api(member).post(URL, data), happened_at
+
+    def test_things_keep_the_time_they_really_happened(self):
+        member, asset = make_member(), make_asset()
+
+        answer, taken_at = self.take(member, asset, hours_ago=5)
+        returned_at = timezone.now() - timedelta(hours=1)
+        path = f"{URL}{answer.json()['id']}/return/"
+        api(member).post(path, {"happened_at": returned_at.isoformat()})
+
+        checkout = CheckOut.objects.get()
+        assert (checkout.checked_out_at, checkout.returned_at) == (taken_at, returned_at)
+
+    def test_something_already_due_back_is_late_and_not_refused(self):
+        answer, _ = self.take(make_member(), make_asset(), hours_ago=5, due_in_days=-0.1)
+        assert answer.status_code == 201
+
+    def test_a_fast_clock_counts_as_now(self):
+        answer, _ = self.take(make_member(), make_asset(), hours_ago=-2)
+        assert answer.status_code == 201
+        assert CheckOut.objects.get().checked_out_at <= timezone.now()
+
+    def test_nothing_is_added_from_too_long_ago(self):
+        answer, _ = self.take(make_member(), make_asset(), hours_ago=73)
+        assert answer.json()["code"] == "too_long_ago"
+
+    def test_two_people_cannot_have_had_the_same_item(self):
+        asset = make_asset()
+        make_checkout(asset, make_member(), returned_at=timezone.now() - timedelta(hours=2))
+        Asset.objects.update(status=Asset.Status.AVAILABLE)
+
+        overlapping, _ = self.take(make_member(), asset, hours_ago=3)
+        afterwards, _ = self.take(make_member(), asset, hours_ago=1)
+
+        assert overlapping.json()["code"] == "asset_unavailable"
+        assert afterwards.status_code == 201
+
+    def test_a_return_is_never_before_the_check_out(self):
+        member = make_member()
+        checkout = make_checkout(make_asset(), member)
+        earlier = checkout.checked_out_at - timedelta(hours=1)
+
+        api(member).post(f"{URL}{checkout.pk}/return/", {"happened_at": earlier.isoformat()})
+
+        checkout.refresh_from_db()
+        assert checkout.returned_at == checkout.checked_out_at
+
+
+def test_a_label_leads_to_its_item():
+    member, asset = make_member(), make_asset()
+    url = f"/api/v1/assets/by-label/{asset.label_code}/"
+
+    assert api(member).get(url.lower()).json()["asset_tag"] == asset.asset_tag
+    assert api(make_member(company=make_company("other"))).get(url).status_code == 404
+    [item] = api(member).get("/api/v1/board/").json()["items"]
+    assert item["label_code"] == asset.label_code

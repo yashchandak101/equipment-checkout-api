@@ -80,6 +80,15 @@ class SignedInSerializer(serializers.Serializer):
     company = CompanySerializer()
 
 
+class PhoneLinkSerializer(serializers.Serializer):
+    code = serializers.CharField()
+    valid_seconds = serializers.IntegerField()
+
+
+class PhoneLinkClaimInput(serializers.Serializer):
+    code = serializers.CharField(max_length=100)
+
+
 class MeSerializer(serializers.Serializer):
     full_name = serializers.CharField(source="person.full_name")
     email = serializers.EmailField(source="person.email")

@@ -50,9 +50,10 @@ SELECT e.company_id, e.id, 'Load test', left('kr_' || u.username, 9),
 FROM core_employee e JOIN auth_user u ON u.id = e.user_id
 WHERE e.company_id = currval('companies_company_id_seq');
 
-INSERT INTO core_asset (company_id, asset_tag, name, category_id, status, serial_number,
-                        purchase_date, created_at, updated_at)
+INSERT INTO core_asset (company_id, asset_tag, label_code, name, category_id, status,
+                        serial_number, purchase_date, created_at, updated_at)
 SELECT currval('companies_company_id_seq'), 'LT-' || lpad(i::text, 6, '0'),
+       'LT' || currval('companies_company_id_seq') || 'X' || i,
        (ARRAY['Sony A7 III', 'Dell XPS 15', 'LIDAR Scanner', 'Survey Van'])[1 + i %% 4]
            || ' #' || i,
        (SELECT min(id) FROM core_category

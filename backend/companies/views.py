@@ -26,11 +26,11 @@ from common.pagination import CursorPages
 from common.views import CompanyScoped, valid
 from core.models import Employee
 
-from . import services
-from .access import access_of, requires
+from . import phone_link, services
+from .access import IsSession, access_of, requires
 from .authentication import tokens_for
 from .demo import create_demo_company
-from .exceptions import WrongCredentials
+from .exceptions import PhoneLinkNotValid, WrongCredentials
 from .models import ApiKey, digest
 from .roles import Can
 from .serializers import (
@@ -44,6 +44,8 @@ from .serializers import (
     InvitationTokenInput,
     MeSerializer,
     NewApiKeySerializer,
+    PhoneLinkClaimInput,
+    PhoneLinkSerializer,
     SignedInSerializer,
     SignInInput,
     SignUpInput,
@@ -84,6 +86,8 @@ class DemoView(PublicView):
 
 class DemoPersonView(APIView):
     """Shows a demo company the way someone else in it sees it. Real companies don't have this."""
+
+    permission_classes = [IsSession]
 
     @extend_schema(request=DemoPersonInput, responses={200: SignedInSerializer, 404: REFUSAL})
     def post(self, request: Request) -> Response:
@@ -142,11 +146,34 @@ class RefreshView(TokenRefreshView):
 
 
 class SwitchCompanyView(APIView):
+    permission_classes = [IsSession]
+
     @extend_schema(request=SwitchInput, responses={200: SignedInSerializer, 403: REFUSAL})
     def post(self, request: Request) -> Response:
         """Tokens for another company you belong to."""
         company = valid(SwitchInput, request)["company"]
         person, _ = services.choose_place(cast(User, request.user), company)
+        return signed_in_as(person)
+
+
+class PhoneLinkView(APIView):
+    permission_classes = [IsSession]
+
+    @extend_schema(request=None, responses={201: PhoneLinkSerializer})
+    def post(self, request: Request) -> Response:
+        """A code for signing in a phone. Show it as a QR code, and the app scans it."""
+        code = phone_link.issue(access_of(request).person)
+        answer = {"code": code, "valid_seconds": phone_link.VALID_SECONDS}
+        return Response(PhoneLinkSerializer(answer).data, status=status.HTTP_201_CREATED)
+
+
+class PhoneLinkClaimView(PublicView):
+    @extend_schema(request=PhoneLinkClaimInput, responses={200: SignedInSerializer, 410: REFUSAL})
+    def post(self, request: Request) -> Response:
+        """Exchanges a scanned code for tokens. It works once."""
+        person = phone_link.claim(valid(PhoneLinkClaimInput, request)["code"])
+        if person is None:
+            raise PhoneLinkNotValid()
         return signed_in_as(person)
 
 

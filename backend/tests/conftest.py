@@ -1,9 +1,11 @@
 import pytest
 from django.core.cache import cache
+from django.core.management import call_command
 from rest_framework.test import APIClient
 
 from common.breaker import redis_breaker
 from companies.tenancy import for_all_companies
+from photos import storage
 
 from .factories import api, make_manager
 
@@ -24,6 +26,12 @@ def every_company(request):
     request.getfixturevalue("transactional_db" if marker.kwargs.get("transaction") else "db")
     with for_all_companies():
         yield
+
+
+@pytest.fixture(scope="session", autouse=True)
+def empty_photo_bucket():
+    call_command("create_photo_bucket")
+    storage.erase("")  # Company IDs start from 1 again in every run.
 
 
 @pytest.fixture

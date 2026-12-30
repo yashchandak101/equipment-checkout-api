@@ -11,8 +11,10 @@ second open check-out for an asset, or bookings that overlap.
 Every change also records an event, in the same transaction.
 """
 
+from collections.abc import Sequence
 from datetime import datetime, timedelta
 from typing import Any
+from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from django.db import IntegrityError, connection, transaction
@@ -23,6 +25,8 @@ from psycopg.errors import ExclusionViolation
 from companies.models import Company
 from events.models import Event
 from events.services import new_event, record
+from photos.models import Photo
+from photos.services import attach
 
 from . import exceptions
 from .models import Asset, CheckOut, Employee, Reservation
@@ -31,6 +35,9 @@ MAX_ACTIVE_RESERVATIONS = 5
 MAX_BOOKING_AHEAD = timedelta(days=90)
 # A booking that nobody collects is released this long after it starts.
 PICKUP_WINDOW = timedelta(hours=24)
+
+# How long a phone can be offline and still tell us what happened in the meantime.
+OFFLINE_FOR = timedelta(days=3)
 
 BATCH_SIZE = 1000
 
@@ -115,6 +122,16 @@ def lock_employee(company_id: int, employee_code: str) -> Employee:
     return employee
 
 
+def real_time(happened_at: datetime | None) -> datetime:
+    """When something happened. A phone that was offline tells us afterwards."""
+    now = timezone.now()
+    if happened_at is None or happened_at >= now:  # Its clock may be a little fast.
+        return now
+    if happened_at < now - OFFLINE_FOR:
+        raise exceptions.TooLongAgo()
+    return happened_at
+
+
 def on_their_clock(company: Company, moment: datetime) -> str:
     """For messages. People expect their company's time, not UTC."""
     return f"{moment.astimezone(ZoneInfo(company.timezone)):%-d %b, %-I:%M %p}"
@@ -127,11 +144,13 @@ def check_out(
     asset_tag: str,
     employee_code: str,
     due_at: datetime,
+    happened_at: datetime | None = None,
+    photos: Sequence[UUID] = (),
     actor: Employee | None = None,
 ) -> CheckOut:
-    now = timezone.now()
+    taken_at = real_time(happened_at)
     company = Company.objects.get(pk=company_id)
-    if not now < due_at <= now + timedelta(days=company.longest_loan_days):
+    if not taken_at < due_at <= taken_at + timedelta(days=company.longest_loan_days):
         raise exceptions.InvalidPeriod(
             "The return time has to be in the future, and at most"
             f" {company.longest_loan_days} days away."
@@ -141,13 +160,15 @@ def check_out(
     employee = lock_employee(company_id, employee_code)
     if asset.status != Asset.Status.AVAILABLE:
         raise exceptions.AssetUnavailable()
+    if happened_at and asset.checkouts.filter(returned_at__gt=taken_at).exists():
+        raise exceptions.AssetUnavailable("Someone else had this item at that time.")
     still_out = employee.checkouts.filter(returned_at=None).count()
     if still_out >= company.items_per_person:
         raise exceptions.CheckoutLimitReached(
             f"{employee.full_name} already has {still_out} items. One has to come back first."
         )
 
-    bookings = list(asset.reservations.active().overlapping(now, due_at))
+    bookings = list(asset.reservations.active().overlapping(taken_at, due_at))
     for booking in bookings:
         if booking.employee_id != employee.pk:
             raise exceptions.AssetReserved(
@@ -155,7 +176,11 @@ def check_out(
             )
 
     checkout = CheckOut.objects.create(
-        company_id=company_id, asset=asset, employee=employee, checked_out_at=now, due_at=due_at
+        company_id=company_id,
+        asset=asset,
+        employee=employee,
+        checked_out_at=taken_at,
+        due_at=due_at,
     )
     asset.status = Asset.Status.CHECKED_OUT
     asset.save(update_fields=["status", "updated_at"])
@@ -163,6 +188,7 @@ def check_out(
         booking.status = Reservation.Status.FULFILLED
         booking.checkout = checkout
     Reservation.objects.bulk_update(bookings, ["status", "checkout"])
+    attach(checkout, photos, Photo.Moment.TAKEN, actor)
     record([checkout_event(Event.Type.CHECKED_OUT, checkout, actor)])
     return checkout
 
@@ -173,6 +199,8 @@ def return_checkout(
     *,
     condition_note: str = "",
     needs_maintenance: bool = False,
+    happened_at: datetime | None = None,
+    photos: Sequence[UUID] = (),
     actor: Employee | None = None,
 ) -> CheckOut:
     checkout = CheckOut.objects.select_related("employee").get(pk=checkout_id)
@@ -183,9 +211,10 @@ def return_checkout(
         raise exceptions.AlreadyReturned()
 
     checkout.asset = asset
-    checkout.returned_at = timezone.now()
+    checkout.returned_at = max(real_time(happened_at), checkout.checked_out_at)
     checkout.condition_note = condition_note
     checkout.save(update_fields=["returned_at", "condition_note"])
+    attach(checkout, photos, Photo.Moment.RETURNED, actor)
     asset.status = Asset.Status.MAINTENANCE if needs_maintenance else Asset.Status.AVAILABLE
     asset.save(update_fields=["status", "updated_at"])
     record([checkout_event(Event.Type.RETURNED, checkout, actor)])

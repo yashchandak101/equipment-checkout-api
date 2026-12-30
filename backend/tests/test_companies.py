@@ -5,12 +5,15 @@ import re
 import pytest
 from django.apps import apps
 from django.contrib.auth.models import User
+from django.core.cache import cache
 from django.db import IntegrityError, connection, transaction
 from django.db.models import ForeignKey
 from django.urls import get_resolver, resolve
+from rest_framework.test import APIClient
 
 from companies import tenancy
 from companies.checks import database_role_obeys_row_level_security
+from companies.demo import create_demo_company
 from companies.models import ApiKey, Company, CompanyOwned
 from companies.roles import Can, Role
 from companies.tenancy import Scope, for_all_companies, for_company
@@ -91,6 +94,7 @@ RECORDS = [
     ("get", "assets/{asset}/"),
     ("patch", "assets/{asset}/"),
     ("get", "assets/{asset}/schedule/"),
+    ("get", "assets/by-label/{label}/"),
     ("post", "assets/{asset}/finish-maintenance/"),
     ("patch", "categories/{category}/"),
     ("delete", "categories/{category}/"),
@@ -156,6 +160,7 @@ class TestTheApi:
     def test_ids_from_another_company_do_not_exist(self, rival, method, path):
         path = path.format(
             asset=rival["asset"].pk,
+            label=rival["asset"].label_code,
             category=rival["asset"].category_id,
             place=rival["place"].pk,
             checkout=rival["checkout"].pk,
@@ -192,6 +197,8 @@ class TestTheApi:
             "live-ticket",
             "demo-person",
             "asset-import",
+            "photo-upload",
+            "phone-link",
         }
         no_company_yet = {
             "sign-up",
@@ -200,6 +207,7 @@ class TestTheApi:
             "demo",
             "invitation-preview",
             "invitation-accept",
+            "phone-link-claim",
         }
         not_about_data = {"health-live", "health-ready", "schema", "docs"}
         listed = [path.partition("?")[0] for path in LISTS]
@@ -419,6 +427,38 @@ class TestSignUpAndSignIn:
         assert client.get("/api/v1/assets/").status_code == 401
 
 
+class TestSigningInAPhone:
+    def claim(self, code):
+        return api(None).post("/api/v1/phone-link/claim/", {"code": code})
+
+    def test_a_scanned_code_signs_in_once(self):
+        member = make_member()
+        code = api(member).post("/api/v1/phone-link/").json()["code"]
+
+        first, second = self.claim(code), self.claim(code)
+
+        phone = APIClient(HTTP_AUTHORIZATION=f"Bearer {first.json()['access']}")
+        assert phone.get("/api/v1/me/").json()["email"] == member.email
+        assert second.status_code == 410
+
+    @pytest.mark.django_db(transaction=True)
+    def test_only_one_of_many_phones_gets_in(self):
+        code = api(make_member()).post("/api/v1/phone-link/").json()["code"]
+        answers = all_at_once([lambda: self.claim(code)] * 8)
+        assert sorted(answer.status_code for answer in answers) == [200] + [410] * 7
+
+    def test_an_old_code_or_someone_who_left_gets_nowhere(self):
+        member = make_member()
+        old, unused = (api(member).post("/api/v1/phone-link/").json()["code"] for _ in range(2))
+        cache.clear()
+        assert self.claim(old).status_code == 410
+
+        code = api(member).post("/api/v1/phone-link/").json()["code"]
+        Employee.objects.filter(pk=member.pk).update(is_active=False)
+        assert self.claim(code).status_code == 410
+        assert unused != old
+
+
 class TestPeople:
     def test_an_invitation_from_start_to_finish(
         self, django_capture_on_commit_callbacks, mailoutbox
@@ -529,6 +569,20 @@ class TestApiKeys:
 
         assert program.get("/api/v1/assets/").status_code == 401
         assert other.get("/api/v1/assets/").status_code == 401
+
+    def test_a_key_cannot_be_turned_into_a_session(self):
+        """A session can do everything its owner can. The key can't, so it mustn't get one."""
+        owner = create_demo_company()
+        key = api(owner).post("/api/v1/api-keys/", {"name": "Read only"}).json()["key"]
+        program = APIClient(HTTP_AUTHORIZATION=f"Bearer {key}")
+        assert program.get("/api/v1/me/").status_code == 200
+
+        for path, body in [
+            ("auth/switch/", {"company": owner.company.slug}),
+            ("demo/person/", {"employee_code": owner.employee_code}),
+            ("phone-link/", {}),
+        ]:
+            assert program.post(f"/api/v1/{path}", body).status_code == 403, path
 
     def test_only_owners_manage_keys(self):
         assert api(make_manager()).get("/api/v1/api-keys/").status_code == 403

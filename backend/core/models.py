@@ -10,6 +10,7 @@ from django.utils import timezone
 from companies.models import CompanyOwned
 from companies.roles import Role
 
+from .labels import new_label_code
 from .shapes import Shape
 
 # Keys between these tables are created in migrations with `same_company`, so that they
@@ -55,6 +56,9 @@ class Asset(CompanyOwned):
         MAINTENANCE = "MAINTENANCE", "Maintenance"
 
     asset_tag = models.CharField(max_length=32)
+    label_code = models.CharField(
+        max_length=16, unique=True, default=new_label_code, editable=False
+    )
     name = models.CharField(max_length=120)
     category = models.ForeignKey(
         Category, on_delete=models.PROTECT, related_name="assets", db_constraint=False

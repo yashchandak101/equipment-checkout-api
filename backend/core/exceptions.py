@@ -23,6 +23,12 @@ class InvalidPeriod(DomainError):
     code = "invalid_period"
 
 
+class TooLongAgo(DomainError):
+    status = HTTPStatus.BAD_REQUEST
+    code = "too_long_ago"
+    message = "This happened too long ago to be added now. Ask a manager to sort it out."
+
+
 class EmployeeInactive(DomainError):
     status = HTTPStatus.BAD_REQUEST
     code = "employee_inactive"

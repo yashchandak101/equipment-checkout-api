@@ -31,6 +31,12 @@ class InvitationNotValid(DomainError):
     message = "This invitation was used or has expired. Ask for a new one."
 
 
+class PhoneLinkNotValid(DomainError):
+    status = HTTPStatus.GONE
+    code = "phone_link_not_valid"
+    message = "This code was used or is too old. Show a new one on your computer."
+
+
 class NoEmailsFromDemos(DomainError):
     code = "no_emails_from_demos"
     message = "Demo companies don't send emails, so nobody can be invited here."

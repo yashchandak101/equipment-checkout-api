@@ -45,6 +45,7 @@ INSTALLED_APPS = [
     "companies",
     "core",
     "events",
+    "photos",
 ]
 
 MIDDLEWARE = [
@@ -165,6 +166,7 @@ CELERY_BEAT_SCHEDULE = {
         "schedule": timedelta(seconds=15),
     },
     "clean-up": {"task": "common.tasks.clean_up", "schedule": timedelta(days=1)},
+    "tidy-photos": {"task": "photos.tasks.tidy_photos", "schedule": timedelta(minutes=5)},
     "erase-old-demos": {
         "task": "companies.tasks.erase_old_demos",
         "schedule": timedelta(minutes=30),
@@ -180,6 +182,16 @@ if not WEBHOOK_SIGNING_KEY:
     WEBHOOK_SIGNING_KEY = "local-webhook-signing-key"
 # Allows http:// and private addresses, so you can try webhooks on your own machine.
 WEBHOOK_ALLOW_INTERNAL = flag("WEBHOOK_ALLOW_INTERNAL")
+
+# --- Photos ---------------------------------------------------------------
+# On AWS, leave S3_ENDPOINT_URL empty and give the server a role that may use the bucket.
+PHOTOS_BUCKET = os.environ.get("PHOTOS_BUCKET", "kitroom-photos" if DEBUG else "")
+if not PHOTOS_BUCKET:
+    raise ImproperlyConfigured("Set PHOTOS_BUCKET to the bucket that photos are kept in.")
+AWS_REGION = os.environ.get("AWS_REGION", "ap-south-1")
+S3_ENDPOINT_URL = os.environ.get("S3_ENDPOINT_URL") or None
+# Where browsers and phones find the same storage, if that's a different address.
+S3_PUBLIC_URL = os.environ.get("S3_PUBLIC_URL") or S3_ENDPOINT_URL
 
 # --- Sign-in --------------------------------------------------------------
 AUTH_PASSWORD_VALIDATORS = [
@@ -232,6 +244,7 @@ REST_FRAMEWORK = {
         "checkout-create": "20/minute",
         "sign-in": "10/minute",
         "invite": "30/hour",
+        "photo": "60/minute",
         "demo": f"{os.environ.get('DEMOS_PER_HOUR', '5')}/hour",
     },
 }
@@ -255,6 +268,8 @@ SPECTACULAR_SETTINGS = {
         "Role": "companies.roles.Role",
         "Permission": "companies.roles.Can",
         "Shape": "core.shapes.Shape",
+        "PhotoMoment": "photos.models.Photo.Moment",
+        "PhotoStatus": "photos.models.Photo.Status",
     },
 }
 

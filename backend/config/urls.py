@@ -11,6 +11,7 @@ urlpatterns = [
     path("api/v1/", include("core.urls")),
     path("api/v1/", include("events.urls")),
     path("api/v1/", include("live.urls")),
+    path("api/v1/", include("photos.urls")),
 ]
 
 handler404 = "common.errors.not_found"

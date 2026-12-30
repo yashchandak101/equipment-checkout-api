@@ -2,6 +2,7 @@ from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from companies.access import access_of
+from photos.serializers import PhotoIds, PhotoSerializer
 
 from .models import Asset, Category, CheckOut, Location, Reservation
 
@@ -47,6 +48,7 @@ class AssetSerializer(serializers.ModelSerializer):
         fields = [
             "id",
             "asset_tag",
+            "label_code",
             "name",
             "category",
             "location",
@@ -56,7 +58,7 @@ class AssetSerializer(serializers.ModelSerializer):
             "created_at",
             "updated_at",
         ]
-        read_only_fields = ["status"]
+        read_only_fields = ["status", "label_code"]
 
 
 class AssetDetailSerializer(AssetSerializer):
@@ -79,17 +81,27 @@ class BusyPeriodSerializer(serializers.Serializer):
     ends_at = serializers.DateTimeField()
 
 
+HAPPENED_AT = serializers.DateTimeField(
+    required=False,
+    help_text="For apps that were offline: when it really happened, up to 3 days ago.",
+)
+
+
 class CheckOutInput(serializers.Serializer):
     asset_tag = serializers.CharField()
     employee_code = serializers.CharField(
         required=False, help_text="Leave this out to check out for yourself."
     )
     due_at = serializers.DateTimeField()
+    happened_at = HAPPENED_AT
+    photos = PhotoIds()
 
 
 class ReturnInput(serializers.Serializer):
     condition_note = serializers.CharField(required=False, allow_blank=True, default="")
     needs_maintenance = serializers.BooleanField(required=False, default=False)
+    happened_at = HAPPENED_AT
+    photos = PhotoIds()
 
 
 class CheckOutSerializer(serializers.ModelSerializer):
@@ -97,6 +109,7 @@ class CheckOutSerializer(serializers.ModelSerializer):
     asset_name = serializers.CharField(source="asset.name")
     employee_code = serializers.CharField(source="employee.employee_code")
     employee_name = serializers.CharField(source="employee.full_name")
+    photos = PhotoSerializer(many=True, read_only=True)
 
     class Meta:
         model = CheckOut
@@ -111,6 +124,7 @@ class CheckOutSerializer(serializers.ModelSerializer):
             "due_at",
             "returned_at",
             "condition_note",
+            "photos",
         ]
         read_only_fields = fields
 
@@ -165,6 +179,7 @@ class DashboardSerializer(serializers.Serializer):
 class BoardItemSerializer(serializers.Serializer):
     id = serializers.IntegerField()
     asset_tag = serializers.CharField()
+    label_code = serializers.CharField()
     name = serializers.CharField()
     category = serializers.CharField(source="category__slug")
     status = serializers.ChoiceField(choices=Asset.Status.choices)

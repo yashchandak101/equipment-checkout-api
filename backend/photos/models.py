@@ -1,0 +1,54 @@
+import uuid
+
+from django.db import models
+from django.db.models import Q
+from django.utils import timezone
+
+from companies.models import CompanyOwned
+
+
+class Photo(CompanyOwned):
+    """What an item looked like when someone took it or brought it back.
+
+    The picture itself is in file storage (S3), see storage.py.
+    """
+
+    class Moment(models.TextChoices):
+        TAKEN = "TAKEN", "When it was taken"
+        RETURNED = "RETURNED", "When it came back"
+
+    class Status(models.TextChoices):
+        WAITING = "WAITING", "Not ready yet"
+        READY = "READY", "Ready"
+        BROKEN = "BROKEN", "Not a picture"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid7, editable=False)
+    # Empty until the check-out or return that it belongs to arrives.
+    checkout = models.ForeignKey(
+        "core.CheckOut",
+        on_delete=models.CASCADE,
+        null=True,
+        related_name="photos",
+        db_constraint=False,
+    )
+    moment = models.CharField(max_length=16, choices=Moment.choices, blank=True)
+    added_by = models.ForeignKey(
+        "core.Employee",
+        on_delete=models.PROTECT,
+        related_name="+",
+        db_index=False,
+        db_constraint=False,
+    )
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.WAITING)
+    width = models.PositiveIntegerField(null=True)
+    height = models.PositiveIntegerField(null=True)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["id"]
+        indexes = [
+            models.Index(fields=["created_at"], condition=Q(status="WAITING"), name="photo_waiting")
+        ]
+
+    def __str__(self) -> str:
+        return f"Photo {self.pk}"

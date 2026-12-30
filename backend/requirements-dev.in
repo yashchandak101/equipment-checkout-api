@@ -14,5 +14,6 @@ pytest-cov
 pytest-django
 ruff
 standardwebhooks
+types-boto3[s3]
 types-django-filter
 types-openpyxl

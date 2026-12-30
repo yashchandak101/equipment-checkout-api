@@ -1,5 +1,6 @@
 # Runtime dependencies. Lock them with:
 #   uv pip compile requirements.in --python-version 3.14 -o requirements.txt
+boto3
 celery[redis]
 channels
 Django
@@ -10,6 +11,7 @@ drf-spectacular
 gunicorn
 openpyxl
 pandas
+pillow
 prometheus-client
 psycopg[binary,pool]
 python-dotenv

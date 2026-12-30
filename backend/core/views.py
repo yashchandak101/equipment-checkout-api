@@ -138,6 +138,16 @@ class AssetViewSet(
         )
         return Response(AssetSerializer(asset).data)
 
+    @extend_schema(
+        responses=AssetDetailSerializer,
+        parameters=[OpenApiParameter("code", str, OpenApiParameter.PATH)],
+    )
+    @action(detail=False, url_path="by-label/(?P<code>[A-Za-z0-9]+)", filterset_class=None)
+    def by_label(self, request: Request, code: str) -> Response:
+        """Finds the item that a label belongs to."""
+        asset = get_object_or_404(self.get_queryset(), label_code=code.upper())
+        return Response(AssetDetailSerializer(asset, context=self.get_serializer_context()).data)
+
     @extend_schema(responses=BusyPeriodSerializer(many=True))
     @action(detail=True, pagination_class=None, filterset_class=None, search_fields=[])
     def schedule(self, request: Request, pk: str) -> Response:
@@ -181,7 +191,7 @@ class CheckOutFilter(django_filters.FilterSet):
 class CheckOutViewSet(CompanyScoped, viewsets.ReadOnlyModelViewSet[CheckOut]):
     # The lists here load a page first, and then its items and people. With a join, PostgreSQL
     # can misjudge how many rows match, and then it reads all of them to show twenty.
-    queryset = CheckOut.objects.prefetch_related("asset", "employee")
+    queryset = CheckOut.objects.prefetch_related("asset", "employee", "photos")
     serializer_class = CheckOutSerializer
     filterset_class = CheckOutFilter
     pagination_class = CursorPages
@@ -213,6 +223,8 @@ class CheckOutViewSet(CompanyScoped, viewsets.ReadOnlyModelViewSet[CheckOut]):
             asset_tag=data["asset_tag"],
             employee_code=employee_code_for(access, data.get("employee_code")),
             due_at=data["due_at"],
+            happened_at=data.get("happened_at"),
+            photos=data.get("photos", []),
             actor=access.person,
         )
         return Response(CheckOutSerializer(checkout).data, status=status.HTTP_201_CREATED)
@@ -325,8 +337,8 @@ class BoardView(APIView):
             holder_id=Subquery(still_out.values("employee")[:1]),
             holder=Subquery(still_out.values("employee__full_name")[:1]),
         ).order_by("category__name", "asset_tag")
-        fields = ["id", "asset_tag", "name", "category__slug", "status", "due_at", "holder"]
-        found = list(items.values(*fields, "holder_id")[: self.MOST_ITEMS])
+        fields = ["id", "asset_tag", "label_code", "name", "category__slug", "status"]
+        found = list(items.values(*fields, "due_at", "holder", "holder_id")[: self.MOST_ITEMS])
         for item in found:
             item["is_mine"] = item["holder_id"] == access.person.pk
         board = {

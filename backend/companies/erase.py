@@ -9,12 +9,15 @@ from django.contrib.auth.models import User
 from django.db import connection, transaction
 
 from core.models import Employee
+from photos import storage
 
 from .models import Company, CompanyOwned
 from .tenancy import for_company
 
 
 def erase_company(company_id: int) -> None:
+    # Files first. If that fails, the company is still there and this runs again later.
+    storage.erase(f"{company_id}/")
     owned = [model for model in apps.get_models() if issubclass(model, CompanyOwned)]
     with for_company(company_id), transaction.atomic(), connection.cursor() as cursor:
         accounts = list(
