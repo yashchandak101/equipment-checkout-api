@@ -134,10 +134,7 @@ REST_FRAMEWORK = {
 
 SPECTACULAR_SETTINGS = {
     "TITLE": "Equipment Check-Out API",
-    "DESCRIPTION": (
-        "Internal REST API for tracking physical equipment checked out to "
-        "and returned by employees."
-    ),
+    "DESCRIPTION": "REST API for tracking equipment that employees check out and return.",
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
 }

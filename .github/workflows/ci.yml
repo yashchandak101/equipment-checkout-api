@@ -42,7 +42,8 @@ jobs:
     runs-on: ubuntu-latest
 
     # Real service containers, not sqlite — this is what actually lets the
-    # concurrency test (SELECT ... FOR UPDATE) mean something.
+    # concurrency test (SELECT ... FOR UPDATE) mean something. See
+    # README "How check-outs stay safe under concurrency".
     services:
       postgres:
         image: postgres:16
