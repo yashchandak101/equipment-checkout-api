@@ -303,6 +303,15 @@ class TestAddresses:
         assert manager.post(URL, {"url": "http://receiver:9000/"}).status_code == 201
 
 
+def test_addresses_are_listed_without_their_secrets(manager):
+    created = manager.post(URL, {"url": "https://shop.example/"}).json()
+
+    [listed] = manager.get(URL).json()["results"]
+
+    assert listed["id"] == created["id"]
+    assert "secret" not in listed
+
+
 def test_only_managers_can_manage_webhooks():
     member = api(make_member())
     assert member.get(URL).status_code == 403
