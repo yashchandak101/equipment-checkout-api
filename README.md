@@ -1,124 +1,124 @@
 # Equipment Check-Out API
 
-A REST API for tracking equipment that employees check out and return. It stops two people taking the same item, limits how much one person can hold, and flags anything overdue.
+[![CI](../../actions/workflows/ci.yml/badge.svg)](../../actions/workflows/ci.yml)
 
-Built with Django, Django REST Framework, PostgreSQL, Celery and Redis.
+An API for companies that lend equipment to their staff, such as cameras, laptops, sensors and vans. People check items out, return them and book them ahead. Managers see what's overdue and who had what.
 
-## Rules it enforces
+Storing that is easy. The hard part is staying right when two people ask for the same item in the same second, when a phone loses its connection halfway, or when a server dies.
 
-- An asset can only be checked out while it's available. A second request for it gets a `409`.
-- Only active employees can check things out, up to 3 open check-outs each.
-- The due date must be in the future and no more than 30 days away.
-- A returned item becomes available again, or goes to maintenance if the return says it needs it.
-- An hourly job records at most one notice per overdue check-out per day, however often it runs.
+Built with Python 3.14, Django 6.1, Django REST Framework, PostgreSQL 16, Redis, Celery and Docker.
 
-## How check-outs stay safe under concurrency
+## What it guarantees
 
-`POST /checkouts/` locks the asset row and then the employee row with `SELECT ... FOR UPDATE`, inside one transaction. If two requests arrive together for the same asset, the second waits for the first to commit, re-reads the status and gets a `409`. Locking the employee row protects the 3-item limit in the same way.
+| When this happens | You get | Because of |
+|---|---|---|
+| 20 people ask for the same item at once | One check-out and 19 clear refusals | Row locks, backed by a [unique index](core/models.py) |
+| Two bookings overlap | A refusal from PostgreSQL itself | An [exclusion constraint](core/models.py) on asset and time |
+| An app sends the same request twice | The first answer again, and one check-out | [Idempotency keys](common/idempotency.py) saved with the change |
+| A worker dies while sending a webhook | Another worker sends it | A [transactional outbox](events/deliveries.py) in PostgreSQL |
+| Redis hangs | Check-outs that still work, and webhooks that wait | Short timeouts and a [circuit breaker](common/breaker.py) |
+| A webhook points at an internal address | Nothing is sent | An [address check](events/transport.py) that also stops DNS tricks |
+| Someone asks for a colleague's records | "Not found" | [Access rules](core/access.py) in every query |
 
-`TestCheckOutConcurrency` checks this on a real PostgreSQL database. Two threads with separate connections request the same asset, and exactly one must succeed. SQLite can't lock rows, so the test is skipped there.
+[The tests](tests) cover every row, on real PostgreSQL and Redis. [Design decisions](docs/decisions.md) explains the choices and what they cost.
 
-## Quick start with Docker
+## How fast it is
+
+With 2 million check-outs, on one 2-core machine that also ran the database and the simulated users:
+
+| | Version 1 | Now |
+|---|---:|---:|
+| Newest check-outs | 1,082 ms | 5 ms |
+| Check-outs 1 million rows back | 2,850 ms | 5 ms |
+| Typical response with 40 people at once | 15 s | 10 ms |
+| Longest blocked write while upgrading the table | 2.6 s | 0.3 s |
+
+A realistic mix from 100 people runs at 114 requests a second, with 95% answered within 48 ms and no errors. The [load test](docs/load-test.md) has the method, the limits and how to run it yourself.
+
+## How it fits together
+
+```mermaid
+flowchart LR
+    app([App or kiosk]) -->|sign in, check out| api[API]
+    api -->|check-out, event and webhook<br/>in one transaction| db[(PostgreSQL)]
+    api -.->|wake up a worker| redis[(Redis)]
+    scheduler[Scheduler] -->|every 15 seconds| redis
+    redis --> worker[Worker]
+    worker -->|take what's due| db
+    worker -->|signed webhook| other([Other systems])
+```
+
+The dotted line is optional: if Redis is down, the schedule catches up later.
+
+| Folder | What's in it |
+|---|---|
+| `core` | Assets, employees, check-outs and bookings. The rules are in `services.py` |
+| `events` | The history of every asset, and webhooks |
+| `common` | Idempotency keys, errors, rate limits, logs and health checks |
+| `loadtest` | Simulated users, and a test that writes during a migration |
+
+## Try it
 
 ```bash
 git clone <repository-url> equipment-checkout-api
 cd equipment-checkout-api
-cp .env.example .env          # the defaults work for local use
-
-docker compose up --build -d
-docker compose exec web python manage.py migrate
-docker compose exec web python manage.py createsuperuser
-docker compose exec web python manage.py seed_demo_data   # optional, safe to run again
+docker compose up --build
 ```
 
-This starts the web app, PostgreSQL, Redis, a Celery worker and Celery Beat. The API is at `http://localhost:8000/api/v1/`, with interactive docs at `/api/v1/docs/`.
+Open http://localhost:8000/api/v1/docs/. It starts with demo data and four accounts: `asha`, `rohan`, `priya` and `manager`, all with the password `demo-password`. Send one to `POST /auth/token/`, then press Authorize and paste the `access` token.
 
-### Without Docker
-
-SQLite is enough to explore the API and run most of the tests:
+Then break it on purpose:
 
 ```bash
-python -m venv .venv && source .venv/bin/activate
-pip install -r requirements-dev.txt
-
-export USE_SQLITE=1
-python manage.py migrate
-python manage.py seed_demo_data
-python manage.py runserver
+docker compose pause redis      # Redis stops answering. Check-outs still work.
+docker compose unpause redis    # Webhooks that waited go out within 15 seconds.
 ```
 
 ## Endpoints
 
-All paths are under `/api/v1/`.
+Everything is under `/api/v1/`.
 
-| Method and path | What it does |
+| | |
 |---|---|
-| `POST /assets/` | Creates an asset |
-| `GET /assets/` | Lists assets, 20 per page. Filters: `?status=`, `?category=`, `?search=` (name or asset tag) |
-| `GET /assets/{id}/` | Shows one asset, including who holds it now |
-| `POST /checkouts/` | Checks out an asset. Body: `{asset_tag, employee_code, due_at}` |
-| `GET /checkouts/`, `GET /checkouts/{id}/` | Lists check-outs, or shows one |
-| `POST /checkouts/{id}/return/` | Returns an asset. Body: `{condition_note, needs_maintenance}` |
-| `GET /employees/{employee_code}/summary/` | Four figures for one employee, in a single aggregate query |
-| `GET /reports/overdue/` | Open check-outs past their due date, most overdue first |
-| `GET /health/` | Reports whether the database is reachable. No login needed |
-| `POST /auth/token/`, `POST /auth/token/refresh/` | Gets or refreshes a JWT |
-| `GET /schema/`, `GET /docs/` | OpenAPI schema and Swagger UI |
+| `POST /auth/token/`, `/auth/token/refresh/` | Sign in, or stay signed in |
+| `GET /assets/`, `/assets/{id}/` | Find assets and see who has one |
+| `GET /assets/{id}/schedule/` | When an asset is taken |
+| `GET /checkouts/`, `POST /checkouts/` | See check-outs, or check something out |
+| `POST /checkouts/{id}/return/` | Return it |
+| `GET /reservations/`, `POST /reservations/` | See bookings, or book ahead |
+| `POST /reservations/{id}/cancel/` | Cancel a booking |
+| `GET /employees/{code}/summary/` | One person's totals |
+| **Managers only** | |
+| `POST /assets/`, `/assets/{id}/finish-maintenance/` | Add an asset, or put it back in use |
+| `GET /assets/{id}/history/` | Everything that happened to an asset |
+| `GET /reports/overdue/` | What's late, longest first |
+| `/webhooks/`, `/webhook-deliveries/` | Tell other systems, and see what arrived |
+| **For machines** | |
+| `GET /health/live/`, `/health/ready/` | Restart it? Send it traffic? |
+| `GET /metrics` (not under `/api/v1/`) | Numbers for Prometheus |
 
-## Authentication
+Members act for themselves. Managers can act for anyone.
 
-Every endpoint except `/health/` needs a login. Two methods work side by side.
+Every error has the same shape ([RFC 9457](https://www.rfc-editor.org/rfc/rfc9457)), with a `code` that programs can rely on:
 
-**JWT:**
-
-```bash
-curl -X POST -H "Content-Type: application/json" \
-  -d '{"username": "<user>", "password": "<pass>"}' \
-  http://localhost:8000/api/v1/auth/token/
-# -> {"access": "...", "refresh": "..."}
-
-curl -H "Authorization: Bearer <access>" http://localhost:8000/api/v1/assets/
+```json
+{
+  "title": "Conflict",
+  "status": 409,
+  "code": "asset_reserved",
+  "detail": "This asset is booked from 14 Jan 2027, 09:00 UTC."
+}
 ```
-
-**Static token:**
-
-```bash
-docker compose exec web python manage.py drf_create_token <username>
-
-curl -H "Authorization: Token <key>" http://localhost:8000/api/v1/assets/
-```
-
-## Rate limits
-
-| Who or what | Limit |
-|---|---|
-| Signed-in user | 300 requests a minute |
-| Anonymous | 30 requests a minute |
-| `POST /checkouts/` | 20 a minute per user |
-
-Going over a limit returns `429` with a `Retry-After` header.
 
 ## Tests
 
 ```bash
-USE_SQLITE=1 python -m pytest core/tests -v              # fast, skips the concurrency test
-docker compose exec web python -m pytest core/tests -v   # everything, on PostgreSQL
+pip install -r requirements-dev.txt
+pytest          # needs PostgreSQL and Redis, see .env.example
 ```
 
-The 26 tests cover the check-out rules, concurrency, the overdue report and its query count, the hourly job, rate limits, JWT login and the OpenAPI schema.
+- **Races:** up to 20 threads go for the same record at the same instant, each on its own database connection.
+- **Random sequences:** [Hypothesis](https://hypothesis.readthedocs.io) invents hundreds of series of check-outs, returns and bookings, and checks the rules after every step.
+- **From the outside:** CI starts the whole stack in Docker and uses it like a client would. Then it freezes Redis and does that again.
 
-## CI/CD
-
-**`ci.yml`** runs on every pull request and every push to `main`. It lints the code, runs the tests against PostgreSQL 16 and Redis 7, fails if a migration is missing, and checks that the Docker image builds.
-
-**`cd.yml`** runs only after CI passes on `main`. It publishes the image to GitHub Container Registry, tagged with the commit SHA, then migrates and deploys over SSH.
-
-The migrate and deploy steps need a server address and SSH key in the repository secrets. Until those are set, they print a warning and skip, so deployment hasn't been tested on a real server yet.
-
-## Design decisions
-
-- **One source of truth for who holds an asset.** `current_holder` comes from the open check-out instead of a second field on the asset, at the cost of one indexed query.
-- **The database prevents duplicate notices.** A unique constraint on check-out and date makes the hourly job safe to retry, even if two workers run it at once.
-- **Overdue means strictly past the due date.** The report sorts by the oldest due date first.
-- **The health check returns `503` when the database is down**, so monitoring tools can act on the status code alone.
-- **Demo data is safe to load twice.** Each demo check-out carries a `SEED:` marker, because its dates are relative to today and can't identify it.
+CI also checks style, types, missing migrations and production settings, and needs 90% coverage. When it passes on `main`, a Docker image tagged with the commit goes to GitHub's registry.
