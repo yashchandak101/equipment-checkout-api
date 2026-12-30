@@ -2,11 +2,18 @@ version: 2
 updates:
   # One pull request a month for each kind of dependency, instead of one per package.
   - package-ecosystem: pip
-    directory: /
+    directory: /backend
     schedule:
       interval: monthly
     groups:
       python:
+        patterns: ["*"]
+  - package-ecosystem: npm
+    directory: /web
+    schedule:
+      interval: monthly
+    groups:
+      web:
         patterns: ["*"]
   - package-ecosystem: github-actions
     directory: /
@@ -16,6 +23,10 @@ updates:
       actions:
         patterns: ["*"]
   - package-ecosystem: docker
+    directories: [/backend, /web]
+    schedule:
+      interval: monthly
+  - package-ecosystem: docker-compose
     directory: /
     schedule:
       interval: monthly

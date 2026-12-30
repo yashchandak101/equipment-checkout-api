@@ -1,35 +1,87 @@
 # Everything on your own machine, with demo data: docker compose up --build
-x-app: &app
-  build: .
-  image: equipment-checkout-api
+# Then open http://localhost:3000
+x-api: &api
+  build: backend
+  image: kitroom-api
   environment:
     # Only for local use: it allows default keys, demo accounts and plain HTTP.
     DJANGO_DEBUG: "1"
     WEBHOOK_ALLOW_INTERNAL: "1"
+    DEMO_COMPANIES: "1"
+    DEMOS_PER_HOUR: "1000"
+    # The web app stands in front of the API and passes on the visitor's address.
+    TRUSTED_PROXIES: "1"
+    WEB_URL: http://localhost:3000
     POSTGRES_HOST: db
     REDIS_URL: redis://redis:6379
 
 x-background: &background
-  <<: *app
+  <<: *api
   healthcheck:
     disable: true
-  depends_on:
+  depends_on: &after-setup
     migrate:
       condition: service_completed_successfully
     redis:
       condition: service_healthy
 
 services:
+  web:
+    build: web
+    image: kitroom-web
+    environment:
+      API_URL: http://api:8000
+      LIVE_URL: ws://localhost:8001/ws/live/
+      WEB_URL: http://localhost:3000
+    ports: ["3000:3000"]
+    depends_on:
+      api:
+        condition: service_healthy
+
+  api:
+    <<: *api
+    ports: ["8000:8000"]
+    depends_on: *after-setup
+
+  # Keeps one connection open for every screen, so it runs apart from the API.
+  live:
+    <<: *background
+    command: uvicorn config.asgi:application --host 0.0.0.0 --port 8001
+    ports: ["8001:8001"]
+
+  worker:
+    <<: *background
+    command: celery -A config worker --concurrency 4
+
+  scheduler:
+    <<: *background
+    command: celery -A config beat --schedule /tmp/schedule
+
+  migrate:
+    <<: *api
+    command: sh -c "python manage.py migrate --noinput && python manage.py seed_demo_data"
+    healthcheck:
+      disable: true
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # Prints the webhooks it receives. Start it with: docker compose --profile demo up
+  receiver:
+    <<: *background
+    profiles: [demo]
+    command: python scripts/webhook_receiver.py
+
   db:
     image: postgres:16
     environment:
-      POSTGRES_DB: checkout
-      POSTGRES_USER: checkout
-      POSTGRES_PASSWORD: checkout
+      POSTGRES_PASSWORD: postgres
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      - kitroom-db:/var/lib/postgresql/data
+      - ./deploy/postgres/roles.sql:/docker-entrypoint-initdb.d/roles.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U checkout"]
+      # Over the network, because the server that runs roles.sql first only listens locally.
+      test: ["CMD-SHELL", "pg_isready --host $$(hostname) --username kitroom --dbname kitroom"]
       interval: 3s
       timeout: 3s
       retries: 20
@@ -42,38 +94,5 @@ services:
       timeout: 3s
       retries: 20
 
-  migrate:
-    <<: *app
-    command: sh -c "python manage.py migrate --noinput && python manage.py seed_demo_data"
-    healthcheck:
-      disable: true
-    depends_on:
-      db:
-        condition: service_healthy
-
-  web:
-    <<: *app
-    ports:
-      - "8000:8000"
-    depends_on:
-      migrate:
-        condition: service_completed_successfully
-      redis:
-        condition: service_healthy
-
-  worker:
-    <<: *background
-    command: celery -A config worker --concurrency 4
-
-  scheduler:
-    <<: *background
-    command: celery -A config beat --schedule /tmp/schedule
-
-  # Prints the webhooks it receives. Start it with: docker compose --profile demo up
-  receiver:
-    <<: *background
-    profiles: [demo]
-    command: python scripts/webhook_receiver.py
-
 volumes:
-  pgdata:
+  kitroom-db:

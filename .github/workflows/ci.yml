@@ -3,47 +3,32 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, platform]
 
 permissions:
   contents: read
 
-# On a pull request, a new push replaces the old run. On main, every commit gets its own.
+# On a pull request, a new push replaces the old run. On a branch, every commit gets its own.
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 
 jobs:
-  code:
-    name: Style and types
+  api:
+    name: API
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.14"
-          cache: pip
-          cache-dependency-path: requirements-dev.txt
-      - run: pip install -r requirements-dev.txt
-      - run: ruff check .
-      - run: ruff format --check .
-      - run: mypy
-
-  tests:
-    name: Tests on PostgreSQL and Redis
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
     services:
       postgres:
         image: postgres:16
         env:
-          POSTGRES_DB: checkout
-          POSTGRES_USER: checkout
-          POSTGRES_PASSWORD: checkout
+          POSTGRES_PASSWORD: postgres
         ports: ["5432:5432"]
         options: >-
-          --health-cmd "pg_isready -U checkout"
+          --health-cmd "pg_isready -U postgres"
           --health-interval 3s --health-timeout 3s --health-retries 20
       redis:
         image: redis:7
@@ -59,8 +44,14 @@ jobs:
         with:
           python-version: "3.14"
           cache: pip
-          cache-dependency-path: requirements-dev.txt
+          cache-dependency-path: backend/requirements-dev.txt
       - run: pip install -r requirements-dev.txt
+      - name: Style and types
+        run: ruff check . && ruff format --check . && mypy
+      - name: The database role that the app really uses
+        run: psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f ../deploy/postgres/roles.sql
+        env:
+          PGPASSWORD: postgres
       - name: Every model change has a migration
         run: python manage.py makemigrations --check --dry-run
       - name: The production settings are safe
@@ -71,21 +62,67 @@ jobs:
           WEBHOOK_SIGNING_KEY: only-for-this-check
           DJANGO_ENFORCE_HTTPS: "1"
       - run: pytest --cov --cov-report=term-missing:skip-covered --cov-fail-under=90
+      - name: The API description is up to date
+        run: |
+          python manage.py spectacular --validate --fail-on-warn > ../docs/openapi.yml
+          git diff --exit-code ../docs/openapi.yml
+        env:
+          DJANGO_SETTINGS_MODULE: config.settings
+          DJANGO_DEBUG: "1"
 
-  stack:
-    name: Full stack in Docker
+  web:
+    name: Web app
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - name: Its types match the API
+        run: npm run types && git diff --exit-code src/api/schema.d.ts
+      - run: npx next typegen
+      - run: npm run check
+      - run: npm test
+      - run: npm run build
+
+  stack:
+    name: Everything together, in Docker
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - run: docker compose --profile demo up --build --detach
-      - run: python3 scripts/smoke_test.py
+      - run: python3 backend/scripts/smoke_test.py
       - name: Check-outs still work while Redis hangs
         run: |
           docker compose pause redis
-          python3 scripts/smoke_test.py --redis-down
+          python3 backend/scripts/smoke_test.py --redis-down
           docker compose unpause redis
       - name: Everything catches up afterwards
-        run: python3 scripts/smoke_test.py
+        run: python3 backend/scripts/smoke_test.py
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+        working-directory: web
+      - name: What people do, in a real browser
+        run: npm run e2e
+        working-directory: web
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: browser-tests
+          path: |
+            web/playwright-report
+            web/test-results
       - if: failure()
         run: docker compose --profile demo logs --tail 100
