@@ -158,6 +158,7 @@ CELERY_BEAT_SCHEDULE = {
         "task": "core.tasks.release_uncollected_reservations",
         "schedule": timedelta(minutes=15),
     },
+    "clean-up": {"task": "common.tasks.clean_up", "schedule": timedelta(days=1)},
 }
 
 # --- Sign-in --------------------------------------------------------------

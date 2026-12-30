@@ -14,6 +14,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from common.errors import REFUSAL
+from common.idempotency import IDEMPOTENCY_KEY, idempotent
 from common.pagination import CursorPages
 from common.permissions import requires, signed_in
 
@@ -119,7 +120,9 @@ class CheckOutViewSet(viewsets.ReadOnlyModelViewSet):
     @extend_schema(
         request=CheckOutInput,
         responses={201: CheckOutSerializer, 409: REFUSAL},
+        parameters=[IDEMPOTENCY_KEY],
     )
+    @idempotent
     def create(self, request: Request) -> Response:
         """Checks out an asset, for yourself or (as a manager) for someone else."""
         data = valid(CheckOutInput, request)
@@ -133,8 +136,10 @@ class CheckOutViewSet(viewsets.ReadOnlyModelViewSet):
     @extend_schema(
         request=ReturnInput,
         responses={200: CheckOutSerializer, 409: REFUSAL},
+        parameters=[IDEMPOTENCY_KEY],
     )
     @action(detail=True, methods=["post"], url_path="return", url_name="return")
+    @idempotent
     def return_asset(self, request: Request, pk: str) -> Response:
         """Returns an asset, and sends it to maintenance if it needs repair."""
         checkout = services.return_checkout(self.get_object().pk, **valid(ReturnInput, request))
@@ -163,7 +168,9 @@ class ReservationViewSet(viewsets.ReadOnlyModelViewSet):
     @extend_schema(
         request=ReservationInput,
         responses={201: ReservationSerializer, 409: REFUSAL},
+        parameters=[IDEMPOTENCY_KEY],
     )
+    @idempotent
     def create(self, request: Request) -> Response:
         """Books an asset for a future period."""
         data = valid(ReservationInput, request)

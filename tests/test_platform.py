@@ -231,4 +231,5 @@ class TestRequestId:
 def test_the_api_description_is_complete(capsys):
     call_command("spectacular", "--validate", "--fail-on-warn")
     schema = capsys.readouterr().out
+    assert "Idempotency-Key" in schema
     assert "/api/v1/assets/{id}/schedule/" in schema
