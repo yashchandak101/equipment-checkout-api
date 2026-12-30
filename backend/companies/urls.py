@@ -11,6 +11,7 @@ router.register("api-keys", views.ApiKeyViewSet, basename="api-key")
 urlpatterns = [
     path("signup/", views.SignUpView.as_view(), name="sign-up"),
     path("demo/", views.DemoView.as_view(), name="demo"),
+    path("demo/person/", views.DemoPersonView.as_view(), name="demo-person"),
     path("auth/token/", views.SignInView.as_view(), name="sign-in"),
     path("auth/token/refresh/", views.RefreshView.as_view(), name="sign-in-refresh"),
     path("auth/switch/", views.SwitchCompanyView.as_view(), name="switch-company"),

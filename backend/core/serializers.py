@@ -18,8 +18,10 @@ class OwnRecordField(serializers.SlugRelatedField):
 class CategorySerializer(serializers.ModelSerializer):
     class Meta:
         model = Category
-        fields = ["id", "name", "slug"]
+        fields = ["id", "name", "slug", "shape"]
         read_only_fields = ["slug"]
+        # Without one, the API picks a shape that suits the name.
+        extra_kwargs = {"shape": {"required": False}}
 
 
 class LocationSerializer(serializers.ModelSerializer):
@@ -100,6 +102,7 @@ class CheckOutSerializer(serializers.ModelSerializer):
         model = CheckOut
         fields = [
             "id",
+            "asset_id",
             "asset_tag",
             "asset_name",
             "employee_code",
@@ -131,6 +134,7 @@ class ReservationSerializer(serializers.ModelSerializer):
         model = Reservation
         fields = [
             "id",
+            "asset_id",
             "asset_tag",
             "asset_name",
             "employee_code",
@@ -162,15 +166,17 @@ class BoardItemSerializer(serializers.Serializer):
     id = serializers.IntegerField()
     asset_tag = serializers.CharField()
     name = serializers.CharField()
-    category = serializers.CharField(source="category__name")
+    category = serializers.CharField(source="category__slug")
     status = serializers.ChoiceField(choices=Asset.Status.choices)
     due_at = serializers.DateTimeField(allow_null=True)
+    is_mine = serializers.BooleanField(help_text="You have it.")
     holder = serializers.CharField(
-        allow_null=True, help_text="Who has it. Only managers see this, except for their own."
+        allow_null=True, help_text="Who has it. Members only see their own name here."
     )
 
 
 class BoardSerializer(serializers.Serializer):
+    categories = CategorySerializer(many=True)
     items = BoardItemSerializer(many=True)
     total = serializers.IntegerField(help_text="Larger than the list if some are left out.")
 
@@ -185,6 +191,7 @@ class EmployeeSummarySerializer(serializers.Serializer):
 
 class OverdueRowSerializer(serializers.Serializer):
     checkout_id = serializers.IntegerField(source="id")
+    asset_id = serializers.IntegerField()
     asset_tag = serializers.CharField(source="asset.asset_tag")
     asset_name = serializers.CharField(source="asset.name")
     employee_code = serializers.CharField(source="employee.employee_code")

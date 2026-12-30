@@ -157,3 +157,16 @@ def test_asset_page_shows_who_has_it():
 
     shown = viewer.get(f"/api/v1/assets/{asset.pk}/").json()["current_holder"]
     assert shown["employee_code"] == holder.employee_code
+
+
+def test_late_check_outs_can_be_listed_on_their_own(manager):
+    late = make_checkout(
+        make_asset(), make_employee(), checked_out_at=in_days(-9), due_at=in_days(-1)
+    )
+    on_time = make_checkout(make_asset(), make_employee())
+
+    def listed(late: str) -> list[int]:
+        return [row["id"] for row in manager.get(URL, {"late": late}).json()["results"]]
+
+    assert listed("true") == [late.pk]
+    assert listed("false") == [on_time.pk]

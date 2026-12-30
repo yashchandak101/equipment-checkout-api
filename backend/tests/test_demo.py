@@ -7,7 +7,7 @@ from companies.demo import create_demo_company, uuid7_at
 from companies.erase import erase_company
 from companies.models import Company, CompanyOwned
 from companies.tasks import erase_old_demos
-from core.models import Asset, CheckOut
+from core.models import Asset, CheckOut, Employee
 from events.models import Event
 
 from .factories import api, in_days, make_asset, make_checkout, make_member, make_owner
@@ -42,6 +42,31 @@ def test_every_visitor_gets_a_company_of_their_own(settings):
 
 def test_there_are_no_demos_unless_turned_on():
     assert api(None).post("/api/v1/demo/").status_code == 404
+
+
+def test_a_demo_can_be_seen_as_someone_else(settings):
+    settings.DEMO_COMPANIES = True
+    owner = create_demo_company()
+    member = Employee.objects.get(company=owner.company, employee_code="EMP-003")
+
+    answer = api(owner).post("/api/v1/demo/person/", {"employee_code": "EMP-003"})
+    client = api(None)
+    client.credentials(HTTP_AUTHORIZATION=f"Bearer {answer.json()['access']}")
+    as_member = client.get("/api/v1/me/").json()
+
+    assert as_member["full_name"] == member.full_name
+    assert as_member["permissions"] == []
+    assert as_member["company"]["demo_ends_at"]
+
+
+def test_nobody_can_become_someone_else_in_a_real_company():
+    owner = make_owner()
+    other = make_member(company=owner.company)
+    url, body = "/api/v1/demo/person/", {"employee_code": other.employee_code}
+
+    assert api(owner).post(url, body).status_code == 404
+    # Not even with a demo company of their own.
+    assert api(create_demo_company()).post(url, body).status_code == 404
 
 
 def test_demo_data_follows_the_rules():

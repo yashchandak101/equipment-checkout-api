@@ -10,6 +10,8 @@ from django.utils import timezone
 from companies.models import CompanyOwned
 from companies.roles import Role
 
+from .shapes import Shape
+
 # Keys between these tables are created in migrations with `same_company`, so that they
 # include the company. `db_constraint=False` stops Django from adding a second, weaker one.
 
@@ -17,6 +19,7 @@ from companies.roles import Role
 class Category(CompanyOwned):
     name = models.CharField(max_length=60)
     slug = models.SlugField(max_length=60)
+    shape = models.CharField(max_length=16, choices=Shape.choices, default=Shape.CASE)
 
     class Meta:
         ordering = ["name"]

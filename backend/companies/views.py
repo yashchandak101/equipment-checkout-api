@@ -9,6 +9,7 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.cache import cache
 from django.core.exceptions import ValidationError as WeakPassword
 from django.http import Http404
+from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import extend_schema
 from redis.exceptions import RedisError
 from rest_framework import mixins, status, viewsets
@@ -36,6 +37,7 @@ from .serializers import (
     AcceptInvitationInput,
     ApiKeySerializer,
     CompanySerializer,
+    DemoPersonInput,
     EmployeeSerializer,
     InvitationPreviewSerializer,
     InvitationSerializer,
@@ -78,6 +80,21 @@ class DemoView(PublicView):
         if not settings.DEMO_COMPANIES:
             raise Http404
         return signed_in_as(create_demo_company(), 201)
+
+
+class DemoPersonView(APIView):
+    """Shows a demo company the way someone else in it sees it. Real companies don't have this."""
+
+    @extend_schema(request=DemoPersonInput, responses={200: SignedInSerializer, 404: REFUSAL})
+    def post(self, request: Request) -> Response:
+        company = access_of(request).person.company
+        if company.erase_after is None:
+            raise Http404
+        code = valid(DemoPersonInput, request)["employee_code"]
+        people = Employee.objects.select_related("company", "user").exclude(user=None)
+        return signed_in_as(
+            get_object_or_404(people, company=company, employee_code=code, is_active=True)
+        )
 
 
 class SignInView(PublicView):

@@ -152,7 +152,26 @@ def test_the_board_shows_every_item_but_not_who_has_it(manager):
     own = api(member).get("/api/v1/board/").json()
 
     assert everything["total"] == own["total"] == 3
-    holders = {item["id"]: item["holder"] for item in own["items"]}
-    assert holders == {mine.pk: member.full_name, theirs.pk: None, free.pk: None}
+    holders = {item["id"]: (item["is_mine"], item["holder"]) for item in own["items"]}
+    assert holders == {
+        mine.pk: (True, member.full_name),
+        theirs.pk: (False, None),
+        free.pk: (False, None),
+    }
     assert all(item["due_at"] for item in own["items"] if item["id"] != free.pk)
     assert "Someone Else" in {item["holder"] for item in everything["items"]}
+    assert not any(item["is_mine"] for item in everything["items"])
+
+
+@pytest.mark.parametrize(
+    ("name", "shape"),
+    [
+        ("Drones", "drone"),
+        ("Camera lenses", "lens"),
+        ("Sound", "microphone"),
+        ("Cars and vans", "vehicle"),
+        ("Memory cards", "case"),
+    ],
+)
+def test_a_new_category_gets_a_shape_that_suits_its_name(manager, name, shape):
+    assert manager.post("/api/v1/categories/", {"name": name}).json()["shape"] == shape

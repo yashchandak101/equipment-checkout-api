@@ -24,9 +24,16 @@ class NewPassword(serializers.CharField):
 
 
 class CompanySerializer(serializers.ModelSerializer):
+    demo_ends_at = serializers.DateTimeField(
+        source="erase_after",
+        read_only=True,
+        allow_null=True,
+        help_text="Only for demo companies: when everything in it is erased.",
+    )
+
     class Meta:
         model = Company
-        fields = ["name", "slug", "timezone"]
+        fields = ["name", "slug", "timezone", "demo_ends_at"]
         read_only_fields = ["slug"]
 
     def validate_timezone(self, name: str) -> str:
@@ -52,6 +59,10 @@ class SignInInput(serializers.Serializer):
 
 class SwitchInput(serializers.Serializer):
     company = serializers.SlugField()
+
+
+class DemoPersonInput(serializers.Serializer):
+    employee_code = serializers.CharField(max_length=16)
 
 
 class SignedInSerializer(serializers.Serializer):

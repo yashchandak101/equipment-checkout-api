@@ -41,6 +41,7 @@ from .serializers import (
     ReservationSerializer,
     ReturnInput,
 )
+from .shapes import shape_for
 
 
 class ManagedList(
@@ -69,7 +70,11 @@ class CategoryViewSet(ManagedList):
 
     def perform_create(self, serializer: Any) -> None:
         name = serializer.validated_data["name"]
-        serializer.save(company_id=access_of(self.request).company_id, slug=slugify(name))
+        serializer.save(
+            company_id=access_of(self.request).company_id,
+            slug=slugify(name),
+            shape=serializer.validated_data.get("shape") or shape_for(name),
+        )
 
 
 class LocationViewSet(ManagedList):
@@ -152,12 +157,19 @@ class AssetViewSet(
 
 class CheckOutFilter(django_filters.FilterSet):
     open = django_filters.BooleanFilter(field_name="returned_at", lookup_expr="isnull")
+    late = django_filters.BooleanFilter(
+        method="only_late", help_text="Still out, and past the due date."
+    )
     asset_tag = django_filters.CharFilter(field_name="asset__asset_tag")
     employee_code = django_filters.CharFilter(field_name="employee__employee_code")
 
     class Meta:
         model = CheckOut
         fields: list[str] = []
+
+    def only_late(self, records: QuerySet[CheckOut], name: str, late: bool) -> QuerySet[CheckOut]:
+        overdue = Q(returned_at=None, due_at__lt=timezone.now())
+        return records.filter(overdue if late else ~overdue)
 
 
 class CheckOutViewSet(CompanyScoped, viewsets.ReadOnlyModelViewSet[CheckOut]):
@@ -301,12 +313,19 @@ class BoardView(APIView):
         items = assets.annotate(
             due_at=Subquery(still_out.values("due_at")[:1]),
             # Everyone may know that an item is out, but only managers may know who has it.
+            holder_id=Subquery(visible_to(access, still_out).values("employee")[:1]),
             holder=Subquery(visible_to(access, still_out).values("employee__full_name")[:1]),
         ).order_by("category__name", "asset_tag")
-        fields = ["id", "asset_tag", "name", "category__name", "status", "due_at", "holder"]
-        found = list(items.values(*fields)[: self.MOST_ITEMS])
-        total = len(found) if len(found) < self.MOST_ITEMS else assets.count()
-        return Response(BoardSerializer({"items": found, "total": total}).data)
+        fields = ["id", "asset_tag", "name", "category__slug", "status", "due_at", "holder"]
+        found = list(items.values(*fields, "holder_id")[: self.MOST_ITEMS])
+        for item in found:
+            item["is_mine"] = item["holder_id"] == access.person.pk
+        board = {
+            "categories": Category.objects.filter(company_id=access.company_id),
+            "items": found,
+            "total": len(found) if len(found) < self.MOST_ITEMS else assets.count(),
+        }
+        return Response(BoardSerializer(board).data)
 
 
 class EmployeeSummaryView(APIView):

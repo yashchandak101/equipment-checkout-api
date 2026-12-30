@@ -19,6 +19,7 @@ from events.models import Event
 from events.services import new_event, record
 
 from .models import Asset, Category, Location
+from .shapes import shape_for
 
 MAX_ROWS = 5000
 REQUIRED = ["asset_tag", "name", "category", "purchase_date"]
@@ -119,7 +120,12 @@ def import_assets(access: Access, table: pd.DataFrame) -> tuple[int, list[Proble
 def add_missing_categories(company_id: int, names: set[str]) -> dict[str, Category]:
     Category.objects.bulk_create(
         [
-            Category(company_id=company_id, name=name[:60], slug=slugify(name)[:60])
+            Category(
+                company_id=company_id,
+                name=name[:60],
+                slug=slugify(name)[:60],
+                shape=shape_for(name),
+            )
             for name in names
         ],
         ignore_conflicts=True,

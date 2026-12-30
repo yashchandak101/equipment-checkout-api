@@ -15,6 +15,7 @@ from django.utils import timezone
 from django.utils.text import slugify
 
 from core.models import Asset, Category, CheckOut, Employee, Location, Reservation
+from core.shapes import shape_for
 from events.models import Event
 
 from .models import Company
@@ -190,7 +191,10 @@ def fill(company: Company, password: str | None) -> Employee:
     assets = []
     for category_name, names in THINGS.items():
         category = Category.objects.create(
-            company=company, name=category_name, slug=slugify(category_name)
+            company=company,
+            name=category_name,
+            slug=slugify(category_name),
+            shape=shape_for(category_name),
         )
         prefix = category_name[:3].upper()
         for number, thing in enumerate(names * 2, start=1):

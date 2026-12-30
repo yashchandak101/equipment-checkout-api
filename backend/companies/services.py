@@ -12,6 +12,7 @@ from django.utils import timezone
 from django.utils.text import slugify
 
 from core.models import Category, Employee
+from core.shapes import shape_for
 from events.models import Event
 from events.services import new_event, record
 
@@ -62,7 +63,8 @@ def sign_up(*, company_name: str, full_name: str, email: str, password: str) -> 
             email=email,
         )
         Category.objects.bulk_create(
-            Category(company=company, name=name, slug=slugify(name)) for name in FIRST_CATEGORIES
+            Category(company=company, name=name, slug=slugify(name), shape=shape_for(name))
+            for name in FIRST_CATEGORIES
         )
         record([new_event(Event.Type.COMPANY_CREATED, company.pk, {"name": company.name}, owner)])
     return owner
