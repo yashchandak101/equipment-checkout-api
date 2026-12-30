@@ -1,126 +1,75 @@
-from datetime import timedelta
+"""Adds a few assets, people and check-outs to try the API with. Safe to run again."""
 
-from django.core.management.base import BaseCommand
+from datetime import timedelta
+from typing import Any
+
+from django.conf import settings
+from django.contrib.auth.models import Group, User
+from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.utils import timezone
 
+from core.access import MANAGERS
 from core.models import Asset, CheckOut, Employee
+from core.services import check_out, reserve, return_checkout
+
+PASSWORD = "demo-password"  # noqa: S105
 
 ASSETS = [
-    ("AST-001", "Sony A7 III", Asset.Category.CAMERA),
-    ("AST-002", "Canon R5", Asset.Category.CAMERA),
-    ("AST-003", "Dell XPS 15", Asset.Category.LAPTOP),
-    ("AST-004", "MacBook Pro 16", Asset.Category.LAPTOP),
-    ("AST-005", "LIDAR Scanner Unit", Asset.Category.SENSOR),
-    ("AST-006", "Thermal Imaging Camera", Asset.Category.SENSOR),
-    ("AST-007", "Field Survey Van 1", Asset.Category.VEHICLE),
-    ("AST-008", "Field Survey Van 2", Asset.Category.VEHICLE),
+    ("CAM-001", "Sony A7 III", Asset.Category.CAMERA),
+    ("CAM-002", "Canon R5", Asset.Category.CAMERA),
+    ("LAP-001", "Dell XPS 15", Asset.Category.LAPTOP),
+    ("LAP-002", "MacBook Pro 16", Asset.Category.LAPTOP),
+    ("SEN-001", "LIDAR Scanner", Asset.Category.SENSOR),
+    ("SEN-002", "Thermal Camera", Asset.Category.SENSOR),
+    ("VEH-001", "Survey Van", Asset.Category.VEHICLE),
 ]
-
 EMPLOYEES = [
-    ("EMP-001", "Asha Mehta", "asha.mehta@example.com", True),
-    ("EMP-002", "Rohan Gupta", "rohan.gupta@example.com", True),
-    ("EMP-003", "Priya Nair", "priya.nair@example.com", True),
-    ("EMP-004", "Vikram Singh", "vikram.singh@example.com", False),
+    ("EMP-001", "Asha Mehta", "asha"),
+    ("EMP-002", "Rohan Gupta", "rohan"),
+    ("EMP-003", "Priya Nair", "priya"),
 ]
 
 
 class Command(BaseCommand):
-    help = "Seed the database with demo assets, employees and check-outs."
+    help = __doc__
 
     @transaction.atomic
-    def handle(self, *args, **options):
+    def handle(self, *args: Any, **options: Any) -> None:
+        if not settings.DEBUG:
+            raise CommandError("This creates accounts with a known password. Use it in debug mode.")
+        if Asset.objects.filter(asset_tag=ASSETS[0][0]).exists():
+            self.stdout.write("The demo data is already there.")
+            return
+
         now = timezone.now()
-
-        assets = {}
         for tag, name, category in ASSETS:
-            asset, created = Asset.objects.get_or_create(
-                asset_tag=tag,
-                defaults={
-                    "name": name,
-                    "category": category,
-                    "purchase_date": (now - timedelta(days=400)).date(),
-                },
+            Asset.objects.create(
+                asset_tag=tag, name=name, category=category, purchase_date=now - timedelta(days=400)
             )
-            assets[tag] = asset
-            self.stdout.write(
-                self.style.SUCCESS(f"Asset {tag}: {'created' if created else 'already exists'}")
-            )
+        for code, name, username in EMPLOYEES:
+            user = User.objects.create_user(username, f"{username}@example.com", PASSWORD)
+            Employee.objects.create(user=user, employee_code=code, full_name=name, email=user.email)
+        manager = User.objects.create_user("manager", "manager@example.com", PASSWORD)
+        manager.groups.add(Group.objects.get(name=MANAGERS))
 
-        employees = {}
-        for code, full_name, email, is_active in EMPLOYEES:
-            employee, created = Employee.objects.get_or_create(
-                employee_code=code,
-                defaults={"full_name": full_name, "email": email, "is_active": is_active},
-            )
-            employees[code] = employee
-            self.stdout.write(
-                self.style.SUCCESS(f"Employee {code}: {'created' if created else 'already exists'}")
-            )
-
-        # (asset_tag, employee_code, checked_out_days_ago, due_days_ago (negative = future),
-        #  returned_days_ago or None, needs_maintenance)
-        # "SEED:" prefix in condition_note is the idempotency key: we look
-        # for an existing check-out with this exact note before creating
-        # one, so re-running the command doesn't pile up duplicate rows.
-        scenarios = [
-            # -- currently overdue (open, due date in the past) --
-            ("AST-001", "EMP-001", 10, 3, None, False, "SEED: overdue-1"),
-            ("AST-003", "EMP-002", 20, 5, None, False, "SEED: overdue-2"),
-            # -- returned on time (returned before due date) --
-            ("AST-005", "EMP-003", 20, 10, 12, False, "SEED: on-time-1"),
-            ("AST-006", "EMP-003", 15, 5, 7, False, "SEED: on-time-2"),
-            # -- returned late (returned after due date) --
-            ("AST-007", "EMP-002", 25, 15, 10, False, "SEED: late-1"),
-        ]
-
-        for (
-            tag,
-            code,
-            out_days_ago,
-            due_days_ago,
-            returned_days_ago,
-            needs_maint,
-            marker,
-        ) in scenarios:
-            existing = CheckOut.objects.filter(
-                asset=assets[tag], employee=employees[code], condition_note=marker
-            ).first()
-            if existing:
-                self.stdout.write(
-                    self.style.WARNING(f"Checkout '{marker}' already exists, skipping")
-                )
-                continue
-
-            checked_out_at = now - timedelta(days=out_days_ago)
-            due_at = (
-                now - timedelta(days=due_days_ago)
-                if due_days_ago >= 0
-                else now + timedelta(days=-due_days_ago)
-            )
-            returned_at = (
-                now - timedelta(days=returned_days_ago) if returned_days_ago is not None else None
-            )
-
-            checkout = CheckOut.objects.create(
-                asset=assets[tag],
-                employee=employees[code],
-                due_at=due_at,
-                condition_note=marker,
-            )
-            # auto_now_add locks checked_out_at on first save; overwrite via
-            # a plain UPDATE so we can backdate demo history.
-            CheckOut.objects.filter(pk=checkout.pk).update(
-                checked_out_at=checked_out_at, returned_at=returned_at
-            )
-
-            asset = assets[tag]
-            if returned_at is None:
-                asset.status = Asset.Status.CHECKED_OUT
-            else:
-                asset.status = Asset.Status.MAINTENANCE if needs_maint else Asset.Status.AVAILABLE
-            asset.save(update_fields=["status", "updated_at"])
-
-            self.stdout.write(self.style.SUCCESS(f"Checkout '{marker}' created"))
-
-        self.stdout.write(self.style.SUCCESS("Seed data complete."))
+        returned = check_out(
+            asset_tag="SEN-001", employee_code="EMP-003", due_at=now + timedelta(days=5)
+        )
+        return_checkout(returned.pk, condition_note="Works fine.")
+        check_out(asset_tag="LAP-001", employee_code="EMP-002", due_at=now + timedelta(days=7))
+        late = check_out(
+            asset_tag="CAM-001", employee_code="EMP-001", due_at=now + timedelta(days=1)
+        )
+        CheckOut.objects.filter(pk=late.pk).update(
+            checked_out_at=now - timedelta(days=10), due_at=now - timedelta(days=3)
+        )
+        reserve(
+            asset_tag="VEH-001",
+            employee_code="EMP-001",
+            starts_at=now + timedelta(days=2),
+            ends_at=now + timedelta(days=4),
+        )
+        self.stdout.write(
+            f"Added. Sign in as asha, rohan, priya or manager with the password {PASSWORD}."
+        )

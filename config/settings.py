@@ -1,16 +1,33 @@
+"""Settings come from environment variables. `.env.example` lists all of them."""
+
 import os
 from datetime import timedelta
 from pathlib import Path
 
+from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
 
 load_dotenv()
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "dev-only-insecure-secret-key")
-DEBUG = os.environ.get("DJANGO_DEBUG", "1") == "1"
-ALLOWED_HOSTS = os.environ.get("DJANGO_ALLOWED_HOSTS", "*").split(",")
+
+def flag(name: str) -> bool:
+    return os.environ.get(name, "0") == "1"
+
+
+# --- Core -----------------------------------------------------------------
+DEBUG = flag("DJANGO_DEBUG")
+SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "")
+if not SECRET_KEY:
+    if not DEBUG:
+        raise ImproperlyConfigured("Set DJANGO_SECRET_KEY, or DJANGO_DEBUG=1 on your own machine.")
+    SECRET_KEY = "local-development-key-that-is-not-a-secret"  # noqa: S105
+
+# The health check in the Dockerfile calls the API as "localhost", so that always works.
+ALLOWED_HOSTS = ["localhost", *filter(None, os.environ.get("DJANGO_ALLOWED_HOSTS", "").split(","))]
+if DEBUG:
+    ALLOWED_HOSTS = ["*"]
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -19,16 +36,20 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "django.contrib.postgres",
     "rest_framework",
     "rest_framework.authtoken",
+    "rest_framework_simplejwt.token_blacklist",
     "django_filters",
-    "django_celery_beat",
     "drf_spectacular",
+    "common",
     "core",
 ]
 
 MIDDLEWARE = [
+    "common.middleware.RequestContextMiddleware",
     "django.middleware.security.SecurityMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -38,6 +59,7 @@ MIDDLEWARE = [
 ]
 
 ROOT_URLCONF = "config.urls"
+WSGI_APPLICATION = "config.wsgi.application"
 
 TEMPLATES = [
     {
@@ -46,7 +68,6 @@ TEMPLATES = [
         "APP_DIRS": True,
         "OPTIONS": {
             "context_processors": [
-                "django.template.context_processors.debug",
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
@@ -55,147 +76,177 @@ TEMPLATES = [
     },
 ]
 
-WSGI_APPLICATION = "config.wsgi.application"
+LANGUAGE_CODE = "en-us"
+TIME_ZONE = "UTC"
+USE_TZ = True
 
-# --- Database ---------------------------------------------------------
-# Defaults to Postgres (docker-compose service name "db"). Falls back to
-# sqlite automatically only when USE_SQLITE=1 is set, which is handy for
-# quick local test runs without a running Postgres instance.
-if os.environ.get("USE_SQLITE") == "1":
-    DATABASES = {
-        "default": {
-            "ENGINE": "django.db.backends.sqlite3",
-            "NAME": BASE_DIR / "db.sqlite3",
-        }
-    }
-else:
-    DATABASES = {
-        "default": {
-            "ENGINE": "django.db.backends.postgresql",
-            "NAME": os.environ.get("POSTGRES_DB", "checkout"),
-            "USER": os.environ.get("POSTGRES_USER", "checkout"),
-            "PASSWORD": os.environ.get("POSTGRES_PASSWORD", "checkout"),
-            "HOST": os.environ.get("POSTGRES_HOST", "db"),
-            "PORT": os.environ.get("POSTGRES_PORT", "5432"),
-        }
-    }
+STATIC_URL = "static/"
+STATIC_ROOT = BASE_DIR / "staticfiles"
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {"BACKEND": "whitenoise.storage.CompressedStaticFilesStorage"},
+}
 
+# --- PostgreSQL -----------------------------------------------------------
+# Only PostgreSQL is supported: the booking rules rely on its row locks,
+# partial unique indexes and exclusion constraints.
+#
+# Each process keeps its own pool, so the most connections the API can open is
+# processes x POSTGRES_POOL_SIZE. The timeouts are off by default, because
+# migrations and background jobs can run long. config/gunicorn.py turns them on
+# for web requests.
+DATABASES = {
+    "default": {
+        "ENGINE": "django.db.backends.postgresql",
+        "NAME": os.environ.get("POSTGRES_DB", "checkout"),
+        "USER": os.environ.get("POSTGRES_USER", "checkout"),
+        "PASSWORD": os.environ.get("POSTGRES_PASSWORD", "checkout"),
+        "HOST": os.environ.get("POSTGRES_HOST", "localhost"),
+        "PORT": os.environ.get("POSTGRES_PORT", "5432"),
+        "CONN_HEALTH_CHECKS": True,
+        "OPTIONS": {
+            "pool": {
+                "min_size": 1,
+                "max_size": int(os.environ.get("POSTGRES_POOL_SIZE", "4")),
+                "timeout": 5,
+            },
+            "options": (
+                f"-c statement_timeout={os.environ.get('POSTGRES_STATEMENT_TIMEOUT_MS', '0')}"
+                f" -c lock_timeout={os.environ.get('POSTGRES_LOCK_TIMEOUT_MS', '0')}"
+            ),
+        },
+    }
+}
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+# --- Redis ----------------------------------------------------------------
+# Rate limits live in Redis so that every web process counts against the same
+# total. The short timeouts keep a Redis outage from slowing requests down.
+REDIS_URL = os.environ.get("REDIS_URL", "redis://localhost:6379")
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.redis.RedisCache",
+        "LOCATION": f"{REDIS_URL}/1",
+        "OPTIONS": {"socket_connect_timeout": 0.5, "socket_timeout": 0.5},
+    }
+}
+
+# --- Celery ---------------------------------------------------------------
+CELERY_BROKER_URL = f"{REDIS_URL}/0"
+CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
+# The defaults would let a Redis outage reach our users: no read timeout, so a frozen
+# server blocks a request forever, and pauses of 2 and 4 seconds between retries.
+# The read timeout has to stay above the 1 second that idle workers wait for tasks.
+CELERY_BROKER_TRANSPORT_OPTIONS = {
+    "socket_connect_timeout": 1,
+    "socket_timeout": 2,
+    "max_retries": 0,
+}
+CELERY_TASK_IGNORE_RESULT = True
+# A task goes back to the queue if its worker dies. Every task is safe to run twice.
+CELERY_TASK_ACKS_LATE = True
+CELERY_TASK_REJECT_ON_WORKER_LOST = True
+CELERY_WORKER_PREFETCH_MULTIPLIER = 1
+CELERY_TASK_SOFT_TIME_LIMIT = 90
+CELERY_TASK_TIME_LIMIT = 120
+CELERY_BEAT_SCHEDULE = {
+    "flag-overdue-checkouts": {
+        "task": "core.tasks.flag_overdue_checkouts",
+        "schedule": timedelta(hours=1),
+    },
+    "release-uncollected-reservations": {
+        "task": "core.tasks.release_uncollected_reservations",
+        "schedule": timedelta(minutes=15),
+    },
+}
+
+# --- Sign-in --------------------------------------------------------------
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
     {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
     {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
+# People sign in with short-lived JWTs. Static tokens are for service accounts.
+SIMPLE_JWT = {
+    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=15),
+    "REFRESH_TOKEN_LIFETIME": timedelta(days=7),
+    "ROTATE_REFRESH_TOKENS": True,
+    "BLACKLIST_AFTER_ROTATION": True,
+}
 
-LANGUAGE_CODE = "en-us"
-TIME_ZONE = "UTC"
-USE_I18N = True
-USE_TZ = True
-
-STATIC_URL = "static/"
-DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
-
-# --- DRF ----------------------------------------------------------------
+# --- API ------------------------------------------------------------------
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
-        "rest_framework.authentication.TokenAuthentication",
         "rest_framework_simplejwt.authentication.JWTAuthentication",
+        "rest_framework.authentication.TokenAuthentication",
         "rest_framework.authentication.SessionAuthentication",
     ],
-    "DEFAULT_PERMISSION_CLASSES": [
-        "rest_framework.permissions.IsAuthenticated",
-    ],
-    "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
-    "PAGE_SIZE": 20,
+    "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
+    "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
+    "DEFAULT_PARSER_CLASSES": ["rest_framework.parsers.JSONParser"],
+    "DEFAULT_PAGINATION_CLASS": "common.pagination.CursorPages",
     "DEFAULT_FILTER_BACKENDS": [
         "django_filters.rest_framework.DjangoFilterBackend",
         "rest_framework.filters.SearchFilter",
     ],
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    "EXCEPTION_HANDLER": "common.errors.handle_exception",
+    "TEST_REQUEST_DEFAULT_FORMAT": "json",
+    # Without this, a client could dodge the per-address limits with a made-up
+    # X-Forwarded-For header.
+    "NUM_PROXIES": int(os.environ.get("TRUSTED_PROXIES", "0")),
     "DEFAULT_THROTTLE_CLASSES": [
-        "rest_framework.throttling.UserRateThrottle",
-        "rest_framework.throttling.AnonRateThrottle",
-        "rest_framework.throttling.ScopedRateThrottle",
+        "common.throttling.UserThrottle",
+        "common.throttling.AnonThrottle",
+        "common.throttling.ScopedThrottle",
     ],
     "DEFAULT_THROTTLE_RATES": {
-        # General ceiling for any authenticated user across the whole API.
         "user": "300/minute",
-        # Unauthenticated requests only ever hit /health/, but throttle
-        # them too in case that changes.
         "anon": "30/minute",
-        # Check-out creation is the one endpoint with a real invariant to
-        # protect (the 3-open-checkouts / single-open-per-asset rules) and
-        # is the most likely target of an accidental retry storm or a
-        # scripted abuse pattern, so it gets its own tighter, named scope
-        # rather than relying on the general "user" rate alone.
         "checkout-create": "20/minute",
+        "sign-in": "10/minute",
     },
 }
 
 SPECTACULAR_SETTINGS = {
     "TITLE": "Equipment Check-Out API",
-    "DESCRIPTION": "REST API for tracking equipment that employees check out and return.",
-    "VERSION": "1.0.0",
+    "DESCRIPTION": "Tracks equipment that employees check out, return and book ahead.",
+    "VERSION": "2.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
-}
-
-# --- JWT (djangorestframework-simplejwt) --------------------------------
-# Token auth (above) is the primary auth method. JWT is offered as an
-# alternative for any client that would rather not manage a long-lived
-# static token — obtain a pair at /api/v1/auth/token/ and refresh at
-# /api/v1/auth/token/refresh/.
-from datetime import timedelta as _timedelta  # noqa: E402
-
-SIMPLE_JWT = {
-    "ACCESS_TOKEN_LIFETIME": _timedelta(hours=1),
-    "REFRESH_TOKEN_LIFETIME": _timedelta(days=7),
-    "ROTATE_REFRESH_TOKENS": True,
-}
-
-# --- Celery ---------------------------------------------------------------
-CELERY_BROKER_URL = os.environ.get("CELERY_BROKER_URL", "redis://redis:6379/0")
-CELERY_RESULT_BACKEND = os.environ.get("CELERY_RESULT_BACKEND", "redis://redis:6379/0")
-CELERY_ACCEPT_CONTENT = ["json"]
-CELERY_TASK_SERIALIZER = "json"
-CELERY_RESULT_SERIALIZER = "json"
-CELERY_TIMEZONE = TIME_ZONE
-CELERY_BEAT_SCHEDULER = "django_celery_beat.schedulers:DatabaseScheduler"
-# Silences a real CPendingDeprecationWarning from Celery 5.4 (confirmed by
-# actually running the worker): from Celery 6.0, broker_connection_retry
-# will stop implicitly covering startup retries, so this makes the
-# existing "retry connecting to the broker on startup" behavior explicit
-# rather than implicit, avoiding a startup warning today and a silent
-# behavior change later.
-CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
-
-CELERY_BEAT_SCHEDULE = {
-    "flag-overdue-checkouts-hourly": {
-        "task": "core.tasks.flag_overdue_checkouts",
-        "schedule": timedelta(hours=1),
+    "ENUM_NAME_OVERRIDES": {
+        "AssetStatus": "core.models.Asset.Status",
+        "ReservationStatus": "core.models.Reservation.Status",
     },
 }
 
+# --- Logs -----------------------------------------------------------------
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
-    "handlers": {"console": {"class": "logging.StreamHandler"}},
-    "root": {"handlers": ["console"], "level": "INFO"},
+    "formatters": {
+        "json": {"()": "common.logs.JsonFormatter"},
+        "text": {"()": "common.logs.TextFormatter"},
+    },
+    "handlers": {
+        "console": {
+            "class": "logging.StreamHandler",
+            "formatter": os.environ.get("LOG_FORMAT", "text" if DEBUG else "json"),
+        }
+    },
+    "root": {"handlers": ["console"], "level": os.environ.get("LOG_LEVEL", "INFO")},
+    # Refused requests are in the access log already. Crashes still get logged in full.
+    "loggers": {"django.request": {"level": "ERROR"}},
 }
 
-# --- Production hardening --------------------------------------------------
-# `python manage.py check --deploy` flags SECURE_SSL_REDIRECT/HSTS/secure-cookie
-# settings if they're left off. They're gated behind an explicit env var
-# (rather than just "not DEBUG") because this same settings module also
-# backs a local docker-compose demo that talks plain HTTP with no TLS
-# termination in front of it — forcing SECURE_SSL_REDIRECT=True there would
-# turn every local request into a redirect loop, breaking the exact
-# `curl http://localhost:8000/...` workflow this README walks through.
-# In a real deployment sitting behind a TLS-terminating proxy/load balancer
-# (see the AWS guide's Caddy/ALB options), set DJANGO_ENFORCE_HTTPS=1.
-ENFORCE_HTTPS = os.environ.get("DJANGO_ENFORCE_HTTPS", "0") == "1"
-if ENFORCE_HTTPS:
+# --- HTTPS ----------------------------------------------------------------
+# Turn this on when a proxy or load balancer handles TLS in front of the API.
+# It's separate from DEBUG so the local Docker stack can use plain HTTP.
+if flag("DJANGO_ENFORCE_HTTPS"):
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     SECURE_SSL_REDIRECT = True
-    SECURE_HSTS_SECONDS = 60 * 60 * 24 * 365  # 1 year
+    SECURE_REDIRECT_EXEMPT = [r"^api/v1/health/"]
+    SECURE_HSTS_SECONDS = 60 * 60 * 24 * 365
     SECURE_HSTS_INCLUDE_SUBDOMAINS = True
     SECURE_HSTS_PRELOAD = True
     SESSION_COOKIE_SECURE = True

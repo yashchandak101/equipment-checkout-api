@@ -1,22 +1,47 @@
-[tool.black]
-line-length = 100
-target-version = ["py312"]
-extend-exclude = '''
-/(
-  migrations
-)/
-'''
-
-[tool.isort]
-profile = "black"
-line_length = 100
-skip_glob = ["*/migrations/*"]
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "config.settings_test"
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "-ra"
 
 [tool.ruff]
 line-length = 100
-target-version = "py312"
-exclude = ["*/migrations/*"]
+target-version = "py314"
+extend-exclude = ["*/migrations/*"]
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I"]
-ignore = ["E501"]  # line length is handled by black; avoid double-reporting
+select = [
+    "E",    # pycodestyle
+    "F",    # pyflakes
+    "I",    # import order
+    "UP",   # modern Python
+    "B",    # likely bugs
+    "S",    # security
+    "DJ",   # Django
+    "SIM",  # simpler code
+    "RUF",
+]
+ignore = [
+    "RUF012",  # Django declares class attributes as plain lists and dicts
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101", "S104", "S105", "S106", "S107"]  # asserts, test passwords and addresses
+
+[tool.mypy]
+python_version = "3.14"
+plugins = ["mypy_django_plugin.main", "mypy_drf_plugin.main"]
+files = ["common", "config", "core"]
+exclude = ["/migrations/"]
+disallow_untyped_defs = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+warn_unreachable = true
+
+[tool.django-stubs]
+django_settings_module = "config.settings_test"
+
+[tool.coverage.run]
+source = ["common", "config", "core"]
+omit = ["*/migrations/*", "config/wsgi.py", "config/gunicorn.py", "*/seed_*.py"]
+branch = true

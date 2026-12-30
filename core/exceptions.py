@@ -1,0 +1,61 @@
+from http import HTTPStatus
+
+from common.errors import DomainError
+
+
+class NotFound(DomainError):
+    status = HTTPStatus.NOT_FOUND
+    code = "not_found"
+
+
+class NotAllowed(DomainError):
+    status = HTTPStatus.FORBIDDEN
+    code = "not_allowed"
+
+
+class InvalidPeriod(DomainError):
+    status = HTTPStatus.BAD_REQUEST
+    code = "invalid_period"
+
+
+class EmployeeInactive(DomainError):
+    status = HTTPStatus.BAD_REQUEST
+    code = "employee_inactive"
+    message = "This employee is no longer active."
+
+
+class AssetUnavailable(DomainError):
+    code = "asset_unavailable"
+    message = "This asset isn't available right now."
+
+
+class AssetReserved(DomainError):
+    code = "asset_reserved"
+
+
+class CheckoutLimitReached(DomainError):
+    code = "checkout_limit_reached"
+
+
+class AlreadyReturned(DomainError):
+    code = "already_returned"
+    message = "This check-out has already been returned."
+
+
+class NotInMaintenance(DomainError):
+    code = "not_in_maintenance"
+    message = "This asset isn't in maintenance."
+
+
+class ReservationClash(DomainError):
+    code = "reservation_clash"
+    message = "Someone else has this asset for part of that time."
+
+
+class ReservationLimitReached(DomainError):
+    code = "reservation_limit_reached"
+
+
+class ReservationClosed(DomainError):
+    code = "reservation_closed"
+    message = "This reservation is no longer active."

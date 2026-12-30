@@ -1,49 +1,38 @@
 name: CI
 
-# Runs on every PR into main, and on every push to main (so main itself is
-# never in a state that hasn't been through this pipeline).
 on:
   pull_request:
-    branches: [main]
   push:
     branches: [main]
+
+permissions:
+  contents: read
 
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  lint:
-    name: Lint (ruff, black, isort)
+  code:
+    name: Style and types
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
-          python-version: "3.12"
-          cache: "pip"
+          python-version: "3.14"
+          cache: pip
           cache-dependency-path: requirements-dev.txt
+      - run: pip install -r requirements-dev.txt
+      - run: ruff check .
+      - run: ruff format --check .
+      - run: mypy
 
-      - name: Install dev dependencies
-        run: pip install -r requirements-dev.txt
-
-      - name: ruff
-        run: ruff check .
-
-      - name: black --check
-        run: black --check .
-
-      - name: isort --check
-        run: isort --check .
-
-  test:
-    name: Test (pytest against real Postgres + Redis)
+  tests:
+    name: Tests on PostgreSQL and Redis
     runs-on: ubuntu-latest
-
-    # Real service containers, not sqlite — this is what actually lets the
-    # concurrency test (SELECT ... FOR UPDATE) mean something. See
-    # README "How check-outs stay safe under concurrency".
+    timeout-minutes: 10
     services:
       postgres:
         image: postgres:16
@@ -51,77 +40,32 @@ jobs:
           POSTGRES_DB: checkout
           POSTGRES_USER: checkout
           POSTGRES_PASSWORD: checkout
-        ports:
-          - 5432:5432
+        ports: ["5432:5432"]
         options: >-
           --health-cmd "pg_isready -U checkout"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-
+          --health-interval 3s --health-timeout 3s --health-retries 20
       redis:
         image: redis:7
-        ports:
-          - 6379:6379
+        ports: ["6379:6379"]
         options: >-
           --health-cmd "redis-cli ping"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-
+          --health-interval 3s --health-timeout 3s --health-retries 20
     env:
-      DJANGO_SECRET_KEY: ci-test-secret-key-not-for-production
-      DJANGO_DEBUG: "0"
-      DJANGO_ALLOWED_HOSTS: "*"
-      POSTGRES_HOST: localhost
-      POSTGRES_PORT: "5432"
-      POSTGRES_DB: checkout
-      POSTGRES_USER: checkout
-      POSTGRES_PASSWORD: checkout
-      CELERY_BROKER_URL: redis://localhost:6379/0
-      CELERY_RESULT_BACKEND: redis://localhost:6379/0
-
+      DJANGO_SETTINGS_MODULE: config.settings_test
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
-          python-version: "3.12"
-          cache: "pip"
-          cache-dependency-path: requirements.txt
-
-      - name: Install dependencies
-        run: pip install -r requirements.txt
-
-      - name: Django system check
-        run: python manage.py check
-
-      - name: Fail if migrations are missing
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - run: pip install -r requirements-dev.txt
+      - name: Every model change has a migration
         run: python manage.py makemigrations --check --dry-run
-
-      - name: Run migrations
-        run: python manage.py migrate --noinput
-
-      - name: Run test suite
-        run: python -m pytest core/tests -v
-
-  docker-build:
-    name: Docker image builds
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: docker/setup-buildx-action@v3
-
-      # Build-only, no push — this job exists purely to catch Dockerfile
-      # drift (a broken image is just as much a shipping blocker as a
-      # failing test, and it's easy for the Dockerfile to silently rot
-      # once everyone's local workflow stops touching it directly).
-      - name: Build image
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          push: false
-          tags: equipment-checkout-api:ci
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+      - name: The production settings are safe
+        run: python manage.py check --deploy --fail-level WARNING
+        env:
+          DJANGO_SETTINGS_MODULE: config.settings
+          DJANGO_SECRET_KEY: only-for-this-check-3f9c1e7a5b2d8f4c6e0a9b7d5c3f1e8a
+          DJANGO_ENFORCE_HTTPS: "1"
+      - run: pytest --cov --cov-report=term-missing:skip-covered --cov-fail-under=90

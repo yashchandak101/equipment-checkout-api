@@ -1,5 +1,4 @@
-# A bad migration can't be undone just by redeploying the previous
-# application image, so any change to migrations needs a review. GitHub
-# only enforces this when "Require review from Code Owners" is turned on
-# in the branch protection rule for `main`.
-/core/migrations/ @yashchandak101
+# A bad migration can't be undone by deploying the previous version, so every
+# migration needs a review. This takes effect once "Require review from Code
+# Owners" is turned on for main.
+/*/migrations/ @yashchandak101

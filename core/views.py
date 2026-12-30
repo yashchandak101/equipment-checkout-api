@@ -1,34 +1,44 @@
-from datetime import timedelta
+from datetime import datetime
+from typing import Any
 
 import django_filters
-from django.db import connection, transaction
-from django.db.models import Avg, Count, DurationField, ExpressionWrapper, F, Q
+from django.db.models import Avg, Count, F, Q, QuerySet
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from drf_spectacular.utils import extend_schema
-from rest_framework import mixins, status, viewsets
+from drf_spectacular.utils import OpenApiParameter, extend_schema
+from rest_framework import generics, mixins, status, viewsets
 from rest_framework.decorators import action
-from rest_framework.exceptions import ValidationError
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import BasePermission, IsAuthenticated
+from rest_framework.request import Request
 from rest_framework.response import Response
-from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
-from .models import Asset, CheckOut, Employee
+from common.errors import REFUSAL
+from common.pagination import CursorPages
+from common.permissions import requires, signed_in
+
+from . import services
+from .access import employee_code_for, is_manager, own_employee, visible_to
+from .exceptions import NotFound
+from .models import Asset, CheckOut, Employee, Reservation
 from .serializers import (
     AssetDetailSerializer,
     AssetSerializer,
-    CheckOutCreateSerializer,
-    CheckOutReturnSerializer,
+    BusyPeriodSerializer,
+    CheckOutInput,
     CheckOutSerializer,
     EmployeeSummarySerializer,
-    HealthSerializer,
-    OverdueReportResponseSerializer,
-    OverdueReportRowSerializer,
+    OverdueRowSerializer,
+    ReservationInput,
+    ReservationSerializer,
+    ReturnInput,
 )
 
-MAX_OPEN_CHECKOUTS_PER_EMPLOYEE = 3
-MAX_DUE_AT_DAYS_AHEAD = 30
+
+def valid(serializer_class: type[Any], request: Request) -> dict[str, Any]:
+    serializer = serializer_class(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    return serializer.validated_data
 
 
 class AssetFilter(django_filters.FilterSet):
@@ -46,198 +56,173 @@ class AssetViewSet(
     queryset = Asset.objects.all()
     filterset_class = AssetFilter
     search_fields = ["name", "asset_tag"]
+    pagination_class = CursorPages
+    cursor_ordering = ("asset_tag",)
 
-    def get_serializer_class(self):
-        if self.action == "retrieve":
-            return AssetDetailSerializer
-        return AssetSerializer
+    def get_serializer_class(self) -> type[AssetSerializer]:
+        return AssetDetailSerializer if self.action == "retrieve" else AssetSerializer
+
+    def get_permissions(self) -> list[BasePermission]:
+        needed = {"create": "core.add_asset", "finish_maintenance": "core.change_asset"}
+        if self.action in needed:
+            return [requires(needed[self.action])()]
+        return [IsAuthenticated()]
+
+    @extend_schema(responses=BusyPeriodSerializer(many=True))
+    @action(detail=True, pagination_class=None, filterset_class=None, search_fields=[])
+    def schedule(self, request: Request, pk: str) -> Response:
+        """When the asset is taken, without saying by whom. Useful before booking it."""
+        asset = self.get_object()
+        busy: list[dict[str, str | datetime]] = [
+            {"kind": "checked_out", "starts_at": c.checked_out_at, "ends_at": c.due_at}
+            for c in asset.checkouts.filter(returned_at=None)
+        ]
+        busy += [
+            {"kind": "reserved", "starts_at": r.starts_at, "ends_at": r.ends_at}
+            for r in asset.reservations.active()
+        ]
+        return Response(BusyPeriodSerializer(busy, many=True).data)
+
+    @extend_schema(request=None, responses={200: AssetSerializer, 409: REFUSAL})
+    @action(detail=True, methods=["post"], url_path="finish-maintenance")
+    def finish_maintenance(self, request: Request, pk: str) -> Response:
+        """Makes an asset available again after maintenance. Managers only."""
+        asset = services.finish_maintenance(self.get_object().pk)
+        return Response(AssetSerializer(asset).data)
 
 
-class CheckOutViewSet(
-    mixins.CreateModelMixin,
-    mixins.RetrieveModelMixin,
-    mixins.ListModelMixin,
-    viewsets.GenericViewSet,
-):
-    queryset = CheckOut.objects.select_related("asset", "employee").all()
+class CheckOutFilter(django_filters.FilterSet):
+    open = django_filters.BooleanFilter(field_name="returned_at", lookup_expr="isnull")
+    asset_tag = django_filters.CharFilter(field_name="asset__asset_tag")
+    employee_code = django_filters.CharFilter(field_name="employee__employee_code")
+
+    class Meta:
+        model = CheckOut
+        fields: list[str] = []
+
+
+class CheckOutViewSet(viewsets.ReadOnlyModelViewSet):
+    queryset = CheckOut.objects.select_related("asset", "employee")
     serializer_class = CheckOutSerializer
+    filterset_class = CheckOutFilter
+    pagination_class = CursorPages
+    cursor_ordering = ("-checked_out_at", "-id")
 
-    def get_throttles(self):
-        # Only the state-mutating, invariant-protecting action (creating a
-        # check-out) gets its own tighter scoped rate; reads and returns
-        # fall back to the default user/anon throttles set globally.
-        if self.action == "create":
-            self.throttle_scope = "checkout-create"
-            return [ScopedRateThrottle()]
-        return super().get_throttles()
+    def get_queryset(self) -> QuerySet[CheckOut]:
+        return visible_to(signed_in(self.request), super().get_queryset())
 
-    def create(self, request, *args, **kwargs):
-        payload = CheckOutCreateSerializer(data=request.data)
-        payload.is_valid(raise_exception=True)
-        asset_tag = payload.validated_data["asset_tag"]
-        employee_code = payload.validated_data["employee_code"]
-        due_at = payload.validated_data["due_at"]
+    def initial(self, request: Request, *args: Any, **kwargs: Any) -> None:
+        # Creating check-outs gets its own, tighter rate limit.
+        self.throttle_scope = "checkout-create" if self.action == "create" else None
+        super().initial(request, *args, **kwargs)
 
-        # 404s first: we can't reason about state for things that don't exist.
-        asset = get_object_or_404(Asset, asset_tag=asset_tag)
-        employee = get_object_or_404(Employee, employee_code=employee_code)
+    @extend_schema(
+        request=CheckOutInput,
+        responses={201: CheckOutSerializer, 409: REFUSAL},
+    )
+    def create(self, request: Request) -> Response:
+        """Checks out an asset, for yourself or (as a manager) for someone else."""
+        data = valid(CheckOutInput, request)
+        checkout = services.check_out(
+            asset_tag=data["asset_tag"],
+            employee_code=employee_code_for(signed_in(request), data.get("employee_code")),
+            due_at=data["due_at"],
+        )
+        return Response(CheckOutSerializer(checkout).data, status=status.HTTP_201_CREATED)
 
-        # 400s: request-shape / policy violations that don't depend on
-        # concurrent state.
-        if not employee.is_active:
-            raise ValidationError({"detail": "employee is not active"})
+    @extend_schema(
+        request=ReturnInput,
+        responses={200: CheckOutSerializer, 409: REFUSAL},
+    )
+    @action(detail=True, methods=["post"], url_path="return", url_name="return")
+    def return_asset(self, request: Request, pk: str) -> Response:
+        """Returns an asset, and sends it to maintenance if it needs repair."""
+        checkout = services.return_checkout(self.get_object().pk, **valid(ReturnInput, request))
+        return Response(CheckOutSerializer(checkout).data)
 
-        now = timezone.now()
-        if due_at <= now:
-            raise ValidationError({"detail": "due_at must be in the future"})
-        if due_at > now + timedelta(days=MAX_DUE_AT_DAYS_AHEAD):
-            raise ValidationError(
-                {"detail": f"due_at cannot be more than {MAX_DUE_AT_DAYS_AHEAD} days ahead"}
-            )
 
-        # 409s: concurrency-sensitive checks. Everything from here on
-        # happens inside one transaction with the asset row locked, so a
-        # second concurrent request for the same asset blocks on the
-        # SELECT ... FOR UPDATE until this transaction commits/rolls back,
-        # then re-reads the now-updated status and correctly gets 409.
-        with transaction.atomic():
-            asset_locked = Asset.objects.select_for_update().get(pk=asset.pk)
-            if asset_locked.status != Asset.Status.AVAILABLE:
-                return Response(
-                    {"detail": "asset is not available"}, status=status.HTTP_409_CONFLICT
-                )
+class ReservationFilter(django_filters.FilterSet):
+    asset_tag = django_filters.CharFilter(field_name="asset__asset_tag")
+    employee_code = django_filters.CharFilter(field_name="employee__employee_code")
 
-            employee_locked = Employee.objects.select_for_update().get(pk=employee.pk)
-            open_count = CheckOut.objects.filter(
-                employee=employee_locked, returned_at__isnull=True
-            ).count()
-            if open_count >= MAX_OPEN_CHECKOUTS_PER_EMPLOYEE:
-                return Response(
-                    {"detail": "employee already has 3 open check-outs"},
-                    status=status.HTTP_409_CONFLICT,
-                )
+    class Meta:
+        model = Reservation
+        fields = ["status"]
 
-            checkout = CheckOut.objects.create(
-                asset=asset_locked,
-                employee=employee_locked,
-                due_at=due_at,
-            )
-            asset_locked.status = Asset.Status.CHECKED_OUT
-            asset_locked.save(update_fields=["status", "updated_at"])
 
-        serializer = self.get_serializer(checkout)
-        return Response(serializer.data, status=status.HTTP_201_CREATED)
+class ReservationViewSet(viewsets.ReadOnlyModelViewSet):
+    queryset = Reservation.objects.select_related("asset", "employee")
+    serializer_class = ReservationSerializer
+    filterset_class = ReservationFilter
+    pagination_class = CursorPages
+    cursor_ordering = ("starts_at", "id")
 
-    @action(detail=True, methods=["post"], url_path="return")
-    def return_checkout(self, request, pk=None):
-        payload = CheckOutReturnSerializer(data=request.data)
-        payload.is_valid(raise_exception=True)
+    def get_queryset(self) -> QuerySet[Reservation]:
+        return visible_to(signed_in(self.request), super().get_queryset())
 
-        checkout = get_object_or_404(CheckOut, pk=pk)
+    @extend_schema(
+        request=ReservationInput,
+        responses={201: ReservationSerializer, 409: REFUSAL},
+    )
+    def create(self, request: Request) -> Response:
+        """Books an asset for a future period."""
+        data = valid(ReservationInput, request)
+        reservation = services.reserve(
+            asset_tag=data["asset_tag"],
+            employee_code=employee_code_for(signed_in(request), data.get("employee_code")),
+            starts_at=data["starts_at"],
+            ends_at=data["ends_at"],
+        )
+        return Response(ReservationSerializer(reservation).data, status=status.HTTP_201_CREATED)
 
-        with transaction.atomic():
-            checkout_locked = CheckOut.objects.select_for_update().get(pk=checkout.pk)
-            if checkout_locked.returned_at is not None:
-                return Response(
-                    {"detail": "check-out has already been returned"},
-                    status=status.HTTP_409_CONFLICT,
-                )
-
-            checkout_locked.returned_at = timezone.now()
-            checkout_locked.condition_note = payload.validated_data["condition_note"]
-            checkout_locked.save(update_fields=["returned_at", "condition_note"])
-
-            asset = Asset.objects.select_for_update().get(pk=checkout_locked.asset_id)
-            asset.status = (
-                Asset.Status.MAINTENANCE
-                if payload.validated_data["needs_maintenance"]
-                else Asset.Status.AVAILABLE
-            )
-            asset.save(update_fields=["status", "updated_at"])
-
-        serializer = CheckOutSerializer(checkout_locked)
-        return Response(serializer.data, status=status.HTTP_200_OK)
+    @extend_schema(request=None, responses={200: ReservationSerializer, 409: REFUSAL})
+    @action(detail=True, methods=["post"])
+    def cancel(self, request: Request, pk: str) -> Response:
+        reservation = services.cancel_reservation(self.get_object().pk)
+        return Response(ReservationSerializer(reservation).data)
 
 
 class EmployeeSummaryView(APIView):
-    @extend_schema(responses=EmployeeSummarySerializer)
-    def get(self, request, employee_code):
-        employee = get_object_or_404(Employee, employee_code=employee_code)
-        now = timezone.now()
+    @extend_schema(
+        responses=EmployeeSummarySerializer,
+        parameters=[OpenApiParameter("employee_code", str, OpenApiParameter.PATH)],
+    )
+    def get(self, request: Request, employee_code: str) -> Response:
+        """One employee's totals. Members can only see their own."""
+        user = signed_in(request)
+        own = own_employee(user)
+        is_own = own is not None and own.employee_code == employee_code
+        if not is_own and not is_manager(user):
+            # The same answer as for an unknown code, so nobody can test which codes exist.
+            raise NotFound("There's no employee with that code.")
+        employee = own if is_own else get_object_or_404(Employee, employee_code=employee_code)
 
-        hold_duration = ExpressionWrapper(
-            F("returned_at") - F("checked_out_at"), output_field=DurationField()
-        )
-
-        aggregates = CheckOut.objects.filter(employee=employee).aggregate(
+        still_out = Q(returned_at=None)
+        totals = CheckOut.objects.filter(employee=employee).aggregate(
             lifetime_checkout_count=Count("id"),
-            currently_held_count=Count("id", filter=Q(returned_at__isnull=True)),
-            currently_overdue_count=Count("id", filter=Q(returned_at__isnull=True, due_at__lt=now)),
-            mean_hold_duration=Avg(hold_duration, filter=Q(returned_at__isnull=False)),
+            currently_held_count=Count("id", filter=still_out),
+            currently_overdue_count=Count("id", filter=still_out & Q(due_at__lt=timezone.now())),
+            mean_hold=Avg(F("returned_at") - F("checked_out_at"), filter=~still_out),
         )
-
-        mean_duration = aggregates["mean_hold_duration"]
-        mean_hold_duration_days = (
-            round(mean_duration.total_seconds() / 86400, 2) if mean_duration else None
+        mean_hold = totals.pop("mean_hold")
+        totals["mean_hold_duration_days"] = (
+            round(mean_hold.total_seconds() / 86400, 2) if mean_hold else None
         )
-
-        data = {
-            "employee_code": employee.employee_code,
-            "lifetime_checkout_count": aggregates["lifetime_checkout_count"],
-            "currently_held_count": aggregates["currently_held_count"],
-            "currently_overdue_count": aggregates["currently_overdue_count"],
-            "mean_hold_duration_days": mean_hold_duration_days,
-        }
-        return Response(EmployeeSummarySerializer(data).data)
+        return Response(EmployeeSummarySerializer({"employee_code": employee_code, **totals}).data)
 
 
-class OverdueReportView(APIView):
-    @extend_schema(responses=OverdueReportResponseSerializer)
-    def get(self, request):
-        now = timezone.now()
-        # select_related pulls asset + employee columns in the same query
-        # via SQL JOINs, so rendering N rows costs 1 query, not N+1.
-        queryset = (
-            CheckOut.objects.filter(returned_at__isnull=True, due_at__lt=now)
-            .select_related("asset", "employee")
-            .order_by("due_at")
-        )
+class OverdueReportView(generics.ListAPIView):
+    """Open check-outs past their due date, longest overdue first. Managers only."""
 
-        rows = [
-            {
-                "checkout_id": c.id,
-                "asset_name": c.asset.name,
-                "asset_tag": c.asset.asset_tag,
-                "employee_code": c.employee.employee_code,
-                "employee_name": c.employee.full_name,
-                "due_at": c.due_at,
-                "days_overdue": (now - c.due_at).days,
-            }
-            for c in queryset
-        ]
-        serializer = OverdueReportRowSerializer(rows, many=True)
-        return Response({"count": len(rows), "results": serializer.data})
+    permission_classes = [requires("core.view_reports")]
+    serializer_class = OverdueRowSerializer
+    pagination_class = CursorPages
+    cursor_ordering = ("due_at", "id")
+    filter_backends: list[Any] = []
 
+    def get_queryset(self) -> QuerySet[CheckOut]:
+        overdue = CheckOut.objects.filter(returned_at=None, due_at__lt=timezone.now())
+        return overdue.select_related("asset", "employee")
 
-class HealthView(APIView):
-    permission_classes = [AllowAny]
-    authentication_classes = []
-
-    @extend_schema(responses=HealthSerializer)
-    def get(self, request):
-        db_ok = True
-        db_error = None
-        try:
-            connection.ensure_connection()
-            with connection.cursor() as cursor:
-                cursor.execute("SELECT 1")
-        except Exception as exc:  # pragma: no cover - defensive
-            db_ok = False
-            db_error = str(exc)
-
-        body = {"status": "ok" if db_ok else "error", "database": db_ok}
-        if db_error:
-            body["database_error"] = db_error
-        return Response(
-            body, status=status.HTTP_200_OK if db_ok else status.HTTP_503_SERVICE_UNAVAILABLE
-        )
+    def get_serializer_context(self) -> dict[str, Any]:
+        return {**super().get_serializer_context(), "now": timezone.now()}

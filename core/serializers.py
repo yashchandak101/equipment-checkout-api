@@ -1,7 +1,13 @@
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
-from .models import Asset, CheckOut, Employee
+from .models import Asset, CheckOut, Reservation
+
+
+class CurrentHolderSerializer(serializers.Serializer):
+    employee_code = serializers.CharField(source="employee.employee_code")
+    full_name = serializers.CharField(source="employee.full_name")
+    due_at = serializers.DateTimeField()
 
 
 class AssetSerializer(serializers.ModelSerializer):
@@ -17,72 +23,84 @@ class AssetSerializer(serializers.ModelSerializer):
             "created_at",
             "updated_at",
         ]
-        read_only_fields = ["id", "status", "created_at", "updated_at"]
-
-
-class CurrentHolderSerializer(serializers.Serializer):
-    employee_code = serializers.CharField()
-    full_name = serializers.CharField()
+        read_only_fields = ["status"]
 
 
 class AssetDetailSerializer(AssetSerializer):
     current_holder = serializers.SerializerMethodField()
 
     class Meta(AssetSerializer.Meta):
-        fields = AssetSerializer.Meta.fields + ["current_holder"]
+        fields = [*AssetSerializer.Meta.fields, "current_holder"]
 
     @extend_schema_field(CurrentHolderSerializer(allow_null=True))
-    def get_current_holder(self, obj):
-        # obj.status is checked first to avoid an extra query for the
-        # common "available" case.
-        if obj.status != Asset.Status.CHECKED_OUT:
+    def get_current_holder(self, asset: Asset) -> dict[str, object] | None:
+        if asset.status != Asset.Status.CHECKED_OUT:
             return None
-        open_checkout = (
-            obj.checkouts.filter(returned_at__isnull=True).select_related("employee").first()
-        )
-        if not open_checkout:
-            return None
-        return CurrentHolderSerializer(
-            {
-                "employee_code": open_checkout.employee.employee_code,
-                "full_name": open_checkout.employee.full_name,
-            }
-        ).data
+        checkout = asset.checkouts.filter(returned_at=None).select_related("employee").first()
+        return CurrentHolderSerializer(checkout).data if checkout else None
 
 
-class EmployeeSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = Employee
-        fields = ["id", "employee_code", "full_name", "email", "is_active"]
+class BusyPeriodSerializer(serializers.Serializer):
+    kind = serializers.ChoiceField(choices=["checked_out", "reserved"])
+    starts_at = serializers.DateTimeField()
+    ends_at = serializers.DateTimeField()
 
 
-class CheckOutCreateSerializer(serializers.Serializer):
+class CheckOutInput(serializers.Serializer):
     asset_tag = serializers.CharField()
-    employee_code = serializers.CharField()
+    employee_code = serializers.CharField(
+        required=False, help_text="Leave this out to check out for yourself."
+    )
     due_at = serializers.DateTimeField()
 
 
-class CheckOutReturnSerializer(serializers.Serializer):
+class ReturnInput(serializers.Serializer):
     condition_note = serializers.CharField(required=False, allow_blank=True, default="")
     needs_maintenance = serializers.BooleanField(required=False, default=False)
 
 
 class CheckOutSerializer(serializers.ModelSerializer):
-    asset_tag = serializers.CharField(source="asset.asset_tag", read_only=True)
-    employee_code = serializers.CharField(source="employee.employee_code", read_only=True)
+    asset_tag = serializers.CharField(source="asset.asset_tag")
+    employee_code = serializers.CharField(source="employee.employee_code")
 
     class Meta:
         model = CheckOut
         fields = [
             "id",
-            "asset",
             "asset_tag",
-            "employee",
             "employee_code",
             "checked_out_at",
             "due_at",
             "returned_at",
             "condition_note",
+        ]
+        read_only_fields = fields
+
+
+class ReservationInput(serializers.Serializer):
+    asset_tag = serializers.CharField()
+    employee_code = serializers.CharField(
+        required=False, help_text="Leave this out to book for yourself."
+    )
+    starts_at = serializers.DateTimeField()
+    ends_at = serializers.DateTimeField()
+
+
+class ReservationSerializer(serializers.ModelSerializer):
+    asset_tag = serializers.CharField(source="asset.asset_tag")
+    employee_code = serializers.CharField(source="employee.employee_code")
+
+    class Meta:
+        model = Reservation
+        fields = [
+            "id",
+            "asset_tag",
+            "employee_code",
+            "starts_at",
+            "ends_at",
+            "status",
+            "checkout",
+            "created_at",
         ]
         read_only_fields = fields
 
@@ -95,22 +113,14 @@ class EmployeeSummarySerializer(serializers.Serializer):
     mean_hold_duration_days = serializers.FloatField(allow_null=True)
 
 
-class OverdueReportRowSerializer(serializers.Serializer):
-    checkout_id = serializers.IntegerField()
-    asset_name = serializers.CharField()
-    asset_tag = serializers.CharField()
-    employee_code = serializers.CharField()
-    employee_name = serializers.CharField()
+class OverdueRowSerializer(serializers.Serializer):
+    checkout_id = serializers.IntegerField(source="id")
+    asset_tag = serializers.CharField(source="asset.asset_tag")
+    asset_name = serializers.CharField(source="asset.name")
+    employee_code = serializers.CharField(source="employee.employee_code")
+    employee_name = serializers.CharField(source="employee.full_name")
     due_at = serializers.DateTimeField()
-    days_overdue = serializers.IntegerField()
+    days_overdue = serializers.SerializerMethodField()
 
-
-class OverdueReportResponseSerializer(serializers.Serializer):
-    count = serializers.IntegerField()
-    results = OverdueReportRowSerializer(many=True)
-
-
-class HealthSerializer(serializers.Serializer):
-    status = serializers.CharField()
-    database = serializers.BooleanField()
-    database_error = serializers.CharField(required=False)
+    def get_days_overdue(self, checkout: CheckOut) -> int:
+        return (self.context["now"] - checkout.due_at).days
