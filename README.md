@@ -60,7 +60,7 @@ The dotted line is only a shortcut. If Redis is down, webhooks wait in PostgreSQ
 ## Try it
 
 ```bash
-git clone <repository-url> equipment-checkout-api
+git clone https://github.com/yashchandak101/equipment-checkout-api.git
 cd equipment-checkout-api
 docker compose up --build
 ```
