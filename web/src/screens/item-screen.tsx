@@ -9,6 +9,7 @@ import { queries, rowsOf, type Schemas } from "@/api/queries";
 import { BookDialog } from "@/components/actions/book-dialog";
 import { CheckOutDialog } from "@/components/actions/check-out-dialog";
 import { ItemDialog } from "@/components/actions/item-dialog";
+import { ItemPhotos } from "@/components/actions/photos";
 import { ReturnDialog } from "@/components/actions/return-dialog";
 import { useChange } from "@/components/actions/use-change";
 import { Peg, type PegState } from "@/components/board/board";
@@ -64,6 +65,7 @@ export function ItemScreen({ id }: { id: number }) {
       <div className="mt-10 grid gap-x-14 gap-y-10 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="flex min-w-0 flex-col gap-10">
           <TwoWeeks id={id} />
+          <ItemPhotos tag={item.asset_tag} />
           {can("view_reports") && <History id={id} />}
         </div>
         <aside>
@@ -77,6 +79,14 @@ export function ItemScreen({ id }: { id: number }) {
             <Detail name="Bought on">{longDate(item.purchase_date)}</Detail>
             <Detail name="Added on">{dateTime(item.created_at, timeZone, now)}</Detail>
           </dl>
+          <p className="border-t border-rule pt-3">
+            <Link
+              href={`/labels?item=${item.id}`}
+              className="font-semibold underline underline-offset-3"
+            >
+              Print its label
+            </Link>
+          </p>
         </aside>
       </div>
 

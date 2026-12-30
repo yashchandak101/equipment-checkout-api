@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useTransition } from "react";
+import { useState, useTransition } from "react";
 import type { Schemas } from "@/api/queries";
+import { PhoneDialog } from "@/components/actions/phone-dialog";
 import { Bars, Check, Chevron, Mark } from "@/components/ui/icons";
 import { Menu, MenuHeading, MenuItem, MenuLine } from "@/components/ui/menu";
 import { sayProblem } from "@/components/ui/messages";
@@ -178,34 +179,39 @@ function CompanyMenu() {
 function PersonMenu({ short }: { short?: boolean }) {
   const { me } = useHere();
   const { change } = useSessionChange();
+  const [isLinking, setIsLinking] = useState(false);
   return (
-    <Menu
-      label={short ? `Your account, ${me.full_name}` : undefined}
-      side={short ? "bottom" : "top"}
-      align={short ? "end" : "start"}
-      triggerClassName={
-        short
-          ? "tag-text grid size-9 place-items-center rounded-tag bg-enamel text-sm"
-          : "flex w-full items-center justify-between gap-2 rounded-md px-3 py-1.5 text-left hover:bg-bench"
-      }
-      trigger={
-        short ? (
-          initials(me.full_name)
-        ) : (
-          <>
-            <span className="min-w-0">
-              <span className="block truncate font-semibold">{me.full_name}</span>
-              <span className="block text-xs text-soft">{ROLE_NAMES[me.role]}</span>
-            </span>
-            <Chevron />
-          </>
-        )
-      }
-    >
-      <MenuHeading>{me.email}</MenuHeading>
-      <MenuLine />
-      <MenuItem onClick={() => change(signOut)}>Sign out</MenuItem>
-    </Menu>
+    <>
+      <Menu
+        label={short ? `Your account, ${me.full_name}` : undefined}
+        side={short ? "bottom" : "top"}
+        align={short ? "end" : "start"}
+        triggerClassName={
+          short
+            ? "tag-text grid size-9 place-items-center rounded-tag bg-enamel text-sm"
+            : "flex w-full items-center justify-between gap-2 rounded-md px-3 py-1.5 text-left hover:bg-bench"
+        }
+        trigger={
+          short ? (
+            initials(me.full_name)
+          ) : (
+            <>
+              <span className="min-w-0">
+                <span className="block truncate font-semibold">{me.full_name}</span>
+                <span className="block text-xs text-soft">{ROLE_NAMES[me.role]}</span>
+              </span>
+              <Chevron />
+            </>
+          )
+        }
+      >
+        <MenuHeading>{me.email}</MenuHeading>
+        <MenuLine />
+        <MenuItem onClick={() => setIsLinking(true)}>Use it on your phone</MenuItem>
+        <MenuItem onClick={() => change(signOut)}>Sign out</MenuItem>
+      </Menu>
+      <PhoneDialog open={isLinking} onOpenChange={setIsLinking} />
+    </>
   );
 }
 

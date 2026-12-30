@@ -146,3 +146,20 @@
     }
   }
 }
+
+/* Sheets of labels are printed edge to edge, so that every label lands on its sticker. */
+.label-sheet {
+  width: 210mm;
+  height: 297mm;
+}
+@media print {
+  @page {
+    size: A4;
+    margin: 0;
+  }
+  .label-sheet {
+    break-after: page;
+    overflow: hidden;
+    print-color-adjust: exact;
+  }
+}

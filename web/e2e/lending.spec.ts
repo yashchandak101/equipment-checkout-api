@@ -1,5 +1,8 @@
 import { addItem, expect, outOn, secondScreen, seeAs, test } from "./session";
 
+const ONE_RED_DOT =
+  "iVBORw0KGgoAAAANSUhEUgAAAAUAAAAFCAYAAACNbyblAAAAHElEQVQI12P4//8/w38GIAXDIBKE0DHxgljNBAAO9TXL0Y4OHwAAAABJRU5ErkJggg==";
+
 test("an item goes out, comes back broken, and gets repaired @phone", async ({ demo: page }) => {
   const tag = await addItem(page);
   await page.goto("/board");
@@ -18,10 +21,19 @@ test("an item goes out, comes back broken, and gets repaired @phone", async ({ d
   await page.getByRole("button", { name: "Return" }).click();
   const giveBack = page.getByRole("dialog", { name: `Return ${tag}` });
   await giveBack.getByLabel("How is it?").fill("One propeller is cracked");
+  await giveBack.getByLabel("Add photos").setInputFiles({
+    name: "propeller.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(ONE_RED_DOT, "base64"),
+  });
   await giveBack.getByLabel(/It needs repair/).check();
   await giveBack.getByRole("button", { name: "Return" }).click();
   await expect(page.getByText("It's being repaired.")).toBeVisible();
   await expect(page.getByText("One propeller is cracked")).toBeVisible();
+  // The photo went to the storage, and a worker made a small copy of it.
+  await page.getByRole("button", { name: /Returned by/ }).click({ timeout: 15_000 });
+  await expect(page.getByRole("dialog").getByRole("img", { name: /Returned by/ })).toBeVisible();
+  await page.keyboard.press("Escape");
 
   await page.getByRole("button", { name: "It's fixed" }).click();
   await expect(page.getByText("It's here.")).toBeVisible();
@@ -93,4 +105,19 @@ test("the board works with the arrow keys", async ({ demo: page }) => {
   await page.keyboard.press("End");
   await expect(pegs.last()).toBeFocused();
   await expect(page.locator("[data-peg][tabindex='0']")).toHaveCount(1);
+});
+
+test("a label leads to its item, also after signing in", async ({ demo: page, browser }) => {
+  const tag = await addItem(page);
+  await page.goto("/board");
+  await page.getByRole("link", { name: new RegExp(`^${tag},`) }).click();
+  await page.getByRole("link", { name: "Print its label" }).click();
+  await expect(page.getByRole("img", { name: `The code of ${tag}` })).toBeVisible();
+
+  await page.goto("/labels");
+  await expect(page.getByRole("img", { name: /^The code of/ })).toHaveCount(61);
+
+  const stranger = await (await browser.newContext()).newPage();
+  await stranger.goto("/i/7K3M9QX2TB");
+  await expect(stranger).toHaveURL(/\/sign-in\?next=%2Fi%2F7K3M9QX2TB$/);
 });

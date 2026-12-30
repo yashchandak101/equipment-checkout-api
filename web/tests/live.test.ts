@@ -108,6 +108,7 @@ it("moves an item on the board as soon as the message arrives", () => {
   const item = {
     id: 7,
     asset_tag: "CAM-1",
+    label_code: "A2B3C4D5E6",
     name: "Camera",
     category: "cameras",
     status: "CHECKED_OUT",

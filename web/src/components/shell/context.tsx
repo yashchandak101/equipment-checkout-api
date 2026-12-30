@@ -7,6 +7,8 @@ type Me = Schemas["Me"];
 type Here = {
   me: Me;
   timeZone: string;
+  /** Where the phone app finds the API. */
+  publicApiUrl: string;
   /** Demo companies can do everything except send emails. */
   isDemo: boolean;
   can: (permission: Schemas["Permission"]) => boolean;
@@ -15,17 +17,18 @@ type Here = {
 const HereContext = createContext<Here | null>(null);
 const NowContext = createContext(0);
 
-type Props = { me: Me; startedAt: number; children: ReactNode };
+type Props = { me: Me; publicApiUrl: string; startedAt: number; children: ReactNode };
 
-export function HereProvider({ me, startedAt, children }: Props) {
+export function HereProvider({ me, publicApiUrl, startedAt, children }: Props) {
   const here = useMemo<Here>(
     () => ({
       me,
       timeZone: me.company.timezone,
+      publicApiUrl,
       isDemo: me.company.demo_ends_at !== null,
       can: (permission) => me.permissions.includes(permission),
     }),
-    [me],
+    [me, publicApiUrl],
   );
   // The first render uses the server's clock, so both write "2 hours late" and not 2 and 3.
   const [now, setNow] = useState(startedAt);

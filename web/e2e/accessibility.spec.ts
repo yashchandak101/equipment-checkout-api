@@ -19,7 +19,15 @@ for (const path of ["/", "/sign-in", "/sign-up"]) {
 }
 
 test("the pages behind the sign-in have no barriers @phone", async ({ demo: page }) => {
-  const paths = ["/board", "/equipment", "/check-outs", "/bookings", "/people", "/activity"];
+  const paths = [
+    "/board",
+    "/equipment",
+    "/check-outs",
+    "/bookings",
+    "/people",
+    "/activity",
+    "/labels",
+  ];
   for (const path of [...paths, "/settings"]) {
     await page.goto(path);
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();

@@ -48,7 +48,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   return response;
 }
 
-const PUBLIC = new Set(["/", "/sign-in", "/sign-up", "/join"]);
+const PUBLIC = new Set(["/", "/sign-in", "/sign-up", "/join", "/phone"]);
 const isPublic = (pathname: string) => PUBLIC.has(pathname.replace(/(.)\/$/, "$1"));
 
 type NewCookies = ReturnType<typeof sessionCookies>;
@@ -96,12 +96,13 @@ function isFromAnotherSite(request: NextRequest): boolean {
 function contentPolicy(nonce: string): string {
   const isDevelopment = process.env.NODE_ENV === "development";
   const live = URL.parse(env.liveUrl)?.origin ?? "";
+  const photos = URL.parse(env.photosUrl)?.origin ?? "";
   return [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${isDevelopment ? " 'unsafe-eval'" : ""}`,
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' blob: data:",
-    `connect-src 'self' ${live}`,
+    `img-src 'self' blob: data: ${photos}`,
+    `connect-src 'self' ${live} ${photos}`,
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",

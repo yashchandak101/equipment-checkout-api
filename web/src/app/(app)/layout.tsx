@@ -13,7 +13,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   return (
     // Another company or person means other data, so nothing may stay in the browser's cache.
     <Providers key={`${me.company.slug} ${me.employee_code}`}>
-      <HereProvider me={me} startedAt={Date.now()}>
+      <HereProvider me={me} publicApiUrl={env.publicApiUrl} startedAt={Date.now()}>
         <a
           href="#content"
           className="sr-only z-60 rounded-md bg-ink px-4 py-2 text-white focus:not-sr-only focus:fixed focus:top-3 focus:left-3"

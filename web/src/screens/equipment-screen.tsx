@@ -55,6 +55,9 @@ export function EquipmentScreen() {
         actions={
           can("manage_assets") && (
             <>
+              <Link href="/labels" className={buttonClass("plain")}>
+                Print labels
+              </Link>
               <Menu triggerClassName={buttonClass("plain")} trigger="Spreadsheet">
                 <MenuItem onClick={() => setOpen("import")}>Import from Excel or CSV</MenuItem>
                 {/* Plain links, because the browser saves the file by itself. */}

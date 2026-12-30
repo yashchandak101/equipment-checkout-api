@@ -9,7 +9,13 @@ const EARLIER = "2026-06-08T12:00:00Z";
 const LATER = "2026-06-12T12:00:00Z";
 
 function item(changes: Partial<Item>): Item {
-  const base = { id: 1, asset_tag: "CAM-1", name: "Camera", category: "cameras" };
+  const base = {
+    id: 1,
+    asset_tag: "CAM-1",
+    label_code: "A2B3C4D5E6",
+    name: "Camera",
+    category: "cameras",
+  };
   const here = { status: "AVAILABLE", due_at: null, holder: null, is_mine: false } as const;
   return { ...base, ...here, ...changes };
 }

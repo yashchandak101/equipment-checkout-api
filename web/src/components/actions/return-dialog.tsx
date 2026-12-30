@@ -1,12 +1,14 @@
 "use client";
 
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useRef, useState } from "react";
 import { api } from "@/api/browser";
 import { messageOf, unwrap } from "@/api/problem";
 import type { Schemas } from "@/api/queries";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogButtons } from "@/components/ui/dialog";
 import { Checkbox, Field, FormError, TextArea } from "@/components/ui/field";
+import { uploadPhoto } from "@/lib/photos";
+import { PhotoField } from "./photo-field";
 import { useChange } from "./use-change";
 
 type CheckOut = Pick<Schemas["CheckOut"], "id" | "asset_tag" | "asset_name">;
@@ -28,17 +30,29 @@ export function ReturnDialog({ checkOut, onClose }: Props) {
 function ReturnForm({ checkOut, onClose }: { checkOut: CheckOut; onClose: () => void }) {
   const [note, setNote] = useState("");
   const [needsRepair, setNeedsRepair] = useState(false);
+  const [photos, setPhotos] = useState<File[]>([]);
+  // Trying again after a refusal doesn't send the same photos a second time.
+  const uploads = useRef(new Map<File, Promise<string>>());
   const giveBack = useChange({
-    run: (body: Schemas["ReturnInputRequest"], key) =>
-      unwrap(
+    run: async (body: Schemas["ReturnInputRequest"], key) => {
+      const ids = await Promise.all(photos.map(upload));
+      return unwrap(
         api.POST("/api/v1/checkouts/{id}/return/", {
-          body,
+          body: { ...body, photos: ids },
           params: { path: { id: checkOut.id }, header: { "Idempotency-Key": key } },
         }),
-      ),
+      );
+    },
     success: ({ asset_tag }) => `Returned ${asset_tag}.`,
     onDone: onClose,
   });
+
+  function upload(file: File): Promise<string> {
+    const running = uploads.current.get(file) ?? uploadPhoto(file);
+    uploads.current.set(file, running);
+    running.catch(() => uploads.current.delete(file));
+    return running;
+  }
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -57,6 +71,7 @@ function ReturnForm({ checkOut, onClose }: { checkOut: CheckOut; onClose: () => 
           />
         )}
       </Field>
+      <PhotoField files={photos} onChange={setPhotos} />
       <Checkbox
         checked={needsRepair}
         onChange={(event) => setNeedsRepair(event.target.checked)}

@@ -399,6 +399,28 @@ paths:
                 items:
                   $ref: '#/components/schemas/BusyPeriod'
           description: ''
+  /api/v1/assets/by-label/{code}/:
+    get:
+      operationId: assets_by_label_retrieve
+      description: Finds the item that a label belongs to.
+      parameters:
+      - in: path
+        name: code
+        schema:
+          type: string
+        required: true
+      tags:
+      - assets
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssetDetail'
+          description: ''
   /api/v1/assets/export/:
     get:
       operationId: assets_export_retrieve
@@ -1303,6 +1325,73 @@ paths:
               schema:
                 $ref: '#/components/schemas/Me'
           description: ''
+  /api/v1/phone-link/:
+    post:
+      operationId: phone_link_create
+      description: A code for signing in a phone. Show it as a QR code, and the app
+        scans it.
+      tags:
+      - phone-link
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PhoneLink'
+          description: ''
+  /api/v1/phone-link/claim/:
+    post:
+      operationId: phone_link_claim_create
+      description: Exchanges a scanned code for tokens. It works once.
+      tags:
+      - phone-link
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PhoneLinkClaimInputRequest'
+        required: true
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SignedIn'
+          description: ''
+        '410':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A rule refused this. `code` says which one.
+  /api/v1/photos/:
+    post:
+      operationId: photos_create
+      description: Gives you an address to upload one photo to. Then send its ID with
+        the return.
+      tags:
+      - photos
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PhotoInputRequest'
+        required: true
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PhotoUpload'
+          description: ''
   /api/v1/reports/overdue/:
     get:
       operationId: reports_overdue_list
@@ -1834,6 +1923,9 @@ components:
         asset_tag:
           type: string
           maxLength: 32
+        label_code:
+          type: string
+          readOnly: true
         name:
           type: string
           maxLength: 120
@@ -1865,6 +1957,7 @@ components:
       - category
       - created_at
       - id
+      - label_code
       - location
       - name
       - purchase_date
@@ -1880,6 +1973,9 @@ components:
         asset_tag:
           type: string
           maxLength: 32
+        label_code:
+          type: string
+          readOnly: true
         name:
           type: string
           maxLength: 120
@@ -1917,6 +2013,7 @@ components:
       - created_at
       - current_holder
       - id
+      - label_code
       - location
       - name
       - purchase_date
@@ -1987,6 +2084,8 @@ components:
           type: integer
         asset_tag:
           type: string
+        label_code:
+          type: string
         name:
           type: string
         category:
@@ -2011,6 +2110,7 @@ components:
       - holder
       - id
       - is_mine
+      - label_code
       - name
       - status
     BusyPeriod:
@@ -2092,6 +2192,11 @@ components:
         condition_note:
           type: string
           readOnly: true
+        photos:
+          type: array
+          items:
+            $ref: '#/components/schemas/Photo'
+          readOnly: true
       required:
       - asset_id
       - asset_name
@@ -2102,10 +2207,16 @@ components:
       - employee_code
       - employee_name
       - id
+      - photos
       - returned_at
     CheckOutInputRequest:
       type: object
       properties:
+        happened_at:
+          type: string
+          format: date-time
+          description: 'For apps that were offline: when it really happened, up to
+            3 days ago.'
         asset_tag:
           type: string
           minLength: 1
@@ -2116,6 +2227,13 @@ components:
         due_at:
           type: string
           format: date-time
+        photos:
+          type: array
+          items:
+            type: string
+            format: uuid
+          description: IDs of photos that you've uploaded.
+          maxItems: 5
       required:
       - asset_tag
       - due_at
@@ -2155,6 +2273,16 @@ components:
       - name
       - slug
       - timezone
+    ContentTypeEnum:
+      enum:
+      - image/jpeg
+      - image/png
+      - image/webp
+      type: string
+      description: |-
+        * `image/jpeg` - image/jpeg
+        * `image/png` - image/png
+        * `image/webp` - image/webp
     CurrentHolder:
       type: object
       properties:
@@ -2899,6 +3027,111 @@ components:
         * `view_reports` - See reports and history for the whole company
         * `manage_webhooks` - Send events to other systems
         * `manage_company` - Change roles, API keys and company settings
+    PhoneLink:
+      type: object
+      properties:
+        code:
+          type: string
+        valid_seconds:
+          type: integer
+      required:
+      - code
+      - valid_seconds
+    PhoneLinkClaimInputRequest:
+      type: object
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 100
+      required:
+      - code
+    Photo:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        moment:
+          allOf:
+          - $ref: '#/components/schemas/PhotoMoment'
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/PhotoStatus'
+          readOnly: true
+        width:
+          type: integer
+          readOnly: true
+          nullable: true
+        height:
+          type: integer
+          readOnly: true
+          nullable: true
+        small_url:
+          type: string
+          format: uri
+          nullable: true
+          readOnly: true
+        large_url:
+          type: string
+          format: uri
+          nullable: true
+          readOnly: true
+      required:
+      - height
+      - id
+      - large_url
+      - moment
+      - small_url
+      - status
+      - width
+    PhotoInputRequest:
+      type: object
+      properties:
+        content_type:
+          $ref: '#/components/schemas/ContentTypeEnum'
+        size:
+          type: integer
+          maximum: 15728640
+          minimum: 1
+          description: In bytes. The upload has to match it.
+      required:
+      - content_type
+      - size
+    PhotoMoment:
+      enum:
+      - TAKEN
+      - RETURNED
+      type: string
+      description: |-
+        * `TAKEN` - When it was taken
+        * `RETURNED` - When it came back
+    PhotoStatus:
+      enum:
+      - WAITING
+      - READY
+      - BROKEN
+      type: string
+      description: |-
+        * `WAITING` - Not ready yet
+        * `READY` - Ready
+        * `BROKEN` - Not a picture
+    PhotoUpload:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Send this with the check-out or return.
+        upload_url:
+          type: string
+          format: uri
+          description: PUT the file here within 15 minutes, with the same Content-Type.
+      required:
+      - id
+      - upload_url
     Problem:
       type: object
       properties:
@@ -3014,12 +3247,24 @@ components:
     ReturnInputRequest:
       type: object
       properties:
+        happened_at:
+          type: string
+          format: date-time
+          description: 'For apps that were offline: when it really happened, up to
+            3 days ago.'
         condition_note:
           type: string
           default: ''
         needs_maintenance:
           type: boolean
           default: false
+        photos:
+          type: array
+          items:
+            type: string
+            format: uuid
+          description: IDs of photos that you've uploaded.
+          maxItems: 5
     Role:
       enum:
       - OWNER

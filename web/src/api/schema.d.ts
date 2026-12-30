@@ -143,6 +143,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/assets/by-label/{code}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Finds the item that a label belongs to. */
+        get: operations["assets_by_label_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/assets/export/": {
         parameters: {
             query?: never;
@@ -619,6 +636,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/phone-link/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description A code for signing in a phone. Show it as a QR code, and the app scans it. */
+        post: operations["phone_link_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/phone-link/claim/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Exchanges a scanned code for tokens. It works once. */
+        post: operations["phone_link_claim_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/photos/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Gives you an address to upload one photo to. Then send its ID with the return. */
+        post: operations["photos_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports/overdue/": {
         parameters: {
             query?: never;
@@ -840,6 +908,7 @@ export interface components {
             /** Format: date-time */
             readonly created_at: string;
             readonly id: number;
+            readonly label_code: string;
             location: string | null;
             name: string;
             /** Format: date */
@@ -856,6 +925,7 @@ export interface components {
             readonly created_at: string;
             readonly current_holder: components["schemas"]["CurrentHolder"] | null;
             readonly id: number;
+            readonly label_code: string;
             location: string | null;
             name: string;
             /** Format: date */
@@ -897,6 +967,7 @@ export interface components {
             id: number;
             /** @description You have it. */
             is_mine: boolean;
+            label_code: string;
             name: string;
             status: components["schemas"]["AssetStatus"];
         };
@@ -929,6 +1000,7 @@ export interface components {
             employee_code: string;
             employee_name: string;
             readonly id: number;
+            readonly photos: components["schemas"]["Photo"][];
             /** Format: date-time */
             readonly returned_at: string | null;
         };
@@ -938,6 +1010,13 @@ export interface components {
             due_at: string;
             /** @description Leave this out to check out for yourself. */
             employee_code?: string;
+            /**
+             * Format: date-time
+             * @description For apps that were offline: when it really happened, up to 3 days ago.
+             */
+            happened_at?: string;
+            /** @description IDs of photos that you've uploaded. */
+            photos?: string[];
         };
         Company: {
             /**
@@ -953,6 +1032,13 @@ export interface components {
             readonly slug: string;
             timezone: string;
         };
+        /**
+         * @description * `image/jpeg` - image/jpeg
+         *     * `image/png` - image/png
+         *     * `image/webp` - image/webp
+         * @enum {string}
+         */
+        ContentTypeEnum: "image/jpeg" | "image/png" | "image/webp";
         CurrentHolder: {
             /** Format: date-time */
             due_at: string;
@@ -1295,6 +1381,55 @@ export interface components {
          * @enum {string}
          */
         Permission: "act_for_others" | "manage_assets" | "manage_people" | "view_reports" | "manage_webhooks" | "manage_company";
+        PhoneLink: {
+            code: string;
+            valid_seconds: number;
+        };
+        PhoneLinkClaimInputRequest: {
+            code: string;
+        };
+        Photo: {
+            readonly height: number | null;
+            /** Format: uuid */
+            readonly id: string;
+            /** Format: uri */
+            readonly large_url: string | null;
+            readonly moment: components["schemas"]["PhotoMoment"];
+            /** Format: uri */
+            readonly small_url: string | null;
+            readonly status: components["schemas"]["PhotoStatus"];
+            readonly width: number | null;
+        };
+        PhotoInputRequest: {
+            content_type: components["schemas"]["ContentTypeEnum"];
+            /** @description In bytes. The upload has to match it. */
+            size: number;
+        };
+        /**
+         * @description * `TAKEN` - When it was taken
+         *     * `RETURNED` - When it came back
+         * @enum {string}
+         */
+        PhotoMoment: "TAKEN" | "RETURNED";
+        /**
+         * @description * `WAITING` - Not ready yet
+         *     * `READY` - Ready
+         *     * `BROKEN` - Not a picture
+         * @enum {string}
+         */
+        PhotoStatus: "WAITING" | "READY" | "BROKEN";
+        PhotoUpload: {
+            /**
+             * Format: uuid
+             * @description Send this with the check-out or return.
+             */
+            id: string;
+            /**
+             * Format: uri
+             * @description PUT the file here within 15 minutes, with the same Content-Type.
+             */
+            upload_url: string;
+        };
         Problem: {
             /** @description For programs. It doesn't change. */
             code: string;
@@ -1344,8 +1479,15 @@ export interface components {
         ReturnInputRequest: {
             /** @default  */
             condition_note: string;
+            /**
+             * Format: date-time
+             * @description For apps that were offline: when it really happened, up to 3 days ago.
+             */
+            happened_at?: string;
             /** @default false */
             needs_maintenance: boolean;
+            /** @description IDs of photos that you've uploaded. */
+            photos?: string[];
         };
         /**
          * @description * `OWNER` - Owner
@@ -1771,6 +1913,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BusyPeriod"][];
+                };
+            };
+        };
+    };
+    assets_by_label_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetDetail"];
                 };
             };
         };
@@ -2672,6 +2835,80 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Me"];
+                };
+            };
+        };
+    };
+    phone_link_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhoneLink"];
+                };
+            };
+        };
+    };
+    phone_link_claim_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PhoneLinkClaimInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignedIn"];
+                };
+            };
+            /** @description A rule refused this. `code` says which one. */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    photos_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PhotoInputRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhotoUpload"];
                 };
             };
         };
