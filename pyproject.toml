@@ -31,7 +31,7 @@ ignore = [
 [tool.mypy]
 python_version = "3.14"
 plugins = ["mypy_django_plugin.main", "mypy_drf_plugin.main"]
-files = ["common", "config", "core", "events"]
+files = ["common", "config", "core", "events", "loadtest"]
 exclude = ["/migrations/"]
 disallow_untyped_defs = true
 warn_unused_ignores = true
