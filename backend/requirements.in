@@ -1,0 +1,16 @@
+# Runtime dependencies. Lock them with:
+#   uv pip compile requirements.in --python-version 3.14 -o requirements.txt
+celery[redis]
+channels
+Django
+django-filter
+djangorestframework
+djangorestframework-simplejwt
+drf-spectacular
+gunicorn
+prometheus-client
+psycopg[binary,pool]
+python-dotenv
+urllib3
+uvicorn[standard]
+whitenoise

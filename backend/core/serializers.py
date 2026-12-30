@@ -1,0 +1,163 @@
+from drf_spectacular.utils import extend_schema_field
+from rest_framework import serializers
+
+from companies.access import access_of
+
+from .models import Asset, Category, CheckOut, Location, Reservation
+
+
+class OwnRecordField(serializers.SlugRelatedField):
+    """Refers to another record of the same company. Other companies' records don't exist here."""
+
+    def get_queryset(self):  # type: ignore[no-untyped-def]
+        return super().get_queryset().filter(company_id=access_of(self.context["request"]).company_id)
+
+
+class CategorySerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Category
+        fields = ["id", "name", "slug"]
+        read_only_fields = ["slug"]
+
+
+class LocationSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Location
+        fields = ["id", "name", "address"]
+
+
+class CurrentHolderSerializer(serializers.Serializer):
+    employee_code = serializers.CharField(source="employee.employee_code")
+    full_name = serializers.CharField(source="employee.full_name")
+    due_at = serializers.DateTimeField()
+
+
+class AssetSerializer(serializers.ModelSerializer):
+    category = OwnRecordField("slug", queryset=Category.objects.all())
+    location = OwnRecordField(
+        "name", queryset=Location.objects.all(), required=False, allow_null=True
+    )
+
+    class Meta:
+        model = Asset
+        fields = [
+            "id",
+            "asset_tag",
+            "name",
+            "category",
+            "location",
+            "serial_number",
+            "status",
+            "purchase_date",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = ["status"]
+
+
+class AssetDetailSerializer(AssetSerializer):
+    current_holder = serializers.SerializerMethodField()
+
+    class Meta(AssetSerializer.Meta):
+        fields = [*AssetSerializer.Meta.fields, "current_holder"]
+
+    @extend_schema_field(CurrentHolderSerializer(allow_null=True))
+    def get_current_holder(self, asset: Asset) -> dict[str, object] | None:
+        if asset.status != Asset.Status.CHECKED_OUT:
+            return None
+        checkout = asset.checkouts.filter(returned_at=None).select_related("employee").first()
+        return CurrentHolderSerializer(checkout).data if checkout else None
+
+
+class BusyPeriodSerializer(serializers.Serializer):
+    kind = serializers.ChoiceField(choices=["checked_out", "reserved"])
+    starts_at = serializers.DateTimeField()
+    ends_at = serializers.DateTimeField()
+
+
+class CheckOutInput(serializers.Serializer):
+    asset_tag = serializers.CharField()
+    employee_code = serializers.CharField(
+        required=False, help_text="Leave this out to check out for yourself."
+    )
+    due_at = serializers.DateTimeField()
+
+
+class ReturnInput(serializers.Serializer):
+    condition_note = serializers.CharField(required=False, allow_blank=True, default="")
+    needs_maintenance = serializers.BooleanField(required=False, default=False)
+
+
+class CheckOutSerializer(serializers.ModelSerializer):
+    asset_tag = serializers.CharField(source="asset.asset_tag")
+    asset_name = serializers.CharField(source="asset.name")
+    employee_code = serializers.CharField(source="employee.employee_code")
+    employee_name = serializers.CharField(source="employee.full_name")
+
+    class Meta:
+        model = CheckOut
+        fields = [
+            "id",
+            "asset_tag",
+            "asset_name",
+            "employee_code",
+            "employee_name",
+            "checked_out_at",
+            "due_at",
+            "returned_at",
+            "condition_note",
+        ]
+        read_only_fields = fields
+
+
+class ReservationInput(serializers.Serializer):
+    asset_tag = serializers.CharField()
+    employee_code = serializers.CharField(
+        required=False, help_text="Leave this out to book for yourself."
+    )
+    starts_at = serializers.DateTimeField()
+    ends_at = serializers.DateTimeField()
+
+
+class ReservationSerializer(serializers.ModelSerializer):
+    asset_tag = serializers.CharField(source="asset.asset_tag")
+    asset_name = serializers.CharField(source="asset.name")
+    employee_code = serializers.CharField(source="employee.employee_code")
+    employee_name = serializers.CharField(source="employee.full_name")
+
+    class Meta:
+        model = Reservation
+        fields = [
+            "id",
+            "asset_tag",
+            "asset_name",
+            "employee_code",
+            "employee_name",
+            "starts_at",
+            "ends_at",
+            "status",
+            "checkout",
+            "created_at",
+        ]
+        read_only_fields = fields
+
+
+class EmployeeSummarySerializer(serializers.Serializer):
+    employee_code = serializers.CharField()
+    lifetime_checkout_count = serializers.IntegerField()
+    currently_held_count = serializers.IntegerField()
+    currently_overdue_count = serializers.IntegerField()
+    mean_hold_duration_days = serializers.FloatField(allow_null=True)
+
+
+class OverdueRowSerializer(serializers.Serializer):
+    checkout_id = serializers.IntegerField(source="id")
+    asset_tag = serializers.CharField(source="asset.asset_tag")
+    asset_name = serializers.CharField(source="asset.name")
+    employee_code = serializers.CharField(source="employee.employee_code")
+    employee_name = serializers.CharField(source="employee.full_name")
+    due_at = serializers.DateTimeField()
+    days_overdue = serializers.SerializerMethodField()
+
+    def get_days_overdue(self, checkout: CheckOut) -> int:
+        return (self.context["now"] - checkout.due_at).days
