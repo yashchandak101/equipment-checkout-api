@@ -1,0 +1,475 @@
+"""Companies never see each other's data, and never touch it."""
+
+import pytest
+from django.apps import apps
+from django.contrib.auth.models import User
+from django.db import IntegrityError, connection, transaction
+from django.db.models import ForeignKey
+
+from companies import tenancy
+from companies.checks import database_role_obeys_row_level_security
+from companies.models import ApiKey, Company, CompanyOwned
+from companies.roles import Can, Role
+from companies.tenancy import Scope, for_all_companies, for_company
+from core.models import Asset, CheckOut, Employee, Location
+from events.models import Event, WebhookEndpoint
+from events.services import new_event, record
+
+from .factories import (
+    PASSWORD,
+    api,
+    in_days,
+    make_asset,
+    make_category,
+    make_checkout,
+    make_company,
+    make_employee,
+    make_manager,
+    make_member,
+    make_owner,
+)
+from .test_races import all_at_once
+
+pytestmark = pytest.mark.django_db
+
+OWNED = [m for m in apps.get_models() if issubclass(m, CompanyOwned)]
+
+
+@pytest.fixture
+def rival():
+    """Another company, with one of everything."""
+    company = make_company("rival")
+    owner = make_owner(company=company, employee_code="BOSS")
+    member = make_member(company=company)
+    asset = make_asset(company=company, asset_tag="SECRET-1", name="Secret prototype")
+    checkout = make_checkout(asset, member, due_at=in_days(-0.5), checked_out_at=in_days(-3))
+    Location.objects.create(company=company, name="Secret lab")
+    api(owner).post("/api/v1/webhooks/", {"url": "https://rival.example/hooks"})
+    api(owner).post("/api/v1/api-keys/", {"name": "Secret key"})
+    booking = api(owner).post(
+        "/api/v1/reservations/",
+        {
+            "asset_tag": asset.asset_tag,
+            "starts_at": in_days(5).isoformat(),
+            "ends_at": in_days(6).isoformat(),
+        },
+    )
+    return {
+        "company": company,
+        "owner": owner,
+        "asset": asset,
+        "checkout": checkout,
+        "endpoint": WebhookEndpoint.objects.get(company=company),
+        "api_key": ApiKey.objects.get(company=company),
+        "booking": booking.json()["id"],
+    }
+
+
+LISTS = [
+    "assets/",
+    "assets/?search=secret",
+    "categories/",
+    "locations/",
+    "checkouts/",
+    "checkouts/?asset_tag=SECRET-1",
+    "reservations/",
+    "reports/overdue/",
+    "employees/",
+    "activity/",
+    "webhooks/",
+    "webhook-deliveries/",
+    "api-keys/",
+]
+
+
+def rows(response):
+    body = response.json()
+    return body["results"] if isinstance(body, dict) else body
+
+
+class TestTheApi:
+    @pytest.mark.parametrize("path", LISTS)
+    def test_lists_show_nothing_from_another_company(self, rival, path):
+        ours = api(make_owner())
+        theirs = api(rival["owner"])
+
+        assert rows(theirs.get(f"/api/v1/{path}")), "the other company has something to hide"
+        found = rows(ours.get(f"/api/v1/{path}"))
+
+        names = {str(value) for row in found for value in row.values()}
+        assert not {name for name in names if "secret" in name.lower() or "rival" in name.lower()}
+
+    @pytest.mark.parametrize("path", LISTS)
+    def test_the_first_wall_holds_without_the_second(self, rival, path, monkeypatch):
+        """The same, with row-level security switched off for every request."""
+        real = tenancy._switch_to
+        monkeypatch.setattr(tenancy, "_switch_to", lambda scope: real(Scope(all_companies=True)))
+
+        found = rows(api(make_owner()).get(f"/api/v1/{path}"))
+
+        names = {str(value) for row in found for value in row.values()}
+        assert not {name for name in names if "secret" in name.lower() or "rival" in name.lower()}
+
+    def test_ids_from_another_company_do_not_exist(self, rival):
+        ours = api(make_owner())
+        asset, checkout = rival["asset"].pk, rival["checkout"].pk
+        attempts = [
+            ("get", f"assets/{asset}/"),
+            ("patch", f"assets/{asset}/"),
+            ("get", f"assets/{asset}/schedule/"),
+            ("post", f"assets/{asset}/finish-maintenance/"),
+            ("get", f"checkouts/{checkout}/"),
+            ("post", f"checkouts/{checkout}/return/"),
+            ("get", f"reservations/{rival['booking']}/"),
+            ("post", f"reservations/{rival['booking']}/cancel/"),
+            ("get", "employees/BOSS/"),
+            ("patch", "employees/BOSS/"),
+            ("get", "employees/BOSS/summary/"),
+            ("get", f"webhooks/{rival['endpoint'].pk}/"),
+            ("delete", f"webhooks/{rival['endpoint'].pk}/"),
+            ("post", f"webhooks/{rival['endpoint'].pk}/rotate-secret/"),
+            ("delete", f"api-keys/{rival['api_key'].pk}/"),
+        ]
+        for method, path in attempts:
+            response = getattr(ours, method)(f"/api/v1/{path}", {})
+            assert response.status_code == 404, f"{method} {path}"
+        assert rows(ours.get(f"/api/v1/assets/{asset}/history/")) == []
+
+    def test_a_tag_from_another_company_cannot_be_checked_out(self, rival):
+        make_asset(company=rival["company"], asset_tag="FREE-1")
+
+        response = api(make_member()).post(
+            "/api/v1/checkouts/", {"asset_tag": "FREE-1", "due_at": in_days(2).isoformat()}
+        )
+
+        assert response.status_code == 404
+
+    def test_two_companies_can_use_the_same_tags_and_codes(self, rival):
+        make_asset(asset_tag="SECRET-1")
+        make_employee(employee_code="BOSS")
+
+    def test_a_category_from_another_company_cannot_be_used(self, rival):
+        make_category(rival["company"], "submarines")
+        data = {"asset_tag": "N1", "name": "Sub", "category": "submarines"}
+        response = api(make_manager()).post(
+            "/api/v1/assets/", data | {"purchase_date": "2026-01-05"}
+        )
+        assert set(response.json()["errors"]) == {"category"}
+
+
+class TestTheDatabase:
+    """The second wall: PostgreSQL itself, whatever the code asks for."""
+
+    def test_a_query_that_forgets_the_company_still_sees_only_one(self, rival):
+        mine = make_asset()
+        with for_company(mine.company_id):
+            assert list(Asset.objects.all()) == [mine]
+            assert Asset.objects.filter(pk=rival["asset"].pk).update(name="Mine now") == 0
+            assert CheckOut.objects.count() == 0
+
+    def test_without_a_company_nothing_is_visible(self, rival):
+        with tenancy._temporarily(tenancy.NOBODY):
+            assert Asset.objects.count() == Employee.objects.count() == Event.objects.count() == 0
+
+    def test_rows_cannot_be_written_for_another_company(self, rival):
+        with (
+            for_company(make_company("home").pk),
+            pytest.raises(Exception, match="row-level security"),
+            transaction.atomic(),
+        ):
+            Location.objects.create(company=rival["company"], name="Planted")
+
+    def test_records_cannot_point_at_another_company(self, rival):
+        """Even with both walls down, the keys between tables include the company."""
+        with pytest.raises(IntegrityError, match="same_company"), transaction.atomic():
+            make_checkout(rival["asset"], make_employee(), returned_at=in_days(0))
+            connection.check_constraints()
+
+    @pytest.mark.parametrize("model", OWNED, ids=lambda m: m._meta.label)
+    def test_every_table_is_protected(self, model):
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT relrowsecurity AND relforcerowsecurity,"
+                " (SELECT count(*) FROM pg_policy WHERE polrelid = c.oid)"
+                " FROM pg_class c WHERE oid = %s::regclass",
+                [model._meta.db_table],
+            )
+            assert cursor.fetchone() == (True, 1), "add protect() to a migration"
+
+    @pytest.mark.parametrize("model", OWNED, ids=lambda m: m._meta.label)
+    def test_every_key_between_companies_tables_includes_the_company(self, model):
+        with connection.cursor() as cursor:
+            for field in model._meta.concrete_fields:
+                if isinstance(field, ForeignKey) and issubclass(field.related_model, CompanyOwned):
+                    name = f"{model._meta.db_table}_{field.column}_same_company"
+                    cursor.execute("SELECT count(*) FROM pg_constraint WHERE conname = %s", [name])
+                    assert cursor.fetchone() == (1,), f"add same_company() for {field}"
+
+    def test_every_table_with_a_company_is_covered_by_these_tests(self):
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT table_name FROM information_schema.columns"
+                " WHERE column_name = 'company_id' AND table_schema = 'public'"
+            )
+            assert {row[0] for row in cursor} == {m._meta.db_table for m in OWNED}
+
+    def test_a_new_connection_knows_its_company(self):
+        mine = make_asset()
+        # The test's own transaction can't survive a new connection, so look at the setting.
+        with for_company(mine.company_id), connection.cursor() as cursor:
+            cursor.execute("SELECT set_config('app.company_id', '999999', false)")
+            tenancy.on_new_connection(connection)
+            cursor.execute("SELECT app_company_id(), app_all_companies()")
+            assert cursor.fetchone() == (mine.company_id, False)
+
+    def test_a_role_that_ignores_the_policies_is_refused(self, monkeypatch):
+        assert database_role_obeys_row_level_security(["default"]) == []
+
+        class SuperuserCursor:
+            __enter__ = lambda self: self  # noqa: E731
+            __exit__ = lambda *args: None  # noqa: E731
+            execute = lambda *args: None  # noqa: E731
+            fetchone = lambda self: ("postgres", True)  # noqa: E731
+
+        with monkeypatch.context() as patched:
+            patched.setattr("companies.checks.connection.cursor", SuperuserCursor)
+            [error] = database_role_obeys_row_level_security(["default"])
+        assert error.id == "companies.E001"
+
+
+@pytest.mark.django_db(transaction=True)
+def test_connections_never_carry_a_company_to_the_next_request():
+    """Forty requests for two companies share a few connections."""
+    people = [make_member(company=make_company(slug)) for slug in ("one", "two")]
+    for person in people:
+        make_asset(company=person.company, asset_tag=f"TAG-{person.company.slug}")
+
+    def tags(person):
+        return [a["asset_tag"] for a in api(person).get("/api/v1/assets/").json()["results"]]
+
+    results = all_at_once([lambda p=people[n % 2]: (p.company.slug, tags(p)) for n in range(40)])
+
+    assert all(found == [f"TAG-{slug}"] for slug, found in results)
+
+
+class TestSignUpAndSignIn:
+    def sign_up(self, **fields):
+        body = {
+            "company_name": "Mehta Films",
+            "full_name": "Asha Mehta",
+            "email": "Asha@Mehta.example",
+            "password": PASSWORD,
+        }
+        return api(None).post("/api/v1/signup/", body | fields)
+
+    def bearer(self, response):
+        client = api(None)
+        client.credentials(HTTP_AUTHORIZATION=f"Bearer {response.json()['access']}")
+        return client
+
+    def test_a_new_company_works_right_away(self):
+        response = self.sign_up()
+
+        assert response.status_code == 201
+        me = self.bearer(response).get("/api/v1/me/").json()
+        assert me["company"]["slug"] == "mehta-films"
+        assert me["email"] == "asha@mehta.example"
+        assert me["role"] == "OWNER"
+        assert set(me["permissions"]) == set(Can)
+        assert len(self.bearer(response).get("/api/v1/categories/").json()) == 5
+
+    def test_the_same_company_name_gets_another_address(self):
+        self.sign_up()
+        second = self.sign_up(email="other@example.com")
+        assert second.json()["company"]["slug"].startswith("mehta-films-")
+
+    @pytest.mark.parametrize(
+        ("fields", "status"),
+        [({"password": "12345678"}, 400), ({"email": "nope"}, 400), ({"company_name": ""}, 400)],
+    )
+    def test_refuses_bad_details(self, fields, status):
+        assert self.sign_up(**fields).status_code == status
+        assert User.objects.count() == Company.objects.exclude(slug="home").count() == 0
+
+    def test_one_account_per_email(self):
+        self.sign_up()
+        assert self.sign_up(email="ASHA@mehta.example").json()["code"] == "email_taken"
+        assert Company.objects.count() == 1
+
+    def test_someone_in_two_companies_can_switch(self):
+        first = make_member(company=make_company("one"))
+        make_manager(company=make_company("two"), user=first.user, email=first.email)
+        client = api(first)
+
+        assert [c["slug"] for c in client.get("/api/v1/me/").json()["companies"]] == ["one", "two"]
+        switched = self.bearer(client.post("/api/v1/auth/switch/", {"company": "two"}))
+
+        me = switched.get("/api/v1/me/").json()
+        assert (me["company"]["slug"], me["role"]) == ("two", "MANAGER")
+        body = {"email": first.email, "password": PASSWORD, "company": "two"}
+        signed_in = api(None).post("/api/v1/auth/token/", body)
+        assert signed_in.json()["company"]["slug"] == "two"
+
+    def test_nobody_can_switch_to_a_company_they_are_not_in(self, rival):
+        response = api(make_member()).post("/api/v1/auth/switch/", {"company": "rival"})
+        assert response.status_code == 403
+
+    def test_wrong_password_and_unknown_email_look_the_same(self):
+        member = make_member()
+        answers = [
+            api(None).post("/api/v1/auth/token/", {"email": email, "password": "wrong-password"})
+            for email in (member.email, "nobody@example.com")
+        ]
+        assert [a.status_code for a in answers] == [401, 401]
+        assert answers[0].json() == answers[1].json()
+
+    def test_a_token_stops_working_when_someone_leaves(self):
+        member = make_member()
+        client = api(member)
+        assert client.get("/api/v1/assets/").status_code == 200
+
+        Employee.objects.filter(pk=member.pk).update(is_active=False)
+
+        assert client.get("/api/v1/assets/").status_code == 401
+
+    def test_a_token_without_a_company_is_refused(self):
+        from rest_framework_simplejwt.tokens import AccessToken
+
+        client = api(None)
+        token = AccessToken.for_user(make_member().user)
+        client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+        assert client.get("/api/v1/assets/").status_code == 401
+
+
+class TestPeople:
+    def test_an_invitation_from_start_to_finish(
+        self, django_capture_on_commit_callbacks, mailoutbox
+    ):
+        manager = api(make_manager())
+        body = {"full_name": "Rohan Gupta", "email": "rohan@example.com"}
+        person = manager.post("/api/v1/employees/", body).json()
+        assert person["can_sign_in"] is False
+        with django_capture_on_commit_callbacks(execute=True):
+            path = f"/api/v1/employees/{person['employee_code']}/invite/"
+            assert manager.post(path).status_code == 201
+
+        [email] = mailoutbox
+        token = email.body.split("token=")[1].split()[0]
+        preview = api(None).post("/api/v1/invitations/preview/", {"token": token}).json()
+        assert (preview["company"]["slug"], preview["has_account"]) == ("home", False)
+        accept = {"token": token, "password": PASSWORD}
+        joined = api(None).post("/api/v1/invitations/accept/", accept)
+
+        assert joined.json()["company"]["slug"] == "home"
+        assert api(None).post("/api/v1/invitations/accept/", accept).status_code == 410
+        assert manager.post(path).json()["code"] == "already_joined"
+
+    def test_someone_with_an_account_joins_with_their_own_password(self):
+        from companies.models import Invitation, digest
+
+        member = make_member(company=make_company("one"))
+        place = make_employee(email=member.email)
+        Invitation.objects.create(
+            company=place.company, employee=place, token_hash=digest("t"), expires_at=in_days(1)
+        )
+        url = "/api/v1/invitations/accept/"
+
+        assert api(None).post(url, {"token": "t", "password": "not-mine"}).status_code == 401
+        assert api(None).post(url, {"token": "t", "password": PASSWORD}).status_code == 200
+        place.refresh_from_db()
+        assert place.user == member.user
+
+    def test_an_expired_invitation_is_refused(self):
+        from companies.models import Invitation, digest
+
+        place = make_employee()
+        Invitation.objects.create(
+            company=place.company, employee=place, token_hash=digest("t"), expires_at=in_days(-1)
+        )
+        response = api(None).post("/api/v1/invitations/preview/", {"token": "t"})
+        assert response.json()["code"] == "invitation_not_valid"
+
+    def test_only_owners_change_roles(self):
+        person, manager, owner = make_member(), make_manager(), make_owner()
+        path = f"/api/v1/employees/{person.employee_code}/"
+
+        assert api(manager).patch(path, {"role": "MANAGER"}).json()["code"] == "owners_only"
+        assert api(manager).patch(path, {"full_name": "New Name"}).status_code == 200
+        assert api(owner).patch(path, {"role": "MANAGER"}).json()["role"] == "MANAGER"
+
+    def test_a_manager_cannot_touch_an_owner(self):
+        path = f"/api/v1/employees/{make_owner().employee_code}/"
+        response = api(make_manager()).patch(path, {"is_active": False})
+        assert response.json()["code"] == "owners_only"
+
+    def test_a_company_keeps_at_least_one_owner(self):
+        owner = make_owner()
+        path = f"/api/v1/employees/{owner.employee_code}/"
+        for change in ({"role": "MEMBER"}, {"is_active": False}):
+            assert api(owner).patch(path, change).json()["code"] == "last_owner"
+
+    @pytest.mark.django_db(transaction=True)
+    def test_two_owners_cannot_remove_each_other(self):
+        for _ in range(5):
+            company = make_company(f"duel-{Company.objects.count()}")
+            one, two = make_owner(company=company), make_owner(company=company)
+
+            def demote(by, whom):
+                return api(by).patch(f"/api/v1/employees/{whom.employee_code}/", {"role": "MEMBER"})
+
+            all_at_once([lambda o=one, t=two: demote(o, t), lambda o=one, t=two: demote(t, o)])
+            assert Employee.objects.filter(company=company, role=Role.OWNER).count() == 1
+
+
+class TestApiKeys:
+    def make_key(self, person, **fields):
+        response = api(person).post("/api/v1/api-keys/", {"name": "Printer"} | fields)
+        return response, self.client(response.json().get("key"))
+
+    def client(self, key):
+        client = api(None)
+        client.credentials(HTTP_AUTHORIZATION=f"Bearer {key}")
+        return client
+
+    def test_a_key_works_as_its_maker_with_only_what_it_was_given(self):
+        owner = make_owner()
+        response, program = self.make_key(owner, permissions=["view_reports"])
+
+        assert response.json()["key"].startswith("kr_")
+        assert ApiKey.objects.get().key_hash not in response.content.decode()
+        assert program.get("/api/v1/me/").json()["permissions"] == ["view_reports"]
+        assert program.get("/api/v1/reports/overdue/").status_code == 200
+        assert program.post("/api/v1/assets/", {}).status_code == 403
+        assert program.post("/api/v1/api-keys/", {"name": "Another"}).status_code == 403
+
+    def test_a_key_stops_working_when_revoked_or_when_its_maker_leaves(self):
+        first, second = make_owner(), make_owner()
+        response, program = self.make_key(first)
+        _, other = self.make_key(second)
+        api(second).delete(f"/api/v1/api-keys/{response.json()['id']}/")
+        Employee.objects.filter(pk=second.pk).update(is_active=False)
+
+        assert program.get("/api/v1/assets/").status_code == 401
+        assert other.get("/api/v1/assets/").status_code == 401
+
+    def test_only_owners_manage_keys(self):
+        assert api(make_manager()).get("/api/v1/api-keys/").status_code == 403
+
+
+def test_webhooks_only_carry_their_own_companys_events(rival):
+    company = make_company("home")
+    WebhookEndpoint.objects.create(company=company, url="https://home.example/")
+    events = [new_event(Event.Type.OVERDUE, c.pk, {}, None) for c in (company, rival["company"])]
+    with for_all_companies():
+        record(events)
+
+    for event in events:
+        assert [d.endpoint.company_id for d in event.deliveries.all()] == [event.company_id]
+
+
+def test_the_admin_site_shows_every_company_to_staff_only(client, rival):
+    make_asset(asset_tag="OURS-1")
+    client.force_login(User.objects.create_superuser("staff", "s@example.com", PASSWORD))
+    page = client.get("/admin/core/asset/").content.decode()
+    assert "OURS-1" in page
+    assert "SECRET-1" in page

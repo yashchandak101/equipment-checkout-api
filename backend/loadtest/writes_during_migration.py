@@ -28,18 +28,23 @@ def connect() -> psycopg.Connection:
 
 def write_until(stop: threading.Event, waits: list[float]) -> None:
     with connect() as connection:
-        asset_id = connection.execute(
-            "SELECT id FROM core_asset WHERE status = 'AVAILABLE' ORDER BY id DESC LIMIT 1"
+        connection.execute("SELECT set_config('app.all_companies', 'on', false)")
+        asset = connection.execute(
+            "SELECT company_id, id FROM core_asset WHERE status = 'AVAILABLE'"
+            " ORDER BY id DESC LIMIT 1"
         ).fetchone()
+        assert asset, "seed the database first"  # noqa: S101
+        company_id, asset_id = asset
         while not stop.is_set():
             started = time.perf_counter()
             connection.execute(
                 """
-                INSERT INTO core_checkout
-                    (asset_id, employee_id, checked_out_at, due_at, returned_at, condition_note)
-                SELECT %s, min(id), now(), now() + interval '1 day', now(), '' FROM core_employee
+                INSERT INTO core_checkout (company_id, asset_id, employee_id, checked_out_at,
+                                           due_at, returned_at, condition_note)
+                SELECT %s, %s, min(id), now(), now() + interval '1 day', now(), ''
+                FROM core_employee WHERE company_id = %s
                 """,
-                asset_id,
+                (company_id, asset_id, company_id),
             )
             waits.append(time.perf_counter() - started)
             time.sleep(0.005)

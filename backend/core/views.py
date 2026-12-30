@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 import django_filters
@@ -32,6 +32,7 @@ from .serializers import (
     CategorySerializer,
     CheckOutInput,
     CheckOutSerializer,
+    DashboardSerializer,
     EmployeeSummarySerializer,
     LocationSerializer,
     OverdueRowSerializer,
@@ -259,6 +260,31 @@ class ReservationViewSet(CompanyScoped, viewsets.ReadOnlyModelViewSet[Reservatio
             self.get_object().pk, actor=access_of(request).person
         )
         return Response(ReservationSerializer(reservation).data)
+
+
+class DashboardView(APIView):
+    @extend_schema(responses=DashboardSerializer)
+    def get(self, request: Request) -> Response:
+        """The numbers for the first screen. Members get their own, managers the whole company's."""
+        access = access_of(request)
+        now = timezone.now()
+        company = {"company_id": access.company_id}
+        statuses = Asset.objects.filter(**company).values_list("status")
+        still_out = visible_to(access, CheckOut.objects.filter(**company, returned_at=None))
+        bookings = visible_to(access, Reservation.objects.filter(**company).active())
+        numbers = {
+            "assets": dict.fromkeys(Asset.Status.values, 0)
+            | dict(statuses.annotate(total=Count("id")).order_by()),
+            **still_out.aggregate(
+                checked_out=Count("id"),
+                overdue=Count("id", filter=Q(due_at__lt=now)),
+                due_today=Count("id", filter=Q(due_at__range=(now, now + timedelta(days=1)))),
+            ),
+            "bookings_this_week": bookings.filter(
+                starts_at__range=(now, now + timedelta(days=7))
+            ).count(),
+        }
+        return Response(DashboardSerializer(numbers).data)
 
 
 class EmployeeSummaryView(APIView):

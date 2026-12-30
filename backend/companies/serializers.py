@@ -1,0 +1,146 @@
+from typing import Any
+from zoneinfo import available_timezones
+
+from django.contrib.auth.password_validation import validate_password
+from rest_framework import serializers
+
+from core.models import Employee
+
+from .models import ApiKey, Company, Invitation
+from .roles import Can, Role
+
+
+class LowercaseEmail(serializers.EmailField):
+    """One person, one account, however they type their email."""
+
+    def to_internal_value(self, data: Any) -> str:
+        return super().to_internal_value(data).lower()
+
+
+class NewPassword(serializers.CharField):
+    def __init__(self, **kwargs: Any) -> None:
+        super().__init__(max_length=128, trim_whitespace=False, write_only=True, **kwargs)
+        self.validators.append(validate_password)
+
+
+class CompanySerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Company
+        fields = ["name", "slug", "timezone"]
+        read_only_fields = ["slug"]
+
+    def validate_timezone(self, name: str) -> str:
+        if name not in available_timezones():
+            raise serializers.ValidationError("Use a name such as Asia/Kolkata.")
+        return name
+
+
+class SignUpInput(serializers.Serializer):
+    company_name = serializers.CharField(max_length=120)
+    full_name = serializers.CharField(max_length=120)
+    email = LowercaseEmail(max_length=150)
+    password = NewPassword()
+
+
+class SignInInput(serializers.Serializer):
+    email = LowercaseEmail()
+    password = serializers.CharField(max_length=128, trim_whitespace=False, write_only=True)
+    company = serializers.SlugField(
+        required=False, help_text="For people in several companies. The first one by default."
+    )
+
+
+class SwitchInput(serializers.Serializer):
+    company = serializers.SlugField()
+
+
+class SignedInSerializer(serializers.Serializer):
+    access = serializers.CharField(
+        help_text="Send this as a bearer token. It works for 15 minutes."
+    )
+    refresh = serializers.CharField(help_text="Exchange this for a new pair within 7 days.")
+    company = CompanySerializer()
+
+
+class MeSerializer(serializers.Serializer):
+    full_name = serializers.CharField(source="person.full_name")
+    email = serializers.EmailField(source="person.email")
+    employee_code = serializers.CharField(source="person.employee_code")
+    role = serializers.ChoiceField(source="person.role", choices=Role.choices)
+    permissions = serializers.ListField(child=serializers.ChoiceField(choices=Can.choices))
+    company = CompanySerializer(source="person.company")
+    companies = CompanySerializer(many=True, help_text="Every company you can switch to.")
+
+
+class EmployeeSerializer(serializers.ModelSerializer):
+    email = LowercaseEmail(max_length=150)
+    can_sign_in = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Employee
+        fields = [
+            "id",
+            "employee_code",
+            "full_name",
+            "email",
+            "role",
+            "is_active",
+            "can_sign_in",
+        ]
+        extra_kwargs = {"employee_code": {"required": False}}
+
+    def get_can_sign_in(self, person: Employee) -> bool:
+        return person.user_id is not None
+
+
+class InvitationSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Invitation
+        fields = ["id", "expires_at"]
+
+
+class InvitationTokenInput(serializers.Serializer):
+    token = serializers.CharField(max_length=100)
+
+
+class InvitationPreviewSerializer(serializers.Serializer):
+    company = CompanySerializer()
+    full_name = serializers.CharField(source="employee.full_name")
+    email = serializers.EmailField(source="employee.email")
+    has_account = serializers.BooleanField()
+
+
+class AcceptInvitationInput(InvitationTokenInput):
+    password = serializers.CharField(
+        max_length=128,
+        trim_whitespace=False,
+        write_only=True,
+        help_text="A new password, or your current one if you already have an account.",
+    )
+
+
+class ApiKeySerializer(serializers.ModelSerializer):
+    created_by = serializers.CharField(source="created_by.full_name", read_only=True)
+    permissions = serializers.ListField(
+        child=serializers.ChoiceField(choices=Can.choices), required=False
+    )
+
+    class Meta:
+        model = ApiKey
+        fields = [
+            "id",
+            "name",
+            "shown_as",
+            "permissions",
+            "created_by",
+            "created_at",
+            "last_used_at",
+        ]
+        read_only_fields = ["shown_as", "created_at", "last_used_at"]
+
+
+class NewApiKeySerializer(ApiKeySerializer):
+    key = serializers.CharField(help_text="The key itself. It isn't shown again.")
+
+    class Meta(ApiKeySerializer.Meta):
+        fields = [*ApiKeySerializer.Meta.fields, "key"]

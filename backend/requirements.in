@@ -8,6 +8,8 @@ djangorestframework
 djangorestframework-simplejwt
 drf-spectacular
 gunicorn
+openpyxl
+pandas
 prometheus-client
 psycopg[binary,pool]
 python-dotenv

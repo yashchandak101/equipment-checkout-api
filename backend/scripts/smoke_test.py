@@ -63,10 +63,10 @@ def expect(what: str, actual: Any, expected: Any) -> None:
     print(f"ok    {what}")
 
 
-def sign_in(username: str) -> str:
-    body = {"username": username, "password": "demo-password"}
+def sign_in(name: str, company: str = "northlight-studios") -> str:
+    body = {"email": f"{name}@{company}.example", "password": "demo-password"}
     status, answer = call("POST", "/api/v1/auth/token/", body)
-    expect(f"{username} can sign in", status, 200)
+    expect(f"{name} at {company} can sign in", status, 200)
     return answer["access"]
 
 
@@ -74,13 +74,17 @@ def main(redis_down: bool) -> None:
     wait_for("the API is ready", lambda: call("GET", "/api/v1/health/ready/")[0] == 200)
     if redis_down:
         expect("Redis is down", call("GET", "/api/v1/health/ready/")[1]["redis"], "down")
-    asha, rohan, manager = sign_in("asha"), sign_in("rohan"), sign_in("manager")
+    asha, rohan, manager = sign_in("asha"), sign_in("rohan"), sign_in("arjun")
+    stranger = sign_in("arjun", "greenfield-survey")
 
     status, endpoint = call("POST", "/api/v1/webhooks/", {"url": RECEIVER}, manager)
     expect("a manager can add a webhook", status, 201)
 
     due = (datetime.now(UTC) + timedelta(days=2)).isoformat()
-    body = {"asset_tag": "CAM-002", "due_at": due}
+    free = call("GET", "/api/v1/assets/?status=AVAILABLE", token=asha)[1]["results"]
+    booked = call("GET", "/api/v1/reservations/?status=ACTIVE", token=manager)[1]["results"]
+    free_tag = next(a for a in free if a["asset_tag"] not in {b["asset_tag"] for b in booked})
+    body = {"asset_tag": free_tag["asset_tag"], "due_at": due}
     key = {"Idempotency-Key": str(uuid.uuid4())}
     started = time.monotonic()
     status, checkout = call("POST", "/api/v1/checkouts/", body, asha, **key)
@@ -91,6 +95,8 @@ def main(redis_down: bool) -> None:
     status, refusal = call("POST", "/api/v1/checkouts/", body, rohan)
     expect("nobody else gets the same item", (status, refusal["code"]), (409, "asset_unavailable"))
     path = f"/api/v1/checkouts/{checkout['id']}/return/"
+    status, answer = call("POST", path, {}, stranger)
+    expect("another company can't even see it", (status, answer["code"]), (404, "not_found"))
     expect("it can be returned", call("POST", path, {}, asha)[0], 200)
     expect("metrics are served", "checkouts_open" in call("GET", "/metrics")[1], True)
 

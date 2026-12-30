@@ -54,6 +54,7 @@ class WebhookViewSet(CompanyScoped, viewsets.ModelViewSet[WebhookEndpoint]):
     queryset = WebhookEndpoint.objects.all()
     permission_classes = [requires(Can.MANAGE_WEBHOOKS)]
     serializer_class = WebhookEndpointSerializer
+    cursor_ordering = ("id",)
     http_method_names = ["get", "post", "patch", "delete"]
 
     @extend_schema(request=WebhookEndpointSerializer, responses={201: NewEndpointSerializer})

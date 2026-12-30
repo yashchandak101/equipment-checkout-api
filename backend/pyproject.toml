@@ -31,17 +31,21 @@ ignore = [
 [tool.mypy]
 python_version = "3.14"
 plugins = ["mypy_django_plugin.main", "mypy_drf_plugin.main"]
-files = ["common", "config", "core", "events", "loadtest"]
+files = ["common", "companies", "config", "core", "events", "live", "loadtest"]
 exclude = ["/migrations/"]
 disallow_untyped_defs = true
 warn_unused_ignores = true
 warn_redundant_casts = true
 warn_unreachable = true
 
+[[tool.mypy.overrides]]
+module = ["channels.*"]
+ignore_missing_imports = true
+
 [tool.django-stubs]
 django_settings_module = "config.settings_test"
 
 [tool.coverage.run]
-source = ["common", "config", "core", "events"]
+source = ["common", "companies", "config", "core", "events", "live"]
 omit = ["*/migrations/*", "config/wsgi.py", "config/gunicorn.py", "*/seed_*.py"]
 branch = true

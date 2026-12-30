@@ -1,13 +1,9 @@
-"""Simulates people using the API. Fill the database first:
+"""Simulates people at twenty companies using the API. Fill the database first:
 
-    python manage.py seed_load_data
-    locust -f loadtest/locustfile.py --host http://localhost:8000
-
-`Manager` only uses requests that version 1 of this API also had, so the two versions
-can be compared. `Member` is a realistic mix for the current version.
+python manage.py seed_load_data
+locust -f loadtest/locustfile.py --host http://localhost:8000
 """
 
-import hashlib
 import itertools
 import random
 from datetime import UTC, datetime, timedelta
@@ -15,13 +11,8 @@ from typing import Any
 
 from locust import FastHttpUser, between, task
 
-ASSETS = 50_000
-OPEN_CHECKOUTS = 10_000
-MANAGERS = 100
 ACCOUNTS = 2_000
-
-manager_numbers = itertools.cycle(range(1, MANAGERS + 1))
-member_numbers = itertools.cycle(range(MANAGERS + 1, ACCOUNTS + 1))
+accounts = itertools.cycle(random.sample(range(1, ACCOUNTS), ACCOUNTS - 1))
 
 
 def in_days(days: float) -> str:
@@ -29,16 +20,22 @@ def in_days(days: float) -> str:
 
 
 class Person(FastHttpUser):
-    abstract = True
-    number = 0
+    """Signs in with an API key and finds out where they work."""
 
-    def sign_in_as(self, number: int) -> None:
-        token = hashlib.md5(f"load{number}".encode(), usedforsecurity=False).hexdigest()
-        self.number = number
-        self.client.auth_header = f"Token {token}00000000"
+    wait_time = between(0.5, 1.5)
+
+    def on_start(self) -> None:
+        self.client.auth_header = f"Bearer kr_load{next(accounts)}"
+        self.me = self.client.get("/api/v1/me/", name="who am I").json()
+        numbers = self.client.get("/api/v1/dashboard/", name="dashboard").json()["assets"]
+        self.assets = sum(numbers.values())
+        # The seeded check-outs hold the first tags, so the others are free.
+        self.first_free = min(self.assets // 5 + 1, self.assets)
+        page = self.client.get("/api/v1/assets/?page_size=100", name="browse assets").json()
+        self.asset_ids = [asset["id"] for asset in page["results"]]
 
     def free_asset(self) -> str:
-        return f"LT-{random.randint(OPEN_CHECKOUTS + 1, ASSETS):06}"  # noqa: S311
+        return f"LT-{random.randint(self.first_free, self.assets):06}"  # noqa: S311
 
     def write(self, name: str, path: str, body: dict[str, Any], expected: set[int]) -> Any:
         """Counts a refusal such as "someone else just took it" as a normal answer."""
@@ -54,61 +51,33 @@ class Person(FastHttpUser):
             path = f"/api/v1/checkouts/{checkout['id']}/return/"
             self.write("return", path, {}, {200})
 
-
-class Manager(Person):
-    wait_time = between(0.5, 1.5)
-    weight = 1
-
-    def on_start(self) -> None:
-        self.sign_in_as(next(manager_numbers))
-
-    @task(4)
-    def newest_checkouts(self) -> None:
-        self.client.get("/api/v1/checkouts/", name="list check-outs")
-
-    @task(2)
-    def overdue(self) -> None:
-        self.client.get("/api/v1/reports/overdue/", name="overdue report")
-
-    @task(3)
-    def look_up_an_asset(self) -> None:
-        self.client.get(f"/api/v1/assets/{random.randint(1, ASSETS)}/", name="one asset")  # noqa: S311
-
-    @task(2)
-    def summary(self) -> None:
-        code = f"EMP-{random.randint(1, 5000):05}"  # noqa: S311
-        self.client.get(f"/api/v1/employees/{code}/summary/", name="employee summary")
-
-    @task(2)
-    def lend(self) -> None:
-        self.borrow_and_return(employee_code=f"EMP-{random.randint(1, 5000):05}")  # noqa: S311
-
-
-class Member(Person):
-    wait_time = between(0.5, 1.5)
-    weight = 9
-
-    def on_start(self) -> None:
-        self.sign_in_as(next(member_numbers))
-
     @task(4)
     def browse(self) -> None:
-        category = random.choice(["CAMERA", "LAPTOP", "SENSOR", "VEHICLE"])  # noqa: S311
+        category = random.choice(["cameras", "laptops", "sensors", "vehicles"])  # noqa: S311
         path = f"/api/v1/assets/?status=AVAILABLE&category={category}"
         self.client.get(path, name="browse assets")
 
     @task(4)
     def look_at_an_asset(self) -> None:
-        self.client.get(f"/api/v1/assets/{random.randint(1, ASSETS)}/", name="one asset")  # noqa: S311
+        self.client.get(f"/api/v1/assets/{random.choice(self.asset_ids)}/", name="one asset")  # noqa: S311
 
     @task(3)
-    def my_checkouts(self) -> None:
-        self.client.get("/api/v1/checkouts/", name="my check-outs")
+    def checkouts(self) -> None:
+        self.client.get("/api/v1/checkouts/", name="list check-outs")
 
     @task(1)
-    def my_summary(self) -> None:
-        path = f"/api/v1/employees/EMP-{self.number:05}/summary/"
+    def dashboard(self) -> None:
+        self.client.get("/api/v1/dashboard/", name="dashboard")
+
+    @task(1)
+    def summary(self) -> None:
+        path = f"/api/v1/employees/{self.me['employee_code']}/summary/"
         self.client.get(path, name="employee summary")
+
+    @task(1)
+    def overdue(self) -> None:
+        if self.me["permissions"]:
+            self.client.get("/api/v1/reports/overdue/", name="overdue report")
 
     @task(2)
     def borrow(self) -> None:

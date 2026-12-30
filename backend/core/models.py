@@ -7,8 +7,8 @@ from django.db import models
 from django.db.models import F, Func, Q
 from django.utils import timezone
 
-from companies.roles import Role
 from companies.models import CompanyOwned
+from companies.roles import Role
 
 # Keys between these tables are created in migrations with `same_company`, so that they
 # include the company. `db_constraint=False` stops Django from adding a second, weaker one.

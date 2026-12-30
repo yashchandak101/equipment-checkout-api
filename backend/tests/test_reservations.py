@@ -130,7 +130,10 @@ def test_uncollected_bookings_are_released():
     )
     recent = Reservation.objects.create(
         company=home(),
-        asset=make_asset(), employee=member, starts_at=in_days(-0.5), ends_at=in_days(2)
+        asset=make_asset(),
+        employee=member,
+        starts_at=in_days(-0.5),
+        ends_at=in_days(2),
     )
 
     assert release_uncollected_reservations() == 1

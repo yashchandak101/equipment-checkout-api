@@ -165,6 +165,10 @@ CELERY_BEAT_SCHEDULE = {
         "schedule": timedelta(seconds=15),
     },
     "clean-up": {"task": "common.tasks.clean_up", "schedule": timedelta(days=1)},
+    "erase-old-demos": {
+        "task": "companies.tasks.erase_old_demos",
+        "schedule": timedelta(minutes=30),
+    },
 }
 
 # --- Webhooks -------------------------------------------------------------
@@ -191,6 +195,9 @@ SIMPLE_JWT = {
     "ROTATE_REFRESH_TOKENS": True,
     "BLACKLIST_AFTER_ROTATION": True,
 }
+
+# Gives anyone a demo company of their own, for a day.
+DEMO_COMPANIES = flag("DEMO_COMPANIES")
 
 # --- API ------------------------------------------------------------------
 REST_FRAMEWORK = {
@@ -224,6 +231,7 @@ REST_FRAMEWORK = {
         "anon": "30/minute",
         "checkout-create": "20/minute",
         "sign-in": "10/minute",
+        "demo": "5/hour",
     },
 }
 

@@ -10,7 +10,9 @@ class OwnRecordField(serializers.SlugRelatedField):
     """Refers to another record of the same company. Other companies' records don't exist here."""
 
     def get_queryset(self):  # type: ignore[no-untyped-def]
-        return super().get_queryset().filter(company_id=access_of(self.context["request"]).company_id)
+        return (
+            super().get_queryset().filter(company_id=access_of(self.context["request"]).company_id)
+        )
 
 
 class CategorySerializer(serializers.ModelSerializer):
@@ -140,6 +142,20 @@ class ReservationSerializer(serializers.ModelSerializer):
             "created_at",
         ]
         read_only_fields = fields
+
+
+class StatusCountsSerializer(serializers.Serializer):
+    AVAILABLE = serializers.IntegerField()
+    CHECKED_OUT = serializers.IntegerField()
+    MAINTENANCE = serializers.IntegerField()
+
+
+class DashboardSerializer(serializers.Serializer):
+    assets = StatusCountsSerializer()
+    checked_out = serializers.IntegerField()
+    overdue = serializers.IntegerField()
+    due_today = serializers.IntegerField(help_text="Due within the next 24 hours.")
+    bookings_this_week = serializers.IntegerField()
 
 
 class EmployeeSummarySerializer(serializers.Serializer):

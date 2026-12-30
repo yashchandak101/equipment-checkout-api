@@ -8,9 +8,11 @@ djangorestframework-stubs
 hypothesis
 locust
 mypy
+pandas-stubs
 pytest
 pytest-cov
 pytest-django
 ruff
 standardwebhooks
 types-django-filter
+types-openpyxl

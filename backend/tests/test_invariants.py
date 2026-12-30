@@ -15,10 +15,9 @@ from hypothesis import strategies as st
 from hypothesis.stateful import RuleBasedStateMachine, invariant, precondition, rule
 
 from common.errors import DomainError
+from companies.tenancy import for_all_companies
 from core import services
 from core.models import Asset, CheckOut, Reservation
-
-from companies.tenancy import for_all_companies
 
 from .factories import home, make_asset, make_employee
 
@@ -70,9 +69,7 @@ class EquipmentDesk(RuleBasedStateMachine):
         starts_at = self.clock + timedelta(days=wait)
         ends_at = starts_at + timedelta(days=length)
         who = self.who(asset, employee)
-        self.attempt(
-            services.reserve, self.company_id, **who, starts_at=starts_at, ends_at=ends_at
-        )
+        self.attempt(services.reserve, self.company_id, **who, starts_at=starts_at, ends_at=ends_at)
 
     @precondition(lambda self: CheckOut.objects.exists())
     @rule(data=st.data(), needs_maintenance=st.booleans())
