@@ -69,5 +69,11 @@ services:
     <<: *background
     command: celery -A config beat --schedule /tmp/schedule
 
+  # Prints the webhooks it receives. Start it with: docker compose --profile demo up
+  receiver:
+    <<: *background
+    profiles: [demo]
+    command: python scripts/webhook_receiver.py
+
 volumes:
   pgdata:

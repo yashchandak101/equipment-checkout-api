@@ -70,3 +70,21 @@ jobs:
           WEBHOOK_SIGNING_KEY: only-for-this-check
           DJANGO_ENFORCE_HTTPS: "1"
       - run: pytest --cov --cov-report=term-missing:skip-covered --cov-fail-under=90
+
+  stack:
+    name: Full stack in Docker
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker compose --profile demo up --build --detach
+      - run: python3 scripts/smoke_test.py
+      - name: Check-outs still work while Redis hangs
+        run: |
+          docker compose pause redis
+          python3 scripts/smoke_test.py --redis-down
+          docker compose unpause redis
+      - name: Everything catches up afterwards
+        run: python3 scripts/smoke_test.py
+      - if: failure()
+        run: docker compose --profile demo logs --tail 100
