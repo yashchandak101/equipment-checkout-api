@@ -13,21 +13,21 @@ Every change also records an event, in the same transaction.
 
 from datetime import datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from django.db import IntegrityError, connection, transaction
 from django.db.models import Q
 from django.utils import timezone
 from psycopg.errors import ExclusionViolation
 
+from companies.models import Company
 from events.models import Event
 from events.services import new_event, record
 
 from . import exceptions
 from .models import Asset, CheckOut, Employee, Reservation
 
-MAX_OPEN_CHECKOUTS = 3
 MAX_ACTIVE_RESERVATIONS = 5
-MAX_LOAN = timedelta(days=30)
 MAX_BOOKING_AHEAD = timedelta(days=90)
 # A booking that nobody collects is released this long after it starts.
 PICKUP_WINDOW = timedelta(hours=24)
@@ -42,6 +42,7 @@ def checkout_event(
         "checkout_id": checkout.pk,
         "asset_tag": checkout.asset.asset_tag,
         "employee_code": checkout.employee.employee_code,
+        "employee_name": checkout.employee.full_name,
         "checked_out_at": checkout.checked_out_at,
         "due_at": checkout.due_at,
         "returned_at": checkout.returned_at,
@@ -63,6 +64,7 @@ def reservation_event(
         "reservation_id": booking.pk,
         "asset_tag": booking.asset.asset_tag,
         "employee_code": booking.employee.employee_code,
+        "employee_name": booking.employee.full_name,
         "starts_at": booking.starts_at,
         "ends_at": booking.ends_at,
     }
@@ -99,7 +101,7 @@ def lock_asset(**lookup: object) -> Asset:
     # reference the asset, such as a row in its history.
     asset = Asset.objects.select_for_update(no_key=True).filter(**lookup).first()
     if asset is None:
-        raise exceptions.NotFound("There's no asset with that tag.")
+        raise exceptions.NotFound("There's no item with that tag.")
     return asset
 
 
@@ -113,6 +115,11 @@ def lock_employee(company_id: int, employee_code: str) -> Employee:
     return employee
 
 
+def on_their_clock(company: Company, moment: datetime) -> str:
+    """For messages. People expect their company's time, not UTC."""
+    return f"{moment.astimezone(ZoneInfo(company.timezone)):%-d %b, %-I:%M %p}"
+
+
 @transaction.atomic
 def check_out(
     company_id: int,
@@ -123,25 +130,28 @@ def check_out(
     actor: Employee | None = None,
 ) -> CheckOut:
     now = timezone.now()
-    if not now < due_at <= now + MAX_LOAN:
+    company = Company.objects.get(pk=company_id)
+    if not now < due_at <= now + timedelta(days=company.longest_loan_days):
         raise exceptions.InvalidPeriod(
-            f"due_at must be in the future and at most {MAX_LOAN.days} days away."
+            "The return time has to be in the future, and at most"
+            f" {company.longest_loan_days} days away."
         )
 
     asset = lock_asset(company_id=company_id, asset_tag=asset_tag)
     employee = lock_employee(company_id, employee_code)
     if asset.status != Asset.Status.AVAILABLE:
         raise exceptions.AssetUnavailable()
-    if employee.checkouts.filter(returned_at=None).count() >= MAX_OPEN_CHECKOUTS:
+    still_out = employee.checkouts.filter(returned_at=None).count()
+    if still_out >= company.items_per_person:
         raise exceptions.CheckoutLimitReached(
-            f"This employee already has {MAX_OPEN_CHECKOUTS} items checked out."
+            f"{employee.full_name} already has {still_out} items. One has to come back first."
         )
 
     bookings = list(asset.reservations.active().overlapping(now, due_at))
     for booking in bookings:
         if booking.employee_id != employee.pk:
             raise exceptions.AssetReserved(
-                f"This asset is booked from {booking.starts_at:%d %b %Y, %H:%M} UTC."
+                f"Someone booked this item from {on_their_clock(company, booking.starts_at)}."
             )
 
     checkout = CheckOut.objects.create(
@@ -206,18 +216,19 @@ def reserve(
     now = timezone.now()
     if not now < starts_at <= now + MAX_BOOKING_AHEAD:
         raise exceptions.InvalidPeriod(
-            f"starts_at must be in the future and at most {MAX_BOOKING_AHEAD.days} days away."
+            f"A booking has to start in the future, and at most {MAX_BOOKING_AHEAD.days} days away."
         )
-    if not starts_at < ends_at <= starts_at + MAX_LOAN:
+    longest = Company.objects.get(pk=company_id).longest_loan_days
+    if not starts_at < ends_at <= starts_at + timedelta(days=longest):
         raise exceptions.InvalidPeriod(
-            f"ends_at must be after starts_at, by at most {MAX_LOAN.days} days."
+            f"A booking has to end after it starts, and can take at most {longest} days."
         )
 
     asset = lock_asset(company_id=company_id, asset_tag=asset_tag)
     employee = lock_employee(company_id, employee_code)
     if employee.reservations.active().count() >= MAX_ACTIVE_RESERVATIONS:
         raise exceptions.ReservationLimitReached(
-            f"This employee already has {MAX_ACTIVE_RESERVATIONS} active bookings."
+            f"{employee.full_name} already has {MAX_ACTIVE_RESERVATIONS} bookings coming up."
         )
     if asset.checkouts.filter(returned_at=None, due_at__gt=starts_at).exists():
         raise exceptions.ReservationClash()

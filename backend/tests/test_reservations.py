@@ -1,4 +1,5 @@
 from datetime import timedelta
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -106,6 +107,18 @@ class TestCheckingOutABookedAsset:
 
         assert too_long.json()["code"] == "asset_reserved"
         assert self.check_out(other, asset, 2).status_code == 201
+
+    def test_the_refusal_says_when_on_the_companys_clock(self):
+        asset, starts_at = make_asset(), in_days(3).replace(hour=8, minute=30)
+        period = {"starts_at": starts_at, "ends_at": starts_at + timedelta(days=1)}
+        Reservation.objects.create(
+            company_id=asset.company_id, asset=asset, employee=make_member(), **period
+        )
+
+        answer = self.check_out(make_member(), asset, 5).json()
+
+        in_kolkata = starts_at.astimezone(ZoneInfo("Asia/Kolkata"))
+        assert answer["detail"].endswith(f"{in_kolkata.day} {in_kolkata:%b}, 2:00 PM.")
 
     def test_the_person_who_booked_it_collects_it(self):
         asset, member = make_asset(), make_member()

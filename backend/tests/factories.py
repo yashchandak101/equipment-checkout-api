@@ -14,6 +14,8 @@ from companies.roles import Role
 from core.models import Asset, Category, CheckOut, Employee
 
 PASSWORD = "a-long-test-password"
+# Low, so that a test reaches the limit quickly.
+ITEMS_PER_PERSON = 3
 numbers = itertools.count(1)
 
 
@@ -23,7 +25,8 @@ def in_days(days: float) -> datetime:
 
 def make_company(slug: str | None = None) -> Company:
     slug = slug or f"company-{next(numbers)}"
-    return Company.objects.get_or_create(slug=slug, defaults={"name": slug.title()})[0]
+    defaults = {"name": slug.title(), "items_per_person": ITEMS_PER_PERSON}
+    return Company.objects.get_or_create(slug=slug, defaults=defaults)[0]
 
 
 def home() -> Company:

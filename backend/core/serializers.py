@@ -170,9 +170,7 @@ class BoardItemSerializer(serializers.Serializer):
     status = serializers.ChoiceField(choices=Asset.Status.choices)
     due_at = serializers.DateTimeField(allow_null=True)
     is_mine = serializers.BooleanField(help_text="You have it.")
-    holder = serializers.CharField(
-        allow_null=True, help_text="Who has it. Members only see their own name here."
-    )
+    holder = serializers.CharField(allow_null=True, help_text="Who has it.")
 
 
 class BoardSerializer(serializers.Serializer):

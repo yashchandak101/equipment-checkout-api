@@ -2,7 +2,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 import django_filters
-from django.db.models import Avg, Count, F, OuterRef, Q, QuerySet, Subquery
+from django.db.models import Avg, Count, F, OuterRef, ProtectedError, Q, QuerySet, Subquery
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.text import slugify
@@ -23,7 +23,7 @@ from companies.roles import Can
 
 from . import services
 from .access import employee_code_for, visible_to
-from .exceptions import NotFound
+from .exceptions import NotFound, StillInUse
 from .models import Asset, Category, CheckOut, Employee, Location, Reservation
 from .serializers import (
     AssetDetailSerializer,
@@ -62,6 +62,12 @@ class ManagedList(
 
     def perform_create(self, serializer: Any) -> None:
         serializer.save(company_id=access_of(self.request).company_id)
+
+    def perform_destroy(self, record: Any) -> None:
+        try:
+            record.delete()
+        except ProtectedError as error:
+            raise StillInUse() from error
 
 
 class CategoryViewSet(ManagedList):
@@ -173,7 +179,9 @@ class CheckOutFilter(django_filters.FilterSet):
 
 
 class CheckOutViewSet(CompanyScoped, viewsets.ReadOnlyModelViewSet[CheckOut]):
-    queryset = CheckOut.objects.select_related("asset", "employee")
+    # The lists here load a page first, and then its items and people. With a join, PostgreSQL
+    # can misjudge how many rows match, and then it reads all of them to show twenty.
+    queryset = CheckOut.objects.prefetch_related("asset", "employee")
     serializer_class = CheckOutSerializer
     filterset_class = CheckOutFilter
     pagination_class = CursorPages
@@ -234,7 +242,7 @@ class ReservationFilter(django_filters.FilterSet):
 
 
 class ReservationViewSet(CompanyScoped, viewsets.ReadOnlyModelViewSet[Reservation]):
-    queryset = Reservation.objects.select_related("asset", "employee")
+    queryset = Reservation.objects.prefetch_related("asset", "employee")
     serializer_class = ReservationSerializer
     filterset_class = ReservationFilter
     pagination_class = CursorPages
@@ -312,9 +320,10 @@ class BoardView(APIView):
         assets = Asset.objects.filter(company_id=access.company_id)
         items = assets.annotate(
             due_at=Subquery(still_out.values("due_at")[:1]),
-            # Everyone may know that an item is out, but only managers may know who has it.
-            holder_id=Subquery(visible_to(access, still_out).values("employee")[:1]),
-            holder=Subquery(visible_to(access, still_out).values("employee__full_name")[:1]),
+            # Everyone sees who has an item, because that's the person to ask for it. Who had
+            # it before, and who booked it, is only for managers.
+            holder_id=Subquery(still_out.values("employee")[:1]),
+            holder=Subquery(still_out.values("employee__full_name")[:1]),
         ).order_by("category__name", "asset_tag")
         fields = ["id", "asset_tag", "name", "category__slug", "status", "due_at", "holder"]
         found = list(items.values(*fields, "holder_id")[: self.MOST_ITEMS])
@@ -365,7 +374,7 @@ class EmployeeSummaryView(APIView):
 class OverdueReportView(CompanyScoped, generics.ListAPIView[CheckOut]):
     """Open check-outs past their due date, longest overdue first. Managers only."""
 
-    queryset = CheckOut.objects.select_related("asset", "employee")
+    queryset = CheckOut.objects.prefetch_related("asset", "employee")
     permission_classes = [requires(Can.VIEW_REPORTS)]
     serializer_class = OverdueRowSerializer
     pagination_class = CursorPages

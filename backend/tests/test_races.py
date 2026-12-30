@@ -17,7 +17,16 @@ from companies.tenancy import for_all_companies
 from core import services
 from core.models import Asset, CheckOut, Reservation
 
-from .factories import api, home, in_days, make_asset, make_checkout, make_employee, make_member
+from .factories import (
+    ITEMS_PER_PERSON,
+    api,
+    home,
+    in_days,
+    make_asset,
+    make_checkout,
+    make_employee,
+    make_member,
+)
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -176,4 +185,4 @@ def test_a_storm_of_random_actions_leaves_consistent_data():
         assert still_out == (1 if asset.status == Asset.Status.CHECKED_OUT else 0)
     for employee in employees:
         still_out = CheckOut.objects.filter(employee=employee, returned_at=None).count()
-        assert still_out <= services.MAX_OPEN_CHECKOUTS
+        assert still_out <= ITEMS_PER_PERSON

@@ -33,7 +33,14 @@ class CompanySerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Company
-        fields = ["name", "slug", "timezone", "demo_ends_at"]
+        fields = [
+            "name",
+            "slug",
+            "timezone",
+            "items_per_person",
+            "longest_loan_days",
+            "demo_ends_at",
+        ]
         read_only_fields = ["slug"]
 
     def validate_timezone(self, name: str) -> str:

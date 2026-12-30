@@ -8,7 +8,15 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from core.models import Asset, Category, Location
 from events.models import Event
 
-from .factories import api, home, make_asset, make_company, make_member
+from .factories import (
+    api,
+    home,
+    make_asset,
+    make_checkout,
+    make_company,
+    make_employee,
+    make_member,
+)
 
 pytestmark = pytest.mark.django_db
 
@@ -139,28 +147,23 @@ def test_the_dashboard_counts_what_each_person_may_see(manager):
     assert (own["checked_out"], own["overdue"], own["due_today"]) == (1, 0, 1)
 
 
-def test_the_board_shows_every_item_but_not_who_has_it(manager):
-    from .factories import make_checkout, make_employee
-
+def test_the_board_shows_every_item_and_who_has_it():
     mine, theirs, free = make_asset(), make_asset(), make_asset()
     member = make_member()
     make_checkout(mine, member)
     make_checkout(theirs, make_employee(full_name="Someone Else"))
     make_asset(company=make_company("other"))
 
-    everything = manager.get("/api/v1/board/").json()
-    own = api(member).get("/api/v1/board/").json()
+    board = api(member).get("/api/v1/board/").json()
 
-    assert everything["total"] == own["total"] == 3
-    holders = {item["id"]: (item["is_mine"], item["holder"]) for item in own["items"]}
-    assert holders == {
+    assert board["total"] == 3
+    assert [category["slug"] for category in board["categories"]] == ["cameras"]
+    assert {item["id"]: (item["is_mine"], item["holder"]) for item in board["items"]} == {
         mine.pk: (True, member.full_name),
-        theirs.pk: (False, None),
+        theirs.pk: (False, "Someone Else"),
         free.pk: (False, None),
     }
-    assert all(item["due_at"] for item in own["items"] if item["id"] != free.pk)
-    assert "Someone Else" in {item["holder"] for item in everything["items"]}
-    assert not any(item["is_mine"] for item in everything["items"])
+    assert all(item["due_at"] for item in board["items"] if item["id"] != free.pk)
 
 
 @pytest.mark.parametrize(

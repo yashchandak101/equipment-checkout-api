@@ -88,7 +88,7 @@ def main(redis_down: bool) -> None:
     key = {"Idempotency-Key": str(uuid.uuid4())}
     started = time.monotonic()
     status, checkout = call("POST", "/api/v1/checkouts/", body, asha, **key)
-    expect("a member can check out", status, 201)
+    expect("a member can check out", (status, checkout.get("detail")), (201, None))
     expect("without a long wait", time.monotonic() - started < 3, True)
     status, repeated = call("POST", "/api/v1/checkouts/", body, asha, **key)
     expect("a retry gives the same answer", (status, repeated), (201, checkout))

@@ -20,11 +20,12 @@ EMPLOYEES = 5_000
 OPEN_CHECKOUTS = 10_000
 
 SQL = """
-INSERT INTO companies_company (name, slug, timezone, created_at)
-VALUES ('Load test ' || %(number)s, 'load-' || %(number)s, 'Asia/Kolkata', now());
+INSERT INTO companies_company
+    (name, slug, timezone, items_per_person, longest_loan_days, created_at)
+VALUES ('Load test ' || %(number)s, 'load-' || %(number)s, 'Asia/Kolkata', 5, 30, now());
 
-INSERT INTO core_category (company_id, name, slug)
-SELECT currval('companies_company_id_seq'), initcap(slug), slug
+INSERT INTO core_category (company_id, name, slug, shape)
+SELECT currval('companies_company_id_seq'), initcap(slug), slug, 'case'
 FROM unnest(ARRAY['cameras', 'laptops', 'sensors', 'vehicles']) slug;
 
 INSERT INTO auth_user (username, password, first_name, last_name, email,

@@ -19,7 +19,7 @@ from companies.tenancy import for_all_companies
 from core import services
 from core.models import Asset, CheckOut, Reservation
 
-from .factories import home, make_asset, make_employee
+from .factories import ITEMS_PER_PERSON, home, make_asset, make_employee
 
 pick = st.integers(min_value=0, max_value=2)
 days = st.integers(min_value=1, max_value=40)
@@ -105,7 +105,7 @@ class EquipmentDesk(RuleBasedStateMachine):
     def nobody_holds_more_than_the_limit(self):
         for employee in self.employees:
             still_out = employee.checkouts.filter(returned_at=None).count()
-            assert still_out <= services.MAX_OPEN_CHECKOUTS
+            assert still_out <= ITEMS_PER_PERSON
 
     @invariant()
     def bookings_never_overlap(self):

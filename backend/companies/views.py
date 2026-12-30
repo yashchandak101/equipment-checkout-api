@@ -176,7 +176,7 @@ class CompanyView(APIView):
 
     @extend_schema(request=CompanySerializer, responses=CompanySerializer)
     def patch(self, request: Request) -> Response:
-        """Changes the company's name or time zone. Owners only."""
+        """Changes the company's name, time zone or lending rules. Owners only."""
         company = access_of(request).person.company
         serializer = CompanySerializer(company, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)

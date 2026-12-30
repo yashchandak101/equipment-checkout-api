@@ -1,10 +1,13 @@
 """Companies never see each other's data, and never touch it."""
 
+import re
+
 import pytest
 from django.apps import apps
 from django.contrib.auth.models import User
 from django.db import IntegrityError, connection, transaction
 from django.db.models import ForeignKey
+from django.urls import get_resolver, resolve
 
 from companies import tenancy
 from companies.checks import database_role_obeys_row_level_security
@@ -12,7 +15,7 @@ from companies.models import ApiKey, Company, CompanyOwned
 from companies.roles import Can, Role
 from companies.tenancy import Scope, for_all_companies, for_company
 from core.models import Asset, CheckOut, Employee, Location
-from events.models import Event, WebhookEndpoint
+from events.models import Event, WebhookDelivery, WebhookEndpoint
 from events.services import new_event, record
 
 from .factories import (
@@ -43,7 +46,7 @@ def rival():
     member = make_member(company=company)
     asset = make_asset(company=company, asset_tag="SECRET-1", name="Secret prototype")
     checkout = make_checkout(asset, member, due_at=in_days(-0.5), checked_out_at=in_days(-3))
-    Location.objects.create(company=company, name="Secret lab")
+    place = Location.objects.create(company=company, name="Secret lab")
     api(owner).post("/api/v1/webhooks/", {"url": "https://rival.example/hooks"})
     api(owner).post("/api/v1/api-keys/", {"name": "Secret key"})
     booking = api(owner).post(
@@ -59,7 +62,9 @@ def rival():
         "owner": owner,
         "asset": asset,
         "checkout": checkout,
+        "place": place,
         "endpoint": WebhookEndpoint.objects.get(company=company),
+        "delivery": WebhookDelivery.objects.filter(company=company).first(),
         "api_key": ApiKey.objects.get(company=company),
         "booking": booking.json()["id"],
     }
@@ -80,6 +85,43 @@ LISTS = [
     "webhook-deliveries/",
     "api-keys/",
 ]
+
+
+RECORDS = [
+    ("get", "assets/{asset}/"),
+    ("patch", "assets/{asset}/"),
+    ("get", "assets/{asset}/schedule/"),
+    ("post", "assets/{asset}/finish-maintenance/"),
+    ("patch", "categories/{category}/"),
+    ("delete", "categories/{category}/"),
+    ("patch", "locations/{place}/"),
+    ("delete", "locations/{place}/"),
+    ("get", "checkouts/{checkout}/"),
+    ("post", "checkouts/{checkout}/return/"),
+    ("get", "reservations/{booking}/"),
+    ("post", "reservations/{booking}/cancel/"),
+    ("get", "employees/BOSS/"),
+    ("patch", "employees/BOSS/"),
+    ("post", "employees/BOSS/invite/"),
+    ("get", "employees/BOSS/summary/"),
+    ("get", "webhooks/{endpoint}/"),
+    ("patch", "webhooks/{endpoint}/"),
+    ("delete", "webhooks/{endpoint}/"),
+    ("post", "webhooks/{endpoint}/rotate-secret/"),
+    ("get", "webhook-deliveries/{delivery}/"),
+    ("post", "webhook-deliveries/{delivery}/retry/"),
+    ("delete", "api-keys/{api_key}/"),
+]
+NO_UUID = "00000000-0000-0000-0000-000000000000"
+
+
+def api_addresses(patterns, prefix=""):
+    for pattern in patterns:
+        path = prefix + str(pattern.pattern)
+        if hasattr(pattern, "url_patterns"):
+            yield from api_addresses(pattern.url_patterns, path)
+        elif path.startswith("api/v1/"):
+            yield pattern.name
 
 
 def rows(response):
@@ -110,30 +152,66 @@ class TestTheApi:
         names = {str(value) for row in found for value in row.values()}
         assert not {name for name in names if "secret" in name.lower() or "rival" in name.lower()}
 
-    def test_ids_from_another_company_do_not_exist(self, rival):
+    @pytest.mark.parametrize(("method", "path"), RECORDS)
+    def test_ids_from_another_company_do_not_exist(self, rival, method, path):
+        path = path.format(
+            asset=rival["asset"].pk,
+            category=rival["asset"].category_id,
+            place=rival["place"].pk,
+            checkout=rival["checkout"].pk,
+            booking=rival["booking"],
+            endpoint=rival["endpoint"].pk,
+            delivery=rival["delivery"].pk,
+            api_key=rival["api_key"].pk,
+        )
+        url = f"/api/v1/{path}"
+
+        assert getattr(api(make_owner()), method)(url, {}).status_code == 404
+        # And it's there for its owner, so the test asked for something that exists.
+        assert getattr(api(rival["owner"]), method)(url, {}).status_code != 404
+
+    def test_an_items_history_is_empty_for_another_company(self, rival):
+        history = f"/api/v1/assets/{rival['asset'].pk}/history/"
+        assert rows(api(rival["owner"]).get(history))
+        assert rows(api(make_owner()).get(history)) == []
+
+    def test_totals_and_files_leave_other_companies_out(self, rival):
         ours = api(make_owner())
-        asset, checkout = rival["asset"].pk, rival["checkout"].pk
-        attempts = [
-            ("get", f"assets/{asset}/"),
-            ("patch", f"assets/{asset}/"),
-            ("get", f"assets/{asset}/schedule/"),
-            ("post", f"assets/{asset}/finish-maintenance/"),
-            ("get", f"checkouts/{checkout}/"),
-            ("post", f"checkouts/{checkout}/return/"),
-            ("get", f"reservations/{rival['booking']}/"),
-            ("post", f"reservations/{rival['booking']}/cancel/"),
-            ("get", "employees/BOSS/"),
-            ("patch", "employees/BOSS/"),
-            ("get", "employees/BOSS/summary/"),
-            ("get", f"webhooks/{rival['endpoint'].pk}/"),
-            ("delete", f"webhooks/{rival['endpoint'].pk}/"),
-            ("post", f"webhooks/{rival['endpoint'].pk}/rotate-secret/"),
-            ("delete", f"api-keys/{rival['api_key'].pk}/"),
+        assert ours.get("/api/v1/board/").json()["items"] == []
+        numbers = ours.get("/api/v1/dashboard/").json()
+        assert sum(numbers.pop("assets").values()) == sum(numbers.values()) == 0
+        assert b"SECRET" not in ours.get("/api/v1/assets/export/?file_type=csv").content
+
+    def test_every_address_is_covered(self):
+        """A new address fails this until it's in a list above, or has a reason here."""
+        own_tests = {"asset-history", "board", "dashboard", "asset-export"}
+        only_about_the_caller = {
+            "me",
+            "company",
+            "switch-company",
+            "live-ticket",
+            "demo-person",
+            "asset-import",
+        }
+        no_company_yet = {
+            "sign-up",
+            "sign-in",
+            "sign-in-refresh",
+            "demo",
+            "invitation-preview",
+            "invitation-accept",
+        }
+        not_about_data = {"health-live", "health-ready", "schema", "docs"}
+        listed = [path.partition("?")[0] for path in LISTS]
+        records = [
+            re.sub(r"\{\w+\}", NO_UUID if "webhooks" in path else "1", path) for _, path in RECORDS
         ]
-        for method, path in attempts:
-            response = getattr(ours, method)(f"/api/v1/{path}", {})
-            assert response.status_code == 404, f"{method} {path}"
-        assert rows(ours.get(f"/api/v1/assets/{asset}/history/")) == []
+
+        covered = {resolve(f"/api/v1/{path}").view_name for path in listed + records}
+
+        reasons = own_tests | only_about_the_caller | no_company_yet | not_about_data
+        assert covered.isdisjoint(reasons)
+        assert covered | reasons == set(api_addresses(get_resolver().url_patterns))
 
     def test_a_tag_from_another_company_cannot_be_checked_out(self, rival):
         make_asset(company=rival["company"], asset_tag="FREE-1")

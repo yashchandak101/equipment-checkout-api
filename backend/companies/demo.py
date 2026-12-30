@@ -8,6 +8,7 @@ import random
 import secrets
 import uuid
 from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from django.contrib.auth.models import User
 from django.db import transaction
@@ -69,8 +70,8 @@ class Story:
             self.follow(asset)
         still_out = [checkout for checkout, _, _ in self.checkouts if checkout.returned_at is None]
         for days_late, checkout in enumerate(still_out[:3], start=1):
-            checkout.checked_out_at = self.now - timedelta(days=days_late + 4)
-            checkout.due_at = self.now - timedelta(days=days_late)
+            checkout.checked_out_at = self.at_hour(10, self.now - timedelta(days=days_late + 4))
+            checkout.due_at = self.at_hour(18, self.now - timedelta(days=days_late))
         CheckOut.objects.bulk_create([checkout for checkout, _, _ in self.checkouts])
         out = [asset for checkout, asset, _ in self.checkouts if checkout.returned_at is None]
         for asset in out:
@@ -86,14 +87,17 @@ class Story:
         moment = self.now - timedelta(days=DAYS_OF_HISTORY - self.chance.uniform(0, 10))
         eagerness = self.chance.choice([2, 4, 6, 12])
         while True:
-            moment += timedelta(days=self.chance.expovariate(1 / eagerness))
+            moment = self.during_work(
+                moment + timedelta(days=self.chance.expovariate(1 / eagerness))
+            )
             if moment > self.now:
                 return
             person = self.chance.choice(self.people[2:])
-            due = moment + timedelta(days=self.chance.choice([1, 2, 3, 5, 7]))
-            back = moment + (due - moment) * self.chance.choice([0.5, 0.8, 0.9, 1, 1.3])
+            due = self.at_hour(18, moment + timedelta(days=self.chance.choice([1, 2, 3, 5, 7])))
+            share = self.chance.choice([0.5, 0.8, 0.9, 1, 1.3])
+            back = self.during_work(moment + (due - moment) * share)
             is_back = back < self.now
-            if not is_back and self.holding(person) >= 3:
+            if not is_back and self.holding(person) >= 3:  # Room for a visitor to take more.
                 return
             checkout = CheckOut(
                 company=self.company,
@@ -107,20 +111,34 @@ class Story:
             self.checkouts.append((checkout, asset, person))
             moment = back
 
+    def at_hour(self, hour: int, moment: datetime) -> datetime:
+        local = moment.astimezone(ZoneInfo(self.company.timezone))
+        return local.replace(hour=hour, minute=0, second=0, microsecond=0)
+
+    def during_work(self, moment: datetime) -> datetime:
+        """The same time, or the next morning. Nobody takes a camera at 3:47 at night."""
+        if self.at_hour(9, moment) <= moment <= self.at_hour(18, moment):
+            return moment
+        morning = self.at_hour(9, moment)
+        if morning < moment:
+            morning += timedelta(days=1)
+        return morning + timedelta(minutes=self.chance.randint(0, 180))
+
     def holding(self, person: Employee) -> int:
         return sum(p is person and c.returned_at is None for c, _, p in self.checkouts)
 
     def book_ahead(self, assets: list[Asset]) -> None:
         bookings = []
         for asset in self.chance.sample(assets, min(8, len(assets))):
-            starts_at = self.now + timedelta(days=self.chance.randint(1, 12), hours=2)
+            day = self.now + timedelta(days=self.chance.randint(1, 12))
+            starts_at = self.at_hour(self.chance.choice([9, 10, 14]), day)
             bookings.append(
                 Reservation(
                     company=self.company,
                     asset=asset,
                     employee=self.chance.choice(self.people[2:]),
                     starts_at=starts_at,
-                    ends_at=starts_at + timedelta(days=self.chance.randint(1, 4)),
+                    ends_at=self.at_hour(18, day + timedelta(days=self.chance.randint(0, 4))),
                 )
             )
         Reservation.objects.bulk_create(bookings)
@@ -136,6 +154,7 @@ class Story:
                     "checkout_id": checkout.pk,
                     "asset_tag": asset.asset_tag,
                     "employee_code": person.employee_code,
+                    "employee_name": person.full_name,
                     "due_at": checkout.due_at,
                     "condition_note": checkout.condition_note,
                     "asset_status": status,

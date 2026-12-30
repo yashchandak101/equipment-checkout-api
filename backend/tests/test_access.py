@@ -2,6 +2,8 @@
 
 import pytest
 
+from core.models import Location
+
 from .factories import (
     api,
     home,
@@ -109,3 +111,17 @@ def test_managers_can_add_and_change_assets(manager):
 def test_a_category_that_does_not_exist_is_refused(manager):
     data = {"asset_tag": "NEW", "name": "Drone", "category": "boats", "purchase_date": "2026-01-05"}
     assert set(manager.post("/api/v1/assets/", data).json()["errors"]) == {"category"}
+
+
+@pytest.mark.parametrize("kind", ["categories", "locations"])
+def test_a_category_or_place_can_only_be_removed_once_nothing_uses_it(manager, kind):
+    place = Location.objects.create(company=home(), name="Warehouse")
+    asset = make_asset(location=place)
+    record = {"categories": asset.category, "locations": place}[kind]
+    url = f"/api/v1/{kind}/{record.pk}/"
+
+    refused = manager.delete(url)
+    asset.delete()
+
+    assert (refused.status_code, refused.json()["code"]) == (409, "still_in_use")
+    assert manager.delete(url).status_code == 204

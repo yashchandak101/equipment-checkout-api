@@ -227,11 +227,11 @@ REST_FRAMEWORK = {
     ],
     "DEFAULT_THROTTLE_RATES": {
         "user": "300/minute",
-        "company": "3000/minute",
+        "company": "6000/minute",
         "anon": "30/minute",
         "checkout-create": "20/minute",
         "sign-in": "10/minute",
-        "demo": "5/hour",
+        "demo": f"{os.environ.get('DEMOS_PER_HOUR', '5')}/hour",
     },
 }
 
@@ -240,6 +240,12 @@ SPECTACULAR_SETTINGS = {
     "DESCRIPTION": "Tracks a company's equipment: who has it, who booked it and what's late.",
     "VERSION": "3.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
+    # What you send and what you get back are separate types, so clients know what's always there.
+    "COMPONENT_SPLIT_REQUEST": True,
+    "POSTPROCESSING_HOOKS": [
+        "drf_spectacular.hooks.postprocess_schema_enums",
+        "common.schema.answers_are_complete",
+    ],
     "ENUM_NAME_OVERRIDES": {
         "AssetStatus": "core.models.Asset.Status",
         "ReservationStatus": "core.models.Reservation.Status",
@@ -247,6 +253,7 @@ SPECTACULAR_SETTINGS = {
         "EventType": "events.models.Event.Type",
         "Role": "companies.roles.Role",
         "Permission": "companies.roles.Can",
+        "Shape": "core.shapes.Shape",
     },
 }
 

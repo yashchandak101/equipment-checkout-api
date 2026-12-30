@@ -1,9 +1,17 @@
 import pytest
 
 from core.models import Asset, CheckOut
-from core.services import MAX_OPEN_CHECKOUTS
 
-from .factories import api, in_days, make_asset, make_checkout, make_employee, make_member
+from .factories import (
+    ITEMS_PER_PERSON,
+    api,
+    in_days,
+    make_asset,
+    make_checkout,
+    make_employee,
+    make_member,
+    make_owner,
+)
 
 pytestmark = pytest.mark.django_db
 
@@ -35,13 +43,27 @@ class TestCheckOut:
 
     def test_refuses_more_than_the_limit(self):
         member = make_member()
-        for _ in range(MAX_OPEN_CHECKOUTS):
+        for _ in range(ITEMS_PER_PERSON):
             assert api(member).post(URL, body(make_asset())).status_code == 201
 
         response = api(member).post(URL, body(make_asset()))
 
         assert response.status_code == 409
         assert response.json()["code"] == "checkout_limit_reached"
+
+    def test_owners_set_the_limits(self):
+        owner, member = api(make_owner()), api(make_member())
+        rules = {"items_per_person": 1, "longest_loan_days": 3}
+        assert member.patch("/api/v1/company/", rules).status_code == 403
+        assert owner.patch("/api/v1/company/", rules).status_code == 200
+
+        too_long = member.post(URL, body(make_asset(), days=4)).json()
+        assert member.post(URL, body(make_asset(), days=2)).status_code == 201
+        too_many = member.post(URL, body(make_asset(), days=2)).json()
+
+        assert (too_long["code"], too_many["code"]) == ("invalid_period", "checkout_limit_reached")
+        for wrong in [{"items_per_person": 0}, {"longest_loan_days": 366}]:
+            assert owner.patch("/api/v1/company/", wrong).status_code == 400
 
     @pytest.mark.parametrize("days", [-1, 31])
     def test_refuses_a_due_date_in_the_past_or_too_far_ahead(self, days):
@@ -64,7 +86,7 @@ class TestCheckOut:
 
     def test_a_refused_check_out_changes_nothing(self):
         member = make_member()
-        for _ in range(MAX_OPEN_CHECKOUTS):
+        for _ in range(ITEMS_PER_PERSON):
             make_checkout(make_asset(), member)
         asset = make_asset()
 

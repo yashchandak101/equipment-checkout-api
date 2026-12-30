@@ -11,7 +11,7 @@ from typing import Any
 
 from locust import FastHttpUser, between, task
 
-ACCOUNTS = 2_000
+ACCOUNTS = 1_900  # The seed makes a few more than this.
 accounts = itertools.cycle(random.sample(range(1, ACCOUNTS), ACCOUNTS - 1))
 
 

@@ -3,7 +3,6 @@
 from datetime import timedelta
 
 from django.contrib.auth.models import User
-from django.db.models import Q
 from django.utils import timezone
 from rest_framework.authentication import BaseAuthentication
 from rest_framework.exceptions import AuthenticationFailed
@@ -15,7 +14,7 @@ from core.models import Employee
 
 from .access import Access, access_for
 from .models import ApiKey, digest
-from .tenancy import enter_company, for_all_companies
+from .tenancy import enter_company, enter_company_of
 
 NOT_ALLOWED = "Your access to this company has ended. Please sign in again."
 
@@ -63,24 +62,20 @@ class ApiKeyAuthentication(BaseAuthentication):
         scheme, _, key = request.headers.get("Authorization", "").partition(" ")
         if scheme.lower() != "bearer" or not key.startswith(ApiKey.PREFIX):
             return None
-        with for_all_companies():
-            api_key = (
-                ApiKey.objects.select_related("created_by__user", "created_by__company")
-                .filter(key_hash=digest(key), revoked_at=None, created_by__is_active=True)
-                .first()
-            )
+        keys = ApiKey.objects.select_related("created_by__user", "created_by__company").filter(
+            key_hash=digest(key), revoked_at=None, created_by__is_active=True
+        )
+        api_key = enter_company_of(keys.first)
         if api_key is None or api_key.created_by.user is None:
             raise AuthenticationFailed("This API key doesn't work. It may have been revoked.")
-        enter_company(api_key.company_id)
         self.note_use(api_key)
         return api_key.created_by.user, access_for(api_key.created_by, api_key)
 
     def note_use(self, api_key: ApiKey) -> None:
         """Saves the time at most once an hour, so a busy key doesn't mean a write per request."""
-        an_hour_ago = timezone.now() - timedelta(hours=1)
-        ApiKey.objects.filter(
-            Q(last_used_at=None) | Q(last_used_at__lt=an_hour_ago), pk=api_key.pk
-        ).update(last_used_at=timezone.now())
+        now = timezone.now()
+        if api_key.last_used_at is None or api_key.last_used_at < now - timedelta(hours=1):
+            ApiKey.objects.filter(pk=api_key.pk).update(last_used_at=now)
 
     def authenticate_header(self, request: Request) -> str:
         return "Bearer"

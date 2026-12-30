@@ -11,13 +11,16 @@ it's working for. Until someone does, the connection sees no company's rows at a
 so a mistake shows up as missing data and never as someone else's data.
 """
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
-from typing import Any, NamedTuple
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 from django.db import DatabaseError, connection
 from psycopg.pq import TransactionStatus
+
+if TYPE_CHECKING:
+    from .models import CompanyOwned
 
 
 class Scope(NamedTuple):
@@ -26,6 +29,7 @@ class Scope(NamedTuple):
 
 
 NOBODY = Scope()
+EVERYBODY = Scope(all_companies=True)
 current_scope: ContextVar[Scope] = ContextVar("current_scope", default=NOBODY)
 
 SET_SCOPE = (
@@ -70,6 +74,18 @@ def enter_company(company_id: int) -> None:
     _switch_to(Scope(company_id))
 
 
+def enter_company_of[Found: CompanyOwned](find: Callable[[], Found | None]) -> Found | None:
+    """Looks for something in every company, then works for the company that it belongs to."""
+    before = current_scope.get()
+    _switch_to(EVERYBODY)
+    found = None
+    try:
+        found = find()
+    finally:
+        _switch_to(Scope(found.company_id) if found else before)
+    return found
+
+
 @contextmanager
 def _temporarily(scope: Scope) -> Iterator[None]:
     before = current_scope.get()
@@ -91,7 +107,7 @@ def for_all_companies() -> Any:
     Signing in needs it, to look up which companies someone belongs to. So do the
     scheduled jobs that sweep every company, and the admin site.
     """
-    return _temporarily(Scope(all_companies=True))
+    return _temporarily(EVERYBODY)
 
 
 @contextmanager
@@ -103,5 +119,10 @@ def starting_from_nobody() -> Iterator[None]:
     try:
         yield
     finally:
-        if current_scope.get() != before:
+        if connection.in_atomic_block:  # Only in tests.
             _switch_to(before)
+        else:
+            # Back to the pool. Whoever takes it next sets the scope again, so there's no
+            # need to ask the database to forget this one.
+            connection.close()
+            current_scope.set(before)

@@ -8,6 +8,11 @@ class NotFound(DomainError):
     code = "not_found"
 
 
+class StillInUse(DomainError):
+    code = "still_in_use"
+    message = "Some equipment still uses this. Change that equipment first."
+
+
 class NotAllowed(DomainError):
     status = HTTPStatus.FORBIDDEN
     code = "not_allowed"
@@ -26,12 +31,12 @@ class EmployeeInactive(DomainError):
 
 class AssetTagTaken(DomainError):
     code = "asset_tag_taken"
-    message = "Another asset already has this tag."
+    message = "Another item already has this tag."
 
 
 class AssetUnavailable(DomainError):
     code = "asset_unavailable"
-    message = "This asset isn't available right now."
+    message = "This item isn't available right now."
 
 
 class AssetReserved(DomainError):
@@ -49,12 +54,12 @@ class AlreadyReturned(DomainError):
 
 class NotInMaintenance(DomainError):
     code = "not_in_maintenance"
-    message = "This asset isn't in maintenance."
+    message = "This item isn't being repaired."
 
 
 class ReservationClash(DomainError):
     code = "reservation_clash"
-    message = "Someone else has this asset for part of that time."
+    message = "Someone else has this item for part of that time."
 
 
 class ReservationLimitReached(DomainError):
