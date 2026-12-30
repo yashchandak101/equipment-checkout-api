@@ -6,6 +6,7 @@ import time
 
 import pytest
 from celery import current_app
+from django.core.cache import cache
 from django.core.management import call_command
 from django.db import OperationalError, connection, transaction
 from kombu.exceptions import OperationalError as QueueError
@@ -15,6 +16,7 @@ from companies.tenancy import for_all_companies
 from core.models import Asset, CheckOut
 
 from .factories import api, in_days, make_asset, make_checkout, make_member
+from .test_races import all_at_once
 
 pytestmark = pytest.mark.django_db
 
@@ -36,10 +38,20 @@ class TestSignIn:
         refresh = {"refresh": self.sign_in(make_member()).json()["refresh"]}
 
         assert api(None).post("/api/v1/auth/token/refresh/", refresh).status_code == 200
+        cache.clear()  # Twenty seconds later.
         second = api(None).post("/api/v1/auth/token/refresh/", refresh)
 
         assert second.status_code == 401
         assert second.json()["code"] == "token_not_valid"
+
+    @pytest.mark.django_db(transaction=True)
+    def test_ten_tabs_refresh_at_the_same_moment(self):
+        refresh = {"refresh": self.sign_in(make_member()).json()["refresh"]}
+
+        answers = all_at_once([lambda: api(None).post("/api/v1/auth/token/refresh/", refresh)] * 10)
+
+        assert {a.status_code for a in answers} == {200}
+        assert len({a.json()["refresh"] for a in answers}) == 1
 
     def test_guessing_passwords_is_slowed_down(self):
         member = make_member()

@@ -16,7 +16,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import Any, NamedTuple
 
-from django.db import connection
+from django.db import DatabaseError, connection
 from psycopg.pq import TransactionStatus
 
 
@@ -42,7 +42,10 @@ def _switch_to(scope: Scope) -> None:
         # The transaction failed, and PostgreSQL refuses every statement until it's rolled
         # back. Rolling back also restores the scope from before it.
         return
-    _tell(connection)
+    try:
+        _tell(connection)
+    except DatabaseError:
+        connection.close()  # It broke. The next one gets the scope when it opens.
 
 
 def _tell(database: Any) -> None:
@@ -92,9 +95,11 @@ def for_all_companies() -> Any:
 
 
 @contextmanager
-def restored_afterwards() -> Iterator[None]:
-    """Puts back whatever scope was set before, however the request changed it."""
+def starting_from_nobody() -> Iterator[None]:
+    """Runs one request. It inherits no company from before, and leaves none behind."""
     before = current_scope.get()
+    if before != NOBODY:
+        _switch_to(NOBODY)
     try:
         yield
     finally:

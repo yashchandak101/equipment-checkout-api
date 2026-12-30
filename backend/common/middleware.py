@@ -6,7 +6,7 @@ from collections.abc import Callable
 
 from django.http import HttpRequest, HttpResponse
 
-from companies.tenancy import current_scope, for_all_companies, restored_afterwards
+from companies.tenancy import current_scope, for_all_companies, starting_from_nobody
 
 from .metrics import HTTP_SECONDS
 from .request_context import current_request_id
@@ -33,7 +33,7 @@ class RequestContextMiddleware:
         started = time.perf_counter()
         try:
             # Signing in tells the database which company this request is for. This undoes it.
-            with restored_afterwards():
+            with starting_from_nobody():
                 response = self.get_response(request)
                 response["X-Request-ID"] = request_id
                 self.report(request, response, time.perf_counter() - started)

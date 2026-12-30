@@ -14,6 +14,7 @@ from prometheus_client.core import GaugeMetricFamily
 from prometheus_client.multiprocess import MultiProcessCollector
 from prometheus_client.registry import Collector
 
+from companies.tenancy import for_all_companies
 from core.models import CheckOut
 from events.models import WebhookDelivery
 
@@ -22,6 +23,10 @@ class DatabaseNumbers(Collector):
     """Read from the database when Prometheus asks, so they're right whichever process answers."""
 
     def collect(self) -> Iterator[GaugeMetricFamily]:
+        with for_all_companies():
+            yield from self.totals()
+
+    def totals(self) -> Iterator[GaugeMetricFamily]:
         now = timezone.now()
         still_out = CheckOut.objects.filter(returned_at=None).aggregate(
             total=Count("id"), overdue=Count("id", filter=Q(due_at__lt=now))

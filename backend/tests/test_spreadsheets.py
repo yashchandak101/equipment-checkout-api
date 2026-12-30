@@ -137,3 +137,22 @@ def test_the_dashboard_counts_what_each_person_may_see(manager):
     assert everything["assets"] == {"AVAILABLE": 0, "CHECKED_OUT": 2, "MAINTENANCE": 1}
     assert (everything["checked_out"], everything["overdue"], everything["due_today"]) == (2, 1, 1)
     assert (own["checked_out"], own["overdue"], own["due_today"]) == (1, 0, 1)
+
+
+def test_the_board_shows_every_item_but_not_who_has_it(manager):
+    from .factories import make_checkout, make_employee
+
+    mine, theirs, free = make_asset(), make_asset(), make_asset()
+    member = make_member()
+    make_checkout(mine, member)
+    make_checkout(theirs, make_employee(full_name="Someone Else"))
+    make_asset(company=make_company("other"))
+
+    everything = manager.get("/api/v1/board/").json()
+    own = api(member).get("/api/v1/board/").json()
+
+    assert everything["total"] == own["total"] == 3
+    holders = {item["id"]: item["holder"] for item in own["items"]}
+    assert holders == {mine.pk: member.full_name, theirs.pk: None, free.pk: None}
+    assert all(item["due_at"] for item in own["items"] if item["id"] != free.pk)
+    assert "Someone Else" in {item["holder"] for item in everything["items"]}

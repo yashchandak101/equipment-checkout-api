@@ -1,12 +1,16 @@
+import time
+from contextlib import suppress
 from typing import Any, cast
 
 from django.conf import settings
 from django.contrib.auth import authenticate
 from django.contrib.auth.models import User
 from django.contrib.auth.password_validation import validate_password
+from django.core.cache import cache
 from django.core.exceptions import ValidationError as WeakPassword
 from django.http import Http404
 from drf_spectacular.utils import extend_schema
+from redis.exceptions import RedisError
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
@@ -14,6 +18,7 @@ from rest_framework.permissions import AllowAny, BasePermission, IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from rest_framework_simplejwt.views import TokenRefreshView
 
 from common.errors import REFUSAL
 from common.pagination import CursorPages
@@ -25,7 +30,7 @@ from .access import access_of, requires
 from .authentication import tokens_for
 from .demo import create_demo_company
 from .exceptions import WrongCredentials
-from .models import ApiKey
+from .models import ApiKey, digest
 from .roles import Can
 from .serializers import (
     AcceptInvitationInput,
@@ -85,6 +90,38 @@ class SignInView(PublicView):
             raise WrongCredentials()
         person, _ = services.choose_place(user, data.get("company"))
         return signed_in_as(person)
+
+
+class RefreshView(TokenRefreshView):
+    """Exchanges a refresh token for a new pair. The old one stops working.
+
+    Two browser tabs often do this at the same moment with the same token. The second one
+    would be refused and sign the person out. So for a few seconds, the same token gets the
+    same answer again.
+    """
+
+    SAME_ANSWER_FOR = 20
+
+    def post(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        body = request.data if isinstance(request.data, dict) else {}
+        key = f"refresh:{digest(str(body.get('refresh', '')))}"
+        if (answer := self.earlier_answer(key)) is not None:
+            return Response(answer)
+        response = super().post(request, *args, **kwargs)
+        with suppress(RedisError):
+            cache.set(key, response.data, self.SAME_ANSWER_FOR)
+        return response
+
+    def earlier_answer(self, key: str) -> Any:
+        """The answer another request just got for this token, waiting for it if needed."""
+        with suppress(RedisError):
+            if cache.add(f"{key}:busy", 1, 5):
+                return cache.get(key)
+            for _ in range(20):
+                if (answer := cache.get(key)) is not None:
+                    return answer
+                time.sleep(0.05)
+        return None
 
 
 class SwitchCompanyView(APIView):

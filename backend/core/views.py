@@ -2,7 +2,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 import django_filters
-from django.db.models import Avg, Count, F, Q, QuerySet
+from django.db.models import Avg, Count, F, OuterRef, Q, QuerySet, Subquery
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.text import slugify
@@ -28,6 +28,7 @@ from .models import Asset, Category, CheckOut, Employee, Location, Reservation
 from .serializers import (
     AssetDetailSerializer,
     AssetSerializer,
+    BoardSerializer,
     BusyPeriodSerializer,
     CategorySerializer,
     CheckOutInput,
@@ -285,6 +286,27 @@ class DashboardView(APIView):
             ).count(),
         }
         return Response(DashboardSerializer(numbers).data)
+
+
+class BoardView(APIView):
+    """Every item at once, for drawing the equipment room on one screen."""
+
+    MOST_ITEMS = 2000
+
+    @extend_schema(responses=BoardSerializer)
+    def get(self, request: Request) -> Response:
+        access = access_of(request)
+        still_out = CheckOut.objects.filter(asset=OuterRef("pk"), returned_at=None)
+        assets = Asset.objects.filter(company_id=access.company_id)
+        items = assets.annotate(
+            due_at=Subquery(still_out.values("due_at")[:1]),
+            # Everyone may know that an item is out, but only managers may know who has it.
+            holder=Subquery(visible_to(access, still_out).values("employee__full_name")[:1]),
+        ).order_by("category__name", "asset_tag")
+        fields = ["id", "asset_tag", "name", "category__name", "status", "due_at", "holder"]
+        found = list(items.values(*fields)[: self.MOST_ITEMS])
+        total = len(found) if len(found) < self.MOST_ITEMS else assets.count()
+        return Response(BoardSerializer({"items": found, "total": total}).data)
 
 
 class EmployeeSummaryView(APIView):

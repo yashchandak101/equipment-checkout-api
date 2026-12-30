@@ -158,6 +158,23 @@ class DashboardSerializer(serializers.Serializer):
     bookings_this_week = serializers.IntegerField()
 
 
+class BoardItemSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    asset_tag = serializers.CharField()
+    name = serializers.CharField()
+    category = serializers.CharField(source="category__name")
+    status = serializers.ChoiceField(choices=Asset.Status.choices)
+    due_at = serializers.DateTimeField(allow_null=True)
+    holder = serializers.CharField(
+        allow_null=True, help_text="Who has it. Only managers see this, except for their own."
+    )
+
+
+class BoardSerializer(serializers.Serializer):
+    items = BoardItemSerializer(many=True)
+    total = serializers.IntegerField(help_text="Larger than the list if some are left out.")
+
+
 class EmployeeSummarySerializer(serializers.Serializer):
     employee_code = serializers.CharField()
     lifetime_checkout_count = serializers.IntegerField()
