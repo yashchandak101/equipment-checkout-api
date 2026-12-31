@@ -1,5 +1,8 @@
 # Everything on your own machine, with demo data: docker compose up --build
 # Then open http://localhost:3000
+#
+# To use it from a phone on the same Wi-Fi, start it with this computer's address instead:
+#   KITROOM_HOST=192.168.1.20 docker compose up --build
 x-api: &api
   build: backend
   image: kitroom-api
@@ -11,9 +14,14 @@ x-api: &api
     DEMOS_PER_HOUR: "1000"
     # The web app stands in front of the API and passes on the visitor's address.
     TRUSTED_PROXIES: "1"
-    WEB_URL: http://localhost:3000
+    WEB_URL: http://${KITROOM_HOST:-localhost}:3000
     POSTGRES_HOST: db
     REDIS_URL: redis://redis:6379
+    # The API reaches the storage by its name in here, and browsers and phones by an address.
+    S3_ENDPOINT_URL: http://storage:8333
+    S3_PUBLIC_URL: http://${KITROOM_HOST:-localhost}:8333
+    AWS_ACCESS_KEY_ID: &storage-user kitroom
+    AWS_SECRET_ACCESS_KEY: &storage-password kitroom-photos
 
 x-background: &background
   <<: *api
@@ -31,8 +39,10 @@ services:
     image: kitroom-web
     environment:
       API_URL: http://api:8000
-      LIVE_URL: ws://localhost:8001/ws/live/
-      WEB_URL: http://localhost:3000
+      PUBLIC_API_URL: http://${KITROOM_HOST:-localhost}:8000
+      LIVE_URL: ws://${KITROOM_HOST:-localhost}:8001/ws/live/
+      WEB_URL: http://${KITROOM_HOST:-localhost}:3000
+      PHOTOS_URL: http://${KITROOM_HOST:-localhost}:8333
     ports: ["3000:3000"]
     depends_on:
       api:
@@ -59,11 +69,16 @@ services:
 
   migrate:
     <<: *api
-    command: sh -c "python manage.py migrate --noinput && python manage.py seed_demo_data"
+    command: >-
+      sh -c "python manage.py migrate --noinput
+      && python manage.py seed_demo_data
+      && python manage.py create_photo_bucket"
     healthcheck:
       disable: true
     depends_on:
       db:
+        condition: service_healthy
+      storage:
         condition: service_healthy
 
   # Prints the webhooks it receives. Start it with: docker compose --profile demo up
@@ -94,5 +109,22 @@ services:
       timeout: 3s
       retries: 20
 
+  # Speaks the same language as Amazon S3, which is what production uses.
+  storage:
+    image: chrislusf/seaweedfs:4.48
+    command: mini -dir=/data
+    environment:
+      AWS_ACCESS_KEY_ID: *storage-user
+      AWS_SECRET_ACCESS_KEY: *storage-password
+    ports: ["8333:8333"]
+    volumes:
+      - kitroom-photos:/data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:8333/healthz"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
 volumes:
   kitroom-db:
+  kitroom-photos:

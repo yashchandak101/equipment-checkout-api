@@ -15,6 +15,18 @@ updates:
     groups:
       web:
         patterns: ["*"]
+  - package-ecosystem: npm
+    directory: /mobile
+    schedule:
+      interval: monthly
+    # Expo decides which versions work together. Update those with: npx expo install --fix
+    ignore:
+      - dependency-name: "expo*"
+      - dependency-name: "react*"
+      - dependency-name: "typescript"
+    groups:
+      mobile:
+        patterns: ["*"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
