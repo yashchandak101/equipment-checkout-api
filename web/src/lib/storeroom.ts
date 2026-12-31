@@ -66,8 +66,11 @@ export function lookAtAll(racks: Standing[], shape: number, angle: number): Look
     return (Math.min(...values) + Math.max(...values)) / 2;
   };
   const at = { x: middle("x"), y: middle("y"), z: middle("z") };
-  // A little from above, so the racks in front don't hide the ones behind them.
-  const direction = { y: 0.42, z: 1 };
+  // As tall as a person. But if one stands in front of another, from a ladder.
+  const isHidden = racks.some((rack) =>
+    racks.some((other) => other.z > rack.z + 1 && Math.abs(other.x - rack.x) < 1.5),
+  );
+  const direction = { y: isHidden ? 0.6 : 0.16, z: 1 };
   const length = Math.hypot(direction.y, direction.z);
   const [up, front] = [direction.y / length, direction.z / length];
   // Every corner has to fit between the edges. Closer ones need more distance.

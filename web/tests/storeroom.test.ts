@@ -88,6 +88,14 @@ describe("the first look", () => {
     },
   );
 
+  it("comes from higher up when one rack hides another", () => {
+    const side = [rack({ x: -3 }), rack({ id: 2, x: 3 })];
+    const behind = [rack({ z: -3 }), rack({ id: 2, z: 3 })];
+    const height = (racks: Rack[]) => lookAtAll(racks, 1.6, 38).from.y;
+    expect(height(side)).toBeLessThan(3.5);
+    expect(height(behind)).toBeGreaterThan(5);
+  });
+
   it("works in an empty room", () => {
     expect(lookAtAll([], 1.6, 38).from.z).toBeGreaterThan(0);
   });
