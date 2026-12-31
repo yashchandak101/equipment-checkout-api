@@ -4,11 +4,9 @@ import logging
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 
-from celery import current_app
 from django.db import connection, transaction
-from kombu.exceptions import OperationalError
 
-from common.breaker import redis_breaker
+from common.queue import wake
 from common.request_context import current_request_id
 from live.announce import announce
 
@@ -67,15 +65,5 @@ def record(events: Sequence[Event]) -> None:
 
 
 def wake_dispatcher() -> None:
-    """Asks a worker to send what's pending right away.
-
-    It's only a shortcut. When Redis is down, the deliveries wait in PostgreSQL
-    until the schedule runs, and the request that got us here still succeeds.
-    """
-    if redis_breaker.is_paused:
-        return
-    try:
-        current_app.send_task("events.tasks.dispatch_webhooks", retry=False)
-    except OperationalError:
-        redis_breaker.failed()
-        logger.warning("Redis is unavailable, so webhooks wait for the schedule")
+    """Asks a worker to send what's pending right away."""
+    wake("events.tasks.dispatch_webhooks")

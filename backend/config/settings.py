@@ -7,6 +7,7 @@ from pathlib import Path
 from celery.schedules import crontab
 from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
+from kombu import Exchange, Queue
 
 load_dotenv()
 
@@ -139,15 +140,49 @@ CACHES = {
 }
 
 # --- Celery ---------------------------------------------------------------
-CELERY_BROKER_URL = f"{REDIS_URL}/0"
+# Redis is enough for a small installation. RabbitMQ keeps its queues on several disks, so they
+# survive when a server dies: QUEUE_URL=amqp://name:password@host:5672//
+CELERY_BROKER_URL = os.environ.get("QUEUE_URL") or f"{REDIS_URL}/0"
 CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
-# The defaults would let a Redis outage reach our users: no read timeout, so a frozen
-# server blocks a request forever, and pauses of 2 and 4 seconds between retries.
-# The read timeout has to stay above the 1 second that idle workers wait for tasks.
-CELERY_BROKER_TRANSPORT_OPTIONS = {
-    "socket_connect_timeout": 1,
-    "socket_timeout": 2,
-    "max_retries": 0,
+# The defaults would let an outage reach our users: no read timeout, so a frozen server
+# blocks a request forever, and pauses of 2 and 4 seconds between retries.
+CELERY_BROKER_TRANSPORT_OPTIONS: dict[str, float]
+if CELERY_BROKER_URL.startswith("redis"):
+    CELERY_BROKER_TRANSPORT_OPTIONS = {
+        "socket_connect_timeout": 1,
+        # This has to stay above the 1 second that idle workers wait for tasks.
+        "socket_timeout": 2,
+        "max_retries": 0,
+    }
+else:
+    CELERY_BROKER_CONNECTION_TIMEOUT = 1
+    CELERY_BROKER_TRANSPORT_OPTIONS = {
+        # A frozen server costs three of these: one for the answer, and two to hang up.
+        "read_timeout": 0.5,
+        "write_timeout": 0.5,
+        "max_retries": 0,
+        # A task only counts as sent once RabbitMQ says that it has it.
+        "confirm_publish": True,
+    }
+    CELERY_WORKER_DETECT_QUORUM_QUEUES = True
+# Drawing a photo takes seconds, and a refund shouldn't have to wait behind a hundred of them.
+CELERY_TASK_QUEUES = [
+    Queue(
+        name,
+        Exchange("work", type="topic"),
+        routing_key=name,
+        # Several servers have a copy, and a majority of them has to confirm. Redis ignores this.
+        queue_arguments={"x-queue-type": "quorum"},
+    )
+    for name in ("quick", "slow")
+]
+CELERY_TASK_DEFAULT_QUEUE = "quick"
+CELERY_TASK_ROUTES = {
+    "companies.*": {"queue": "slow"},
+    "photos.*": {"queue": "slow"},
+    "search.*": {"queue": "slow"},
+    "common.tasks.*": {"queue": "slow"},
+    "money.tasks.check_payouts": {"queue": "slow"},
 }
 CELERY_TASK_IGNORE_RESULT = True
 # A task goes back to the queue if its worker dies. Every task is safe to run twice.

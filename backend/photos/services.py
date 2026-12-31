@@ -3,13 +3,11 @@ from collections.abc import Sequence
 from datetime import timedelta
 from uuid import UUID
 
-from celery import current_app
 from django.db import transaction
 from django.utils import timezone
-from kombu.exceptions import OperationalError
 
-from common.breaker import redis_breaker
 from common.errors import DomainError
+from common.queue import wake
 from core.models import CheckOut, Employee
 
 from . import storage
@@ -40,19 +38,12 @@ def attach(
     )
     if found.update(checkout=checkout, moment=moment) != len(wanted):
         raise PhotoNotFound()
-    transaction.on_commit(lambda: wake_worker(wanted))
+    transaction.on_commit(lambda: wake_workers(wanted))
 
 
-def wake_worker(photo_ids: set[UUID]) -> None:
-    """Only a shortcut, like for webhooks. Without Redis, the photos wait for the schedule."""
-    if redis_breaker.is_paused:
-        return
-    try:
-        for photo_id in photo_ids:
-            current_app.send_task("photos.tasks.prepare_photo", [str(photo_id)], retry=False)
-    except OperationalError:
-        redis_breaker.failed()
-        logger.warning("Redis is unavailable, so photos wait for the schedule")
+def wake_workers(photo_ids: set[UUID]) -> None:
+    for photo_id in photo_ids:
+        wake("photos.tasks.prepare_photo", str(photo_id))
 
 
 def prepare(photo: Photo) -> None:

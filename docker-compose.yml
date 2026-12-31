@@ -67,7 +67,7 @@ services:
 
   worker:
     <<: *background
-    command: celery -A config worker --concurrency 4
+    command: celery -A config worker --queues quick,slow --concurrency 4
 
   scheduler:
     <<: *background

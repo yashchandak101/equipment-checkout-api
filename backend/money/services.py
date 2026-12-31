@@ -9,13 +9,11 @@ from datetime import timedelta
 from typing import Any
 from uuid import UUID
 
-from celery import current_app
 from django.db import transaction
 from django.db.models import F
 from django.utils import timezone
-from kombu.exceptions import OperationalError
 
-from common.breaker import redis_breaker
+from common.queue import wake
 from companies.models import Company
 
 from . import books, exceptions, providers
@@ -83,19 +81,8 @@ def refund(payment: Payment, amount: int, reason: Refund.Reason) -> Refund:
     promised = Refund.objects.create(
         company_id=payment.company_id, payment=payment, amount=amount, reason=reason
     )
-    transaction.on_commit(lambda: wake_worker(promised.pk))
+    transaction.on_commit(lambda: wake("money.tasks.send_refund", str(promised.pk)))
     return promised
-
-
-def wake_worker(refund_id: UUID) -> None:
-    """Only a shortcut, like for webhooks. Without Redis, refunds wait for the schedule."""
-    if redis_breaker.is_paused:
-        return
-    try:
-        current_app.send_task("money.tasks.send_refund", [str(refund_id)], retry=False)
-    except OperationalError:
-        redis_breaker.failed()
-        logger.warning("Redis is unavailable, so refunds wait for the schedule")
 
 
 def claim(refund_id: UUID) -> Refund | None:

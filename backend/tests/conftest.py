@@ -4,6 +4,7 @@ from django.core.management import call_command
 from rest_framework.test import APIClient
 
 from common.breaker import redis_breaker
+from common.queue import queue_breaker
 from companies.tenancy import for_all_companies
 from photos import storage
 
@@ -11,9 +12,9 @@ from .factories import api, make_manager
 
 
 @pytest.fixture(autouse=True)
-def fresh_redis():
+def fresh_start():
     cache.clear()
-    redis_breaker.paused_until = 0.0
+    redis_breaker.paused_until = queue_breaker.paused_until = 0.0
 
 
 @pytest.fixture(autouse=True)

@@ -17,6 +17,7 @@ from rest_framework.views import APIView
 
 from common.errors import REFUSAL
 from common.idempotency import IDEMPOTENCY_KEY, InvalidKey
+from common.queue import wake
 from common.throttling import ScopedThrottle
 from common.views import valid
 from companies.models import Company
@@ -47,7 +48,6 @@ from .serializers import (
     RentInput,
     ShopFrontSerializer,
 )
-from .tasks import practice_webhook
 
 CALENDAR_DAYS = 90
 
@@ -289,5 +289,5 @@ class PracticeBankView(CustomerView):
         proof = practice.pay(self.order)
         if outcome == "pay_silently":
             return Response(PracticeProofSerializer(nothing).data)
-        practice_webhook.apply_async(args=(self.order.order_number,), countdown=3, retry=False)
+        wake("rentals.tasks.practice_webhook", self.order.order_number)
         return Response(PracticeProofSerializer(proof).data)

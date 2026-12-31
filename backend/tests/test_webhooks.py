@@ -204,7 +204,7 @@ class TestFailures:
             calls.append(args)
             raise OperationalError("Connection refused")
 
-        monkeypatch.setattr("events.services.current_app.send_task", unreachable)
+        monkeypatch.setattr("common.queue.current_app.send_task", unreachable)
         member = make_member()
 
         for _ in range(2):

@@ -20,5 +20,5 @@ class CircuitBreaker:
         self.paused_until = time.monotonic() + self.pause_seconds
 
 
-# Nothing in a request may depend on Redis: see its two uses, rate limits and webhooks.
+# Nothing in a request may depend on Redis: see its uses, rate limits and live screens.
 redis_breaker = CircuitBreaker(pause_seconds=10)
