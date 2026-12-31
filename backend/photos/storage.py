@@ -1,4 +1,4 @@
-"""Pictures live in S3, or in anything that speaks the same language, such as MinIO or R2.
+"""Pictures live in S3, or in anything that speaks the same language, such as SeaweedFS or R2.
 
 Phones upload straight to it with an address that we sign. So a large file never passes
 through the API, and never holds one of its few threads.

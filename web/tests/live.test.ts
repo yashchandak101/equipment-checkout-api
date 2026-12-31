@@ -112,6 +112,7 @@ it("moves an item on the board as soon as the message arrives", () => {
     name: "Camera",
     category: "cameras",
     status: "CHECKED_OUT",
+    checkout_id: 41,
     due_at: "2026-06-10T12:00:00Z",
     holder: "Asha Mehta",
     is_mine: true,

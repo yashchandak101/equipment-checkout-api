@@ -16,7 +16,13 @@ function item(changes: Partial<Item>): Item {
     name: "Camera",
     category: "cameras",
   };
-  const here = { status: "AVAILABLE", due_at: null, holder: null, is_mine: false } as const;
+  const here = {
+    status: "AVAILABLE",
+    checkout_id: null,
+    due_at: null,
+    holder: null,
+    is_mine: false,
+  } as const;
   return { ...base, ...here, ...changes };
 }
 const out = (changes: Partial<Item> = {}) =>

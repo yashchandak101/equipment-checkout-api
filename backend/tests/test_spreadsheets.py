@@ -150,7 +150,7 @@ def test_the_dashboard_counts_what_each_person_may_see(manager):
 def test_the_board_shows_every_item_and_who_has_it():
     mine, theirs, free = make_asset(), make_asset(), make_asset()
     member = make_member()
-    make_checkout(mine, member)
+    checkout = make_checkout(mine, member)
     make_checkout(theirs, make_employee(full_name="Someone Else"))
     make_asset(company=make_company("other"))
 
@@ -164,6 +164,7 @@ def test_the_board_shows_every_item_and_who_has_it():
         free.pk: (False, None),
     }
     assert all(item["due_at"] for item in board["items"] if item["id"] != free.pk)
+    assert checkout.pk in {item["checkout_id"] for item in board["items"]}
 
 
 @pytest.mark.parametrize(

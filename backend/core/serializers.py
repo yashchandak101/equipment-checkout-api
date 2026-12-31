@@ -32,6 +32,7 @@ class LocationSerializer(serializers.ModelSerializer):
 
 
 class CurrentHolderSerializer(serializers.Serializer):
+    checkout_id = serializers.IntegerField(source="id")
     employee_code = serializers.CharField(source="employee.employee_code")
     full_name = serializers.CharField(source="employee.full_name")
     due_at = serializers.DateTimeField()
@@ -184,6 +185,7 @@ class BoardItemSerializer(serializers.Serializer):
     category = serializers.CharField(source="category__slug")
     status = serializers.ChoiceField(choices=Asset.Status.choices)
     due_at = serializers.DateTimeField(allow_null=True)
+    checkout_id = serializers.IntegerField(allow_null=True, help_text="For returning it.")
     is_mine = serializers.BooleanField(help_text="You have it.")
     holder = serializers.CharField(allow_null=True, help_text="Who has it.")
 

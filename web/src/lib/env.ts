@@ -14,7 +14,7 @@ export const env = {
   },
   /** Where browsers upload and load photos. */
   get photosUrl() {
-    return process.env.PHOTOS_URL ?? "http://localhost:9000";
+    return process.env.PHOTOS_URL ?? "http://localhost:8333";
   },
   /** This app's own address, for links on printed labels. */
   get webUrl() {

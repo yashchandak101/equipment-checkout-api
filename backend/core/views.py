@@ -331,6 +331,7 @@ class BoardView(APIView):
         still_out = CheckOut.objects.filter(asset=OuterRef("pk"), returned_at=None)
         assets = Asset.objects.filter(company_id=access.company_id)
         items = assets.annotate(
+            checkout_id=Subquery(still_out.values("pk")[:1]),
             due_at=Subquery(still_out.values("due_at")[:1]),
             # Everyone sees who has an item, because that's the person to ask for it. Who had
             # it before, and who booked it, is only for managers.
@@ -338,7 +339,8 @@ class BoardView(APIView):
             holder=Subquery(still_out.values("employee__full_name")[:1]),
         ).order_by("category__name", "asset_tag")
         fields = ["id", "asset_tag", "label_code", "name", "category__slug", "status"]
-        found = list(items.values(*fields, "due_at", "holder", "holder_id")[: self.MOST_ITEMS])
+        out = ["checkout_id", "due_at", "holder", "holder_id"]
+        found = list(items.values(*fields, *out)[: self.MOST_ITEMS])
         for item in found:
             item["is_mine"] = item["holder_id"] == access.person.pk
         board = {

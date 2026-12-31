@@ -144,11 +144,6 @@ function NextStep({ item, onCheckOut }: { item: Asset; onCheckOut: () => void })
   const [isReturning, setIsReturning] = useState(false);
   const isMine = item.current_holder?.employee_code === me.employee_code;
   const mayReturn = item.status === "CHECKED_OUT" && (isMine || can("act_for_others"));
-  const { data } = useInfiniteQuery({
-    ...queries.checkOuts({ open: true, asset_tag: item.asset_tag }),
-    select: rowsOf,
-    enabled: mayReturn,
-  });
   const repaired = useChange({
     run: (id: number) =>
       unwrap(api.POST("/api/v1/assets/{id}/finish-maintenance/", { params: { path: { id } } })),
@@ -170,18 +165,25 @@ function NextStep({ item, onCheckOut }: { item: Asset; onCheckOut: () => void })
       </Button>
     ) : null;
   }
-  const checkOut = data?.[0];
-  return mayReturn ? (
+  if (!mayReturn || !item.current_holder) {
+    return null;
+  }
+  const checkOut = {
+    id: item.current_holder.checkout_id,
+    asset_tag: item.asset_tag,
+    asset_name: item.name,
+  };
+  return (
     <>
-      <Button look="main" disabled={!checkOut} onClick={() => setIsReturning(true)}>
+      <Button look="main" onClick={() => setIsReturning(true)}>
         Return
       </Button>
       <ReturnDialog
-        checkOut={isReturning && checkOut ? checkOut : null}
+        checkOut={isReturning ? checkOut : null}
         onClose={() => setIsReturning(false)}
       />
     </>
-  ) : null;
+  );
 }
 
 function Detail({ name, children }: { name: string; children: ReactNode }) {
