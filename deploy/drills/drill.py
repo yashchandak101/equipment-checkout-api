@@ -32,8 +32,9 @@ SAVED = 'sum(tracking_positions_total{reader="%s"})'
 class Drill(NamedTuple):
     service: str
     alert: dict[str, str]
-    # What has to be nearly zero again afterwards.
-    caught_up: str
+    # What grows until the part is back, and has to be nearly zero again afterwards.
+    waiting: str
+    unit: str
     signal: str = "pause"
 
 
@@ -42,19 +43,23 @@ DRILLS = {
     "kafka": Drill(
         "kafka",
         {"alertname": "PromiseIsBreaking", "promise": "positions-are-accepted"},
-        caught_up="sum(tracking_lag)",
+        # The trackers keep them, and nobody can count what's in their pockets.
+        waiting="sum(tracking_lag)",
+        unit="reports wait in Kafka",
     ),
     # Only the history stands still.
     "cassandra": Drill(
         "cassandra",
         {"alertname": "PositionsAreStuck", "reader": "history"},
-        caught_up='sum(tracking_lag{reader="history"})',
+        waiting='sum(tracking_lag{reader="history"})',
+        unit="reports wait for the history",
     ),
     # Nobody sends webhooks any more, but check-outs go on.
     "worker": Drill(
         "worker",
         {"alertname": "SomethingIsDown", "job": "worker"},
-        caught_up="max(webhooks_lag_seconds)",
+        waiting="max(webhooks_lag_seconds)",
+        unit="seconds since the oldest webhook was due",
         signal="stop",
     ),
 }
@@ -168,6 +173,11 @@ def lost() -> float:
     return accepted - min(number(SAVED % "map") or 0, number(SAVED % "history") or 0)
 
 
+def has_caught_up(drill: Drill) -> bool:
+    left = number(drill.waiting)
+    return left is not None and left < 5
+
+
 def run(name: str) -> None:
     drill = DRILLS[name]
     print(f"--- {name} ---")
@@ -180,9 +190,10 @@ def run(name: str) -> None:
         try:
             wait_until("someone is called", lambda: is_ringing(drill.alert), 900)
             time.sleep(60)
+            print(f"{number(drill.waiting) or 0:6.0f}    {drill.unit}", flush=True)
         finally:
             compose("unpause" if drill.signal == "pause" else "start", drill.service)
-        wait_until("it caught up", lambda: (number(drill.caught_up) or 0) < 5, 900)
+        wait_until("it caught up", lambda: has_caught_up(drill), 900)
         wait_until("the alert is over", lambda: not is_ringing(drill.alert), 2700)
     if name != "worker":
         # The trackers go on all the time, so a few are always on their way.
