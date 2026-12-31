@@ -137,7 +137,8 @@ def find(memory: Json) -> None:
     status, answer = call("POST", f"{API}/api/v1/auth/token/refresh/", body)
     expect("whoever was signed in still is", status, 200)
     token = answer["access"]
-    expect("the item is there", call("GET", f"{API}/api/v1/assets/CHECK-1/", token=token)[0], 200)
+    items = call("GET", f"{API}/api/v1/assets/?search=CHECK-1", token=token)[1]["results"]
+    expect("the item is there", [item["asset_tag"] for item in items], ["CHECK-1"])
     expect("and the photo", has_photo(token, memory["checkout"]), True)
     wait_for("the old key of the tracker works", lambda: report(memory["tracker"]) == 202)
 

@@ -2,13 +2,27 @@
 # is a revert, and whoever changes something by hand sees it undone.
 #
 #   kubectl apply --namespace argocd --filename deploy/argocd/kitroom.yaml
+#
+# What it may do: install from this repository, and only into this namespace.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: kitroom
+spec:
+  sourceRepos: [https://github.com/yashchandak101/equipment-checkout-api]
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: kitroom
+  clusterResourceWhitelist:
+    - { group: "", kind: Namespace }
+---
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
   name: kitroom
-  finalizers: [resources-finalizer.argocd.argoproj.io]
+  finalizers: [resources-finalizer.argocd.argoproj.io/foreground]
 spec:
-  project: default
+  project: kitroom
   source:
     repoURL: https://github.com/yashchandak101/equipment-checkout-api
     path: deploy/helm/kitroom
