@@ -1,0 +1,12 @@
+# Written by Ansible.
+[Unit]
+Description=Every night
+
+[Timer]
+OnCalendar=*-*-* {{ backups_at }}:00 UTC
+RandomizedDelaySec=10min
+# If the server was off at that time, it catches up.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

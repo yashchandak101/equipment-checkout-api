@@ -1,0 +1,24 @@
+#!/bin/sh
+# Saves what nobody could make again: the database, the photos, and the passwords and keys. restic
+# encrypts all of it, and only stores what's new.
+set -eu
+set -a
+. /opt/kitroom/backups.env
+set +a
+folder=/opt/kitroom/backup
+
+restic cat config > /dev/null 2>&1 || restic init --quiet
+
+# The database comes first. A photo that's new since then does no harm, but one that the database
+# knows and nobody has would.
+mkdir -p "$folder/photos"
+kitroom exec --no-TTY db pg_dump --username postgres --format custom --compress 0 kitroom > "$folder/kitroom.dump.new"
+mv "$folder/kitroom.dump.new" "$folder/kitroom.dump"
+# The programs aren't root, so this folder has to be theirs.
+chown 1000:1000 "$folder/photos"
+kitroom run --rm --no-deps --volume "$folder/photos:/photos" api python manage.py copy_photos save /photos
+cp /opt/kitroom/secrets.env "$folder/"
+
+restic backup --quiet --host kitroom "$folder"
+restic forget --quiet --host kitroom --keep-daily 14 --keep-weekly 8 --keep-monthly 12 --prune
+restic snapshots --host kitroom --latest 1 --compact

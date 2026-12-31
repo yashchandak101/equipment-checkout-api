@@ -1,0 +1,7 @@
+#!/bin/sh
+# Docker Compose, with the right files. Some examples:
+#   sudo kitroom ps
+#   sudo kitroom logs --follow api
+#   sudo kitroom exec db psql --username postgres kitroom
+exec docker compose --file /opt/kitroom/source/deploy/server/compose.yml \
+  --env-file /opt/kitroom/settings.env --env-file /opt/kitroom/secrets.env "$@"

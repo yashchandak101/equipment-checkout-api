@@ -3,6 +3,7 @@ from io import BytesIO
 
 import pytest
 import urllib3
+from django.core.management import call_command
 from PIL import Image
 
 from companies.erase import erase_company
@@ -151,3 +152,22 @@ def test_erasing_a_company_erases_its_photos():
     assert files_of(member.company_id) == []
     assert files_of(other.company_id) == ["original"]
     assert CheckOut.objects.count() == 0
+
+
+def test_a_backup_has_every_photo_and_brings_them_back(tmp_path):
+    member = make_member()
+    kept, erased = upload(member), upload(member)
+    bring_back(member, [kept])
+    tasks.prepare_photo(kept)
+    before = storage.read(Photo.objects.get(pk=kept), "small")
+    call_command("copy_photos", "save", tmp_path)
+
+    storage.erase(f"{member.company_id}/{erased}/")
+    call_command("copy_photos", "save", tmp_path)
+    storage.erase("")
+    call_command("copy_photos", "load", tmp_path)
+
+    assert files_of(member.company_id) == ["large", "small"], "what was erased stays erased"
+    photo = Photo.objects.get(pk=kept)
+    answer = urllib3.request("GET", storage.address_of(photo, "small"))
+    assert (answer.data, answer.headers["Content-Type"]) == (before, "image/webp")

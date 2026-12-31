@@ -466,6 +466,16 @@ class TestPreparing:
         tell_gateways()
         assert [key for key, _ in quiet_kafka] == [str(tracker.pk)]
 
+    def test_after_a_backup_was_restored_every_tracker_is_told_again(
+        self, tracker, monkeypatch, quiet_kafka
+    ):
+        tell_gateways()
+        quiet_kafka.clear()
+        monkeypatch.setattr(kafka, "create_topics", lambda copies: [])
+        call_command("prepare_tracking", "--again")
+        tell_gateways()
+        assert [key for key, _ in quiet_kafka] == [str(tracker.pk)]
+
     def test_gives_up_and_says_why(self, monkeypatch):
         def fail(copies):
             raise OSError("nobody there")

@@ -1,7 +1,7 @@
 # The part of docker-compose.yml that watches the other parts.
 # Grafana is on http://localhost:3001, and needs no password there.
 x-monitoring: &monitoring
-  profiles: [full]
+  profiles: [full, monitoring]
   restart: unless-stopped
 
 services:
@@ -31,6 +31,7 @@ services:
       - --storage.tsdb.path=/prometheus
       - --storage.tsdb.retention.time=31d
     ports: ["127.0.0.1:9090:9090"]
+    secrets: [metrics-token]
     volumes:
       - ./prometheus:/etc/prometheus:ro
       - kitroom-prometheus:/prometheus
@@ -41,7 +42,7 @@ services:
     image: prom/alertmanager:v0.35.1
     ports: ["127.0.0.1:9093:9093"]
     volumes:
-      - ./alertmanager:/etc/alertmanager:ro
+      - ${ALERTMANAGER:-./alertmanager}:/etc/alertmanager:ro
 
   # Keeps logs.
   loki:
@@ -73,6 +74,10 @@ services:
     volumes:
       - ./alloy:/etc/alloy:ro
       - /var/run/docker.sock:/var/run/docker.sock:ro
+
+secrets:
+  metrics-token:
+    environment: METRICS_TOKEN
 
 volumes:
   kitroom-prometheus:

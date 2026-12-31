@@ -1,0 +1,19 @@
+kitroom_repository: https://github.com/yashchandak101/equipment-checkout-api
+# A branch, or a commit to stay on that one.
+kitroom_version: main
+
+# The live map. It needs about one gigabyte of memory.
+kitroom_tracking: true
+# Grafana, on http://localhost:3001 after: ssh -L 3001:localhost:3001 you@server
+# It needs about one gigabyte too.
+kitroom_monitoring: false
+# Every visitor can open a demo company, which is erased after a day.
+kitroom_demo_companies: true
+# From one address.
+kitroom_demos_per_hour: 5
+
+# Emails. With an empty user, it doesn't sign in.
+kitroom_smtp: {}
+
+# Only for tests: more lines for the top of the Caddyfile, such as local_certs.
+kitroom_caddy_options: ""

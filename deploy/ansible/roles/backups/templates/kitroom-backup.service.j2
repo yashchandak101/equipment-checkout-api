@@ -1,0 +1,13 @@
+# Written by Ansible.
+[Unit]
+Description=Saves Kitroom's database, photos and keys
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/kitroom-backup
+ExecStopPost=/usr/local/bin/kitroom-tell
+# Visitors come first.
+Nice=10
+IOSchedulingClass=idle

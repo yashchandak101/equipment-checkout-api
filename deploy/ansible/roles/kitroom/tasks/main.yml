@@ -1,0 +1,131 @@
+- name: A place for its settings
+  ansible.builtin.file:
+    path: /opt/kitroom
+    state: directory
+    mode: "0700"
+
+- name: Look for settings that worked before
+  ansible.builtin.slurp:
+    src: /opt/kitroom/settings.env.works
+  register: kitroom_before
+  failed_when: false
+  no_log: true
+
+- name: Get the programs
+  ansible.builtin.git:
+    repo: "{{ kitroom_repository }}"
+    dest: /opt/kitroom/source
+    version: "{{ kitroom_version }}"
+    force: true
+  register: kitroom_source
+
+- name: Make up passwords and keys, but only once
+  ansible.builtin.script: passwords.sh
+  args:
+    creates: /opt/kitroom/secrets.env
+
+- name: Write down the settings
+  ansible.builtin.template:
+    src: settings.env.j2
+    dest: /opt/kitroom/settings.env
+    mode: "0600"
+  vars:
+    kitroom_commit: "{{ kitroom_source.after }}"
+  register: kitroom_settings
+  no_log: true
+
+- name: A place for the settings of Alertmanager
+  ansible.builtin.file:
+    path: /opt/kitroom/alertmanager
+    state: directory
+    mode: "0755"
+
+- name: Say who hears about alarms
+  ansible.builtin.template:
+    src: alertmanager.yml.j2
+    dest: /opt/kitroom/alertmanager/alertmanager.yml
+    # Alertmanager isn't root, and only root can open the folder around this one.
+    mode: "0644"
+  no_log: true
+
+- name: Install a command that knows where everything is
+  ansible.builtin.copy:
+    src: kitroom
+    dest: /usr/local/bin/kitroom
+    mode: "0755"
+
+- name: Replace the programs
+  when: kitroom_source.changed or kitroom_settings.changed
+  block:
+    - name: Build the new version
+      ansible.builtin.command: kitroom build --quiet
+      changed_when: true
+
+    # Whatever is broken from the start is found here, while everyone still uses the old one.
+    - name: See whether it can start at all
+      ansible.builtin.command: >-
+        kitroom run --rm --no-deps api gunicorn --check-config --config config/gunicorn.py config.wsgi
+      changed_when: false
+
+    - name: Change the database, which the old version doesn't mind
+      ansible.builtin.command: kitroom run --rm migrate
+      changed_when: true
+
+    - name: Replace one program after the other
+      ansible.builtin.command: kitroom up --detach --wait --remove-orphans --quiet-pull
+      changed_when: true
+
+    - name: Remember that this works
+      ansible.builtin.copy:
+        src: /opt/kitroom/settings.env
+        dest: /opt/kitroom/settings.env.works
+        remote_src: true
+        mode: "0600"
+
+    - name: Forget versions that nobody needs any more
+      ansible.builtin.command: docker image prune --all --force --filter until=168h
+      changed_when: false
+  rescue:
+    - name: Go back to the settings that work
+      ansible.builtin.copy:
+        src: /opt/kitroom/settings.env.works
+        dest: /opt/kitroom/settings.env
+        remote_src: true
+        mode: "0600"
+      when: kitroom_before.content is defined
+
+    - name: Go back to the version that works
+      ansible.builtin.git:
+        repo: "{{ kitroom_repository }}"
+        dest: /opt/kitroom/source
+        version: "{{ kitroom_before.content | b64decode | regex_search('KITROOM_VERSION=(\\w+)', '\\1') | first }}"
+        force: true
+      when: kitroom_before.content is defined
+
+    - name: Let it run again, if it doesn't any more
+      ansible.builtin.command: kitroom up --detach --wait --remove-orphans --quiet-pull
+      changed_when: true
+      when: kitroom_before.content is defined
+
+    - name: Say so
+      ansible.builtin.fail:
+        msg: >-
+          The new version doesn't work, so
+          {{ 'the one before runs again' if kitroom_before.content is defined else 'nothing runs yet' }}.
+          What went wrong is above, or here: sudo kitroom logs
+
+- name: Start it, if someone has stopped it
+  ansible.builtin.command: kitroom up --detach --wait --remove-orphans --quiet-pull
+  register: kitroom_up
+  changed_when: kitroom_up.stderr is search('Started|Recreated')
+
+- name: Ask it from the outside. Does the domain lead to this server, and may 80 and 443 come in?
+  ansible.builtin.uri:
+    url: https://api.{{ kitroom_domain }}/api/v1/health/ready/
+    validate_certs: "{{ kitroom_caddy_options | length == 0 }}"
+  register: kitroom_answer
+  until: kitroom_answer.status == 200
+  retries: 20
+  delay: 3
+  become: false
+  delegate_to: localhost

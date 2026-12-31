@@ -1,0 +1,4 @@
+# Installs what Ubuntu has repaired since the server was made.
+server_upgrade: true
+# Building the web app takes more memory than a small server has. This lets it use the disk.
+server_swap_mb: 4096

@@ -25,3 +25,6 @@ celerybeat-schedule*
 .terraform/
 *.tfstate*
 *.tfvars
+
+# Ansible. It has your server's address and more.
+deploy/ansible/inventory.yml

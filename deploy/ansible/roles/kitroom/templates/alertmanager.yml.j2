@@ -1,0 +1,26 @@
+# Written by Ansible. It only runs with kitroom_monitoring.
+route:
+  receiver: {{ 'email' if kitroom_smtp.host is defined else 'nobody' }}
+  group_by: [alertname, promise]
+  group_wait: 30s
+  repeat_interval: 12h
+  routes:
+    - matchers: [severity = heartbeat]
+      receiver: nobody
+
+inhibit_rules:
+  - source_matchers: [alertname = PromiseIsBreaking]
+    target_matchers: [alertname = PromiseIsSlipping]
+    equal: [promise]
+
+receivers:
+  - name: nobody
+{% if kitroom_smtp.host is defined %}
+  - name: email
+    email_configs:
+      - to: {{ kitroom_email }}
+        from: {{ kitroom_smtp.sender | default('Kitroom <hello@' ~ kitroom_domain ~ '>') | to_json }}
+        smarthost: {{ kitroom_smtp.host }}:{{ kitroom_smtp.port | default(587) }}
+        auth_username: {{ kitroom_smtp.user | default('') | to_json }}
+        auth_password: {{ kitroom_smtp.password | default('') | to_json }}
+{% endif %}

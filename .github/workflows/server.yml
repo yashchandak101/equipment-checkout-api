@@ -1,0 +1,99 @@
+name: One server
+
+# Sets up this machine the way that Ansible sets up a real server. Then it updates it while people
+# work, and burns it down.
+on:
+  push:
+    branches: [main, platform]
+    paths: &paths
+      - deploy/ansible/**
+      - deploy/server/**
+      - deploy/check.py
+      - "*/Dockerfile"
+      - .github/workflows/server.yml
+  pull_request:
+    paths: *paths
+  schedule:
+    - cron: "43 3 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: server-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  server:
+    name: Set up, updated, burnt down and restored
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: deploy/ansible
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Ansible
+        run: pip install --quiet ansible-core ansible-lint && ansible-galaxy collection install --requirements-file requirements.yml
+      - run: ansible-lint --profile production
+      - name: This machine is the server
+        run: |
+          for name in "" api. live. trackers. photos.; do echo "127.0.0.1 ${name}kitroom.test"; done | sudo tee --append /etc/hosts
+          sudo git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          sudo git config --global --add safe.directory "$GITHUB_WORKSPACE/.git"
+          git checkout -B deployed
+          cat > inventory.yml <<END
+          kitroom:
+            hosts:
+              localhost:
+                ansible_connection: local
+            vars:
+              kitroom_domain: kitroom.test
+              kitroom_email: someone@example.com
+              kitroom_repository: $GITHUB_WORKSPACE
+              kitroom_version: deployed
+              kitroom_demos_per_hour: 1000
+              # Let's Encrypt can't reach this machine, so Caddy signs its own certificates.
+              kitroom_caddy_options: local_certs
+              server_upgrade: false
+          END
+      - run: ansible-playbook site.yml
+      - name: Everything works
+        run: python3 ../check.py --domain kitroom.test --remember /tmp/before.json
+      - name: Running it again changes nothing
+        run: |
+          ansible-playbook site.yml | tee /tmp/again.txt
+          grep -q "changed=0" /tmp/again.txt
+      - name: A new version, while people work
+        run: |
+          git -c user.name=test -c user.email=test@example.com commit --quiet --allow-empty --message "A new version"
+          python3 ../check.py --domain kitroom.test --while "ansible-playbook site.yml"
+      - name: Nobody notices a version that doesn't start
+        run: |
+          echo "raise SystemExit('This version is broken')" >> ../../backend/config/wsgi.py
+          git -c user.name=test -c user.email=test@example.com commit --quiet --all --message "A broken version"
+          python3 ../check.py --domain kitroom.test --while "sh -c '! ansible-playbook site.yml'"
+          git reset --quiet --hard HEAD~1
+      - name: A backup, which gets restored as a test
+        run: |
+          sudo systemctl start kitroom-backup.service kitroom-check-backup.service
+          sudo journalctl --unit kitroom-backup --unit kitroom-check-backup --no-pager --output cat
+      - name: The server burns down
+        run: |
+          sudo cp /opt/kitroom/backups.password /tmp/password && sudo chmod a+r /tmp/password
+          sudo kitroom down --volumes --timeout 5
+          sudo rm -rf /opt/kitroom /usr/local/bin/kitroom*
+          ! curl --silent --insecure https://kitroom.test
+      - name: A new one has everything from the last backup
+        run: |
+          ansible-playbook restore.yml --extra-vars "backups_password=$(cat /tmp/password)"
+          python3 ../check.py --domain kitroom.test --find /tmp/before.json
+      - if: failure()
+        run: |
+          sudo kitroom ps --all || true
+          sudo kitroom logs --tail 40 || true
+          sudo systemctl status kitroom-backup kitroom-check-backup --no-pager || true
+          free -m
+          df -h /

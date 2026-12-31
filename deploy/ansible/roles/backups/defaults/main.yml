@@ -1,0 +1,12 @@
+# Where they go. A folder on the same server burns with it, so better somewhere else, see
+# inventory.example.yml.
+backups_repository: /var/backups/kitroom
+# What restic needs to get there, as environment variables.
+backups_keys: {}
+# Every night at this time, in UTC. The first one of a week is also restored, as a test.
+backups_at: "02:30"
+# This address hears about every backup, and with /fail at the end if one didn't work. A service
+# such as healthchecks.io writes to you then, and also if it hears nothing at all.
+backups_ping: ""
+# Only for restore.yml. Otherwise the server makes one up.
+backups_password: ""

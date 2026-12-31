@@ -1,0 +1,36 @@
+#!/bin/sh
+# A backup that nobody has ever restored is only a hope. This puts the last one into a database next
+# to the real one, compares them, and throws it away again.
+set -eu
+set -a
+. /opt/kitroom/backups.env
+set +a
+folder=$(mktemp --directory /opt/kitroom/check.XXXXXX)
+clean_up() {
+  rm -rf "$folder"
+  kitroom exec --no-TTY db dropdb --username postgres --if-exists --force kitroom_check
+}
+trap clean_up EXIT
+
+restic check --quiet --read-data-subset 10%
+restic restore latest --quiet --host kitroom --target "$folder"
+saved=$folder/opt/kitroom/backup
+
+kitroom exec --no-TTY db createdb --username postgres --owner kitroom kitroom_check
+kitroom exec --no-TTY db pg_restore --username postgres --dbname kitroom_check --exit-on-error < "$saved/kitroom.dump"
+
+ask() { kitroom exec --no-TTY db psql --username postgres --tuples-only --no-align --command "$2" "$1"; }
+for table in companies_company core_asset core_checkout; do
+  then=$(ask kitroom_check "SELECT count(*) FROM $table")
+  now=$(ask kitroom "SELECT count(*) FROM $table")
+  echo "$table: $then in the backup, $now now"
+  [ "$then" -gt 0 ] || [ "$now" -eq 0 ] || { echo "The backup has none." >&2; exit 1; }
+done
+
+photos=$(ask kitroom_check "SELECT count(*) FROM photos_photo WHERE status = 'READY'")
+files=$(find "$saved/photos" -type f -name small | wc -l)
+echo "photos: the database knows $photos, and the backup has $files"
+[ "$files" -ge "$photos" ] || { echo "Some are missing." >&2; exit 1; }
+
+find "$saved/kitroom.dump" -mmin -2880 | grep -q . || { echo "It's older than two days." >&2; exit 1; }
+echo "The last backup is good."

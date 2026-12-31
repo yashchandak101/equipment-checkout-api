@@ -1,0 +1,10 @@
+# Makes a fresh Ubuntu server run Kitroom, or brings one up to date. It can run as often as you
+# like: whatever is right already stays as it is.
+#   ansible-playbook site.yml
+- name: One server with everything
+  hosts: kitroom
+  become: true
+  roles:
+    - server
+    - kitroom
+    - backups

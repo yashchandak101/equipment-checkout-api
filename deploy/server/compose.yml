@@ -1,0 +1,246 @@
+# Kitroom on one server, with HTTPS and passwords of its own. Ansible puts it there, see
+# docs/operations/deploy.md. The settings are in /opt/kitroom on the server.
+#
+# Only Caddy can be reached from the outside. It gets the certificates by itself.
+name: kitroom
+include:
+  - ../monitoring/compose.yml
+
+x-ours: &ours
+  restart: unless-stopped
+  # Nobody can change the program, and nobody can become root.
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  # It may finish what it's doing before the new version takes over.
+  stop_grace_period: 45s
+  mem_limit: 512m
+
+x-api: &api
+  <<: *ours
+  build: ../../backend
+  image: kitroom-api:${KITROOM_VERSION}
+  environment: &api-settings
+    DJANGO_ALLOWED_HOSTS: api.${DOMAIN},live.${DOMAIN},api,live
+    DJANGO_ENFORCE_HTTPS: "1"
+    DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY}
+    WEBHOOK_SIGNING_KEY: ${WEBHOOK_SIGNING_KEY}
+    SECRETS_KEYS: ${SECRETS_KEYS}
+    METRICS_TOKEN: ${METRICS_TOKEN}
+    # Caddy adds the visitor's address.
+    TRUSTED_PROXIES: "1"
+    WEB_URL: https://${DOMAIN}
+    PUBLIC_API_URL: https://api.${DOMAIN}
+    GATEWAY_URL: https://trackers.${DOMAIN}
+    DEMO_COMPANIES: ${DEMO_COMPANIES}
+    DEMOS_PER_HOUR: ${DEMOS_PER_HOUR}
+    EMAIL_HOST: ${EMAIL_HOST}
+    EMAIL_PORT: ${EMAIL_PORT}
+    EMAIL_USER: ${EMAIL_USER}
+    EMAIL_PASSWORD: ${EMAIL_PASSWORD}
+    EMAIL_FROM: ${EMAIL_FROM}
+    POSTGRES_HOST: db
+    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    REDIS_URL: redis://redis:6379
+    KAFKA_SERVERS: ${KAFKA_SERVERS}
+    PHOTOS_BUCKET: kitroom-photos
+    S3_ENDPOINT_URL: http://storage:8333
+    S3_PUBLIC_URL: https://photos.${DOMAIN}
+    AWS_ACCESS_KEY_ID: ${STORAGE_USER}
+    AWS_SECRET_ACCESS_KEY: ${STORAGE_PASSWORD}
+    OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT}
+    LOG_FORMAT: json
+  depends_on: &data
+    db:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+
+x-background: &background
+  <<: *api
+  healthcheck:
+    disable: true
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN}
+      CERTIFICATE_EMAIL: ${CERTIFICATE_EMAIL}
+      CADDY_OPTIONS: ${CADDY_OPTIONS}
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:2019/config/"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  web:
+    <<: *ours
+    build: ../../web
+    image: kitroom-web:${KITROOM_VERSION}
+    environment:
+      # Through Caddy, because it waits while the API is replaced.
+      API_URL: http://caddy:8000
+      PUBLIC_API_URL: https://api.${DOMAIN}
+      LIVE_URL: wss://live.${DOMAIN}/ws/live/
+      WEB_URL: https://${DOMAIN}
+      PHOTOS_URL: https://photos.${DOMAIN}
+    tmpfs: ["/tmp", "/app/.next/cache:mode=1777"]
+
+  api:
+    <<: *api
+    mem_limit: 1g
+
+  live:
+    <<: *background
+    command: uvicorn config.asgi:application --host 0.0.0.0 --port 8001 --timeout-graceful-shutdown 20
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('localhost', 8001), 3)"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+
+  worker:
+    <<: *background
+    command: celery -A config worker --queues quick,slow --concurrency 4
+    environment:
+      <<: *api-settings
+      WORKER_METRICS_PORT: "9100"
+    stop_grace_period: 120s
+    mem_limit: 1g
+
+  scheduler:
+    <<: *background
+    command: celery -A config beat --schedule /tmp/schedule
+
+  # Runs before the others get a new version: kitroom run --rm migrate
+  migrate:
+    <<: *background
+    profiles: [setup]
+    restart: "no"
+    command: >-
+      sh -c "python manage.py migrate --noinput
+      && python manage.py prepare_tracking
+      && python manage.py create_photo_bucket"
+    depends_on:
+      <<: *data
+      storage:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+        required: false
+
+  gateway:
+    <<: *ours
+    profiles: [tracking]
+    build: ../../gateway
+    image: kitroom-gateway:${KITROOM_VERSION}
+    environment:
+      KAFKA_SERVERS: ${KAFKA_SERVERS}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT}
+    mem_limit: 256m
+
+  positions-map:
+    <<: *background
+    profiles: [tracking]
+    command: python manage.py consume_positions map
+    environment: &consumer-settings
+      <<: *api-settings
+      CONSUMER_METRICS_PORT: "9100"
+
+  positions-history:
+    <<: *background
+    profiles: [tracking]
+    command: python manage.py consume_positions history
+    environment: *consumer-settings
+
+  demo-trackers:
+    <<: *background
+    profiles: [tracking]
+    command: python manage.py simulate_trackers --gateway http://gateway:8080
+
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    # It writes down every question that takes longer than half a second.
+    command: postgres -c shared_buffers=256MB -c max_connections=200 -c log_min_duration_statement=500
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD}
+      # For the role of the programs, which roles.sql creates.
+      KITROOM_PASSWORD: ${POSTGRES_PASSWORD}
+    shm_size: 256m
+    stop_grace_period: 60s
+    volumes:
+      - db:/var/lib/postgresql/data
+      - ../postgres/roles.sql:/docker-entrypoint-initdb.d/roles.sql:ro
+    healthcheck:
+      # Over the network, because the server that runs roles.sql first only listens locally.
+      test: ["CMD-SHELL", "pg_isready --host $$(hostname) --username kitroom --dbname kitroom"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+
+  # Jobs wait in here, so it writes them down.
+  redis:
+    image: redis:7
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+    volumes: ["redis:/data"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  storage:
+    image: chrislusf/seaweedfs:4.48
+    restart: unless-stopped
+    command: mini -dir=/data
+    environment:
+      AWS_ACCESS_KEY_ID: ${STORAGE_USER}
+      AWS_SECRET_ACCESS_KEY: ${STORAGE_PASSWORD}
+    volumes: ["photos:/data"]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:8333/healthz"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+
+  kafka:
+    image: apache/kafka:4.3.2
+    restart: unless-stopped
+    profiles: [tracking]
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      # There's only one server, so there can only be one copy.
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_HEAP_OPTS: -Xms384m -Xmx384m
+    volumes: ["kafka:/var/lib/kafka/data"]
+    healthcheck:
+      test: ["CMD", "nc", "-z", "localhost", "9092"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+
+volumes:
+  certificates:
+  db:
+  redis:
+  photos:
+  kafka:

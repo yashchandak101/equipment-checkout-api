@@ -1,0 +1,83 @@
+- name: Install what Ubuntu has repaired
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 3600
+    upgrade: "{{ 'dist' if server_upgrade else 'no' }}"
+
+- name: Look for Docker
+  ansible.builtin.command: docker compose version
+  register: server_docker
+  changed_when: false
+  failed_when: false
+
+- name: Install tools
+  ansible.builtin.apt:
+    name: [git, openssl, restic, ufw, unattended-upgrades]
+
+- name: Install Docker
+  ansible.builtin.apt:
+    name: [docker.io, docker-buildx, docker-compose-v2]
+  when: server_docker.rc != 0
+
+- name: Start Docker with the server
+  ansible.builtin.systemd_service:
+    name: docker
+    state: started
+    enabled: true
+
+# --- Safety -------------------------------------------------------------------------------------
+
+- name: Install security updates every night, and restart if they need it
+  ansible.builtin.copy:
+    dest: /etc/apt/apt.conf.d/52kitroom
+    mode: "0644"
+    content: |
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+      Unattended-Upgrade::Automatic-Reboot "true";
+      Unattended-Upgrade::Automatic-Reboot-Time "03:30";
+
+# Docker opens 80 and 443 for Caddy by itself. Nothing else may come in, except SSH.
+- name: Let people in through SSH
+  community.general.ufw:
+    rule: limit
+    name: OpenSSH
+
+- name: Keep everyone else out
+  community.general.ufw:
+    state: enabled
+    policy: deny
+    direction: incoming
+
+- name: Look for a key that can sign in
+  ansible.builtin.stat:
+    path: "~{{ ansible_user | default(ansible_user_id) }}/.ssh/authorized_keys"
+  register: server_keys
+
+- name: Nobody signs in with a password
+  ansible.builtin.copy:
+    dest: /etc/ssh/sshd_config.d/10-kitroom.conf
+    mode: "0644"
+    content: |
+      PasswordAuthentication no
+      PermitRootLogin prohibit-password
+  # Without a key, that would lock you out.
+  when: server_keys.stat.exists and server_keys.stat.size > 0
+  notify: Restart SSH
+
+# --- Memory -------------------------------------------------------------------------------------
+
+- name: Make a file that can stand in for memory
+  ansible.builtin.command: "{{ item }}"
+  args:
+    creates: "{{ '/swapfile.ready' if item is search('mkswap') else '/swapfile' }}"
+  loop:
+    - fallocate --length {{ server_swap_mb }}MiB /swapfile
+    - sh -c "chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile && touch /swapfile.ready"
+  when: ansible_facts.swaptotal_mb == 0
+
+- name: Use it after every start
+  ansible.builtin.lineinfile:
+    path: /etc/fstab
+    line: /swapfile none swap sw 0 0
+  when: ansible_facts.swaptotal_mb == 0

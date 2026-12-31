@@ -1,0 +1,58 @@
+- name: A place that only root can open
+  ansible.builtin.file:
+    path: /opt/kitroom
+    state: directory
+    mode: "0700"
+
+- name: Keep the password that you know
+  ansible.builtin.copy:
+    content: "{{ backups_password }}\n"
+    dest: /opt/kitroom/backups.password
+    mode: "0600"
+  when: backups_password | length > 0
+  no_log: true
+
+- name: Or make one up, once
+  ansible.builtin.shell: umask 077 && openssl rand -hex 24 > /opt/kitroom/backups.password
+  args:
+    creates: /opt/kitroom/backups.password
+
+- name: Say where backups go
+  ansible.builtin.template:
+    src: backups.env.j2
+    dest: /opt/kitroom/backups.env
+    mode: "0600"
+  no_log: true
+
+- name: Install the commands
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: /usr/local/bin/{{ item }}
+    mode: "0755"
+  loop: [kitroom-backup, kitroom-restore, kitroom-check-backup, kitroom-tell]
+
+- name: Install the services that run them
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: /etc/systemd/system/{{ item }}
+    mode: "0644"
+  loop:
+    - kitroom-backup.service
+    - kitroom-backup.timer
+    - kitroom-check-backup.service
+    - kitroom-check-backup.timer
+  notify: Read the services again
+
+- name: Let them run from now on
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    state: started
+    enabled: true
+    daemon_reload: true
+  loop: [kitroom-backup.timer, kitroom-check-backup.timer]
+
+- name: What only you can do
+  ansible.builtin.debug:
+    msg: >-
+      Without the password in /opt/kitroom/backups.password, nobody can read the backups, and it
+      burns with the server. Copy it to a safe place, such as your password manager.

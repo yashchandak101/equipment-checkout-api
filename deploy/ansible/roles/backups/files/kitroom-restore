@@ -1,0 +1,35 @@
+#!/bin/sh
+# Brings back what kitroom-backup has saved.
+#   sudo kitroom-restore keys         The passwords and keys, for a new server.
+#   sudo kitroom-restore everything   The database and the photos. What's there now is gone then.
+# The last backup, or another one: sudo kitroom-restore everything 4bba301e
+set -eu
+set -a
+. /opt/kitroom/backups.env
+set +a
+what=${1:?keys or everything}
+folder=/opt/kitroom/backup
+
+restic restore "${2:-latest}" --quiet --host kitroom --target /
+
+case $what in
+  keys)
+    cp "$folder/secrets.env" /opt/kitroom/secrets.env
+    ;;
+  everything)
+    # Only what has data keeps running.
+    kitroom stop $(kitroom config --services | grep -vxE 'db|redis|storage|kafka')
+    kitroom exec --no-TTY db dropdb --username postgres --force kitroom
+    kitroom exec --no-TTY db createdb --username postgres --owner kitroom kitroom
+    kitroom exec --no-TTY db pg_restore --username postgres --dbname kitroom --exit-on-error < "$folder/kitroom.dump"
+    kitroom run --rm --no-deps --volume "$folder/photos:/photos" api python manage.py copy_photos load /photos
+    # The backup may be older than the programs, and Kafka may never have heard of its trackers.
+    kitroom run --rm migrate
+    kitroom run --rm --no-deps api python manage.py prepare_tracking --again
+    kitroom up --detach --wait
+    ;;
+  *)
+    echo "keys or everything?" >&2
+    exit 1
+    ;;
+esac

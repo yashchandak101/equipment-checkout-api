@@ -11,11 +11,14 @@ alerting:
         - targets: [alertmanager:9093]
 
 scrape_configs:
-  # On a real server, this one needs a token: see METRICS_TOKEN in backend/.env.example.
+  # Everyone can reach these two, so outside of debug mode they want the token.
   - job_name: api
+    authorization: &token
+      credentials_file: /run/secrets/metrics-token
     static_configs:
       - targets: [api:8000]
   - job_name: live
+    authorization: *token
     static_configs:
       - targets: [live:8001]
   - job_name: worker
@@ -30,13 +33,16 @@ scrape_configs:
   - job_name: gateway
     static_configs:
       - targets: [gateway:8080]
-  # This address has numbers for every queue, and not only for all of them together.
+  # This address has numbers for every queue, and not only for all of them together. Without
+  # RabbitMQ there's no such name, and then there's nobody to ask.
   - job_name: rabbitmq
     metrics_path: /metrics/detailed
     params:
       family: [queue_coarse_metrics]
-    static_configs:
-      - targets: [rabbitmq:15692]
+    dns_sd_configs:
+      - names: [rabbitmq]
+        type: A
+        port: 15692
   # Whoever watches has to be watched too.
   - job_name: prometheus
     static_configs:

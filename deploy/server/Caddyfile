@@ -1,0 +1,47 @@
+# The way in. Caddy gets a certificate for every address here, and renews it.
+{
+	email {$CERTIFICATE_EMAIL}
+	{$CADDY_OPTIONS}
+}
+
+# While a program is replaced by a new version, nobody answers for a few seconds. Requests wait
+# here until someone does, so visitors only see that it takes a moment longer.
+(patiently) {
+	reverse_proxy {args[0]} {
+		lb_try_duration 60s
+		lb_try_interval 250ms
+	}
+}
+
+{$DOMAIN} {
+	encode zstd gzip
+	import patiently web:3000
+}
+
+api.{$DOMAIN} {
+	encode zstd gzip
+	import patiently api:8000
+}
+
+live.{$DOMAIN} {
+	import patiently live:8001
+}
+
+trackers.{$DOMAIN} {
+	import patiently gateway:8080
+}
+
+photos.{$DOMAIN} {
+	import patiently storage:8333
+}
+
+# The web app asks the API through here, for the same reason. It already says who's asking.
+http://:8000 {
+	reverse_proxy api:8000 {
+		lb_try_duration 60s
+		lb_try_interval 250ms
+		header_up Host api
+		header_up X-Forwarded-For {header.X-Forwarded-For}
+		header_up X-Forwarded-Proto {header.X-Forwarded-Proto}
+	}
+}

@@ -1,0 +1,12 @@
+# Written by Ansible.
+[Unit]
+Description=Restores Kitroom's last backup, to see whether it's any good
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/kitroom-check-backup
+ExecStopPost=/usr/local/bin/kitroom-tell
+Nice=10
+IOSchedulingClass=idle

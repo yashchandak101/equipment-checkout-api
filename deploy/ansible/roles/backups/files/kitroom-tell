@@ -1,0 +1,6 @@
+#!/bin/sh
+# systemd starts this after every backup, whether it worked or not.
+. /opt/kitroom/backups.env
+[ -n "$PING" ] || exit 0
+[ "$SERVICE_RESULT" = success ] || PING="$PING/fail"
+curl --silent --show-error --fail --retry 5 --max-time 10 --output /dev/null "$PING"

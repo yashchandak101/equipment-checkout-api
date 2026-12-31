@@ -1,0 +1,34 @@
+# The server is gone. This makes a new one with everything from the last backup:
+#   ansible-playbook restore.yml
+# It asks for the password of the backups. The old server had it in /opt/kitroom/backups.password,
+# and hopefully you have it somewhere else too.
+- name: Everything from the last backup
+  hosts: kitroom
+  become: true
+  vars_prompt:
+    - name: backups_password
+      prompt: The password of the backups
+      private: true
+  pre_tasks:
+    - name: Look whether there's something already
+      ansible.builtin.stat:
+        path: /opt/kitroom/secrets.env
+      register: secrets
+    - name: Only on a server without Kitroom, so nothing gets lost
+      ansible.builtin.assert:
+        that: not secrets.stat.exists
+        fail_msg: Kitroom is here already. To go back to a backup on this server, run kitroom-restore there.
+  roles:
+    - server
+    - backups
+  tasks:
+    - name: Bring back the passwords and keys
+      ansible.builtin.command: kitroom-restore keys
+      args:
+        creates: /opt/kitroom/secrets.env
+    - name: Install Kitroom with them
+      ansible.builtin.include_role:
+        name: kitroom
+    - name: Bring back the data and the photos
+      ansible.builtin.command: kitroom-restore everything
+      changed_when: true

@@ -1,0 +1,24 @@
+# Copy this to inventory.yml, which Git ignores. The domain, and everything in front of it, has to
+# lead to the server first: two records, for kitroom.example.com and *.kitroom.example.com
+kitroom:
+  hosts:
+    kitroom.example.com:
+      ansible_host: 203.0.113.7
+      ansible_user: ubuntu
+  vars:
+    kitroom_domain: kitroom.example.com
+    # Let's Encrypt writes to it if a certificate can't be renewed.
+    kitroom_email: you@example.com
+
+    # Without these, nobody can sign up, but everyone can open a demo company.
+    kitroom_smtp:
+      host: smtp.example.com
+      user: you
+      password: "{{ lookup('env', 'SMTP_PASSWORD') }}"
+
+    # Another place, because a backup on the same server burns with it. Anything that restic can
+    # use: https://restic.readthedocs.io/en/stable/030_preparing_a_new_repo.html
+    # backups_repository: s3:https://s3.eu-central-003.backblazeb2.com/your-bucket
+    # backups_keys:
+    #   AWS_ACCESS_KEY_ID: "{{ lookup('env', 'BACKUP_KEY_ID') }}"
+    #   AWS_SECRET_ACCESS_KEY: "{{ lookup('env', 'BACKUP_KEY') }}"

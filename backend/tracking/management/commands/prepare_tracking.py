@@ -18,8 +18,13 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser: Any) -> None:
         parser.add_argument("--wait", type=int, default=60, help="Seconds, for a slow start")
+        parser.add_argument(
+            "--again",
+            action="store_true",
+            help="Tells the gateways about every tracker again, such as after restoring a backup",
+        )
 
-    def handle(self, *args: Any, wait: int, **options: Any) -> None:
+    def handle(self, *args: Any, wait: int, again: bool, **options: Any) -> None:
         if not kafka.is_configured():
             self.stdout.write("There's no Kafka, so there's nothing to prepare.")
             return
@@ -28,7 +33,7 @@ class Command(BaseCommand):
             "Kafka", lambda: kafka.create_topics(copies=settings.KAFKA_COPIES), deadline
         )
         with for_all_companies():
-            if kafka.TRACKERS in created:
+            if again or kafka.TRACKERS in created:
                 # This Kafka is new, and maybe it replaces another one. The gateways only know
                 # what's in there, so they'd refuse every tracker that we announced before.
                 Tracker.objects.update(is_announced=False)
