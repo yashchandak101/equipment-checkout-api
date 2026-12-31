@@ -44,6 +44,7 @@ function CompanySection() {
   const [items, setItems] = useState(me.company.items_per_person);
   const [days, setDays] = useState(me.company.longest_loan_days);
   const [monthlyReport, setMonthlyReport] = useState(me.company.monthly_report);
+  const [predictsLate, setPredictsLate] = useState(me.company.predicts_late);
   const save = useChange({
     run: (body: Schemas["PatchedCompanyRequest"]) =>
       unwrap(api.PATCH("/api/v1/company/", { body })),
@@ -59,6 +60,7 @@ function CompanySection() {
       items_per_person: items,
       longest_loan_days: days,
       monthly_report: monthlyReport,
+      predicts_late: predictsLate,
     });
   }
   return (
@@ -125,6 +127,11 @@ function CompanySection() {
           label="Email managers the numbers of the last month, on the first of every month."
           checked={monthlyReport}
           onChange={(event) => setMonthlyReport(event.target.checked)}
+        />
+        <Checkbox
+          label="Tell managers what will probably come back late. It learns from your own check-outs, and nobody else's."
+          checked={predictsLate}
+          onChange={(event) => setPredictsLate(event.target.checked)}
         />
         <FormError>{save.isError && messageOf(save.error)}</FormError>
         <div>

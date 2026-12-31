@@ -303,6 +303,7 @@ class TestTheApi:
         """A new address fails this until it's in a list above, or has a reason here."""
         own_tests = {"asset-history", "board", "dashboard", "asset-export", "search", "map"}
         own_tests |= {"month-report", "use-report", "product-report", "workbook-list"}
+        own_tests.add("late-warnings")
         only_about_the_caller = {
             "me",
             "company",

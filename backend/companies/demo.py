@@ -15,6 +15,7 @@ from django.utils import timezone
 from django.utils.text import slugify
 
 from common.ids import uuid7_at
+from common.queue import wake
 from core.models import Asset, Category, CheckOut, Employee, Location, Reservation
 from core.shapes import shape_for
 from events.models import Event
@@ -51,6 +52,8 @@ THINGS = {
     "Vehicles": ["Survey van", "Camera car"],
 }
 NOTES = ["", "", "", "", "Works fine.", "Battery was low.", "Small scratch on the body."]
+# How often each of the members brings something back late. Some people are like that.
+HABITS = [0.03, 0.06, 0.1, 0.14, 0.3, 0.5]
 
 
 class Story:
@@ -59,6 +62,7 @@ class Story:
     def __init__(self, company: Company, people: list[Employee], assets: list[Asset]) -> None:
         self.company, self.people, self.assets = company, people, assets
         self.chance = random.Random(company.pk)  # noqa: S311
+        self.habits = dict(zip(people[2:], self.chance.sample(HABITS, len(HABITS)), strict=True))
         self.now = timezone.now()
         self.checkouts: list[tuple[CheckOut, Asset, Employee]] = []
 
@@ -91,9 +95,9 @@ class Story:
             if moment > self.now:
                 return
             person = self.chance.choice(self.people[2:])
-            due = self.at_hour(18, moment + timedelta(days=self.chance.choice([1, 2, 3, 5, 7])))
-            share = self.chance.choice([0.5, 0.8, 0.9, 1, 1.3])
-            back = self.during_work(moment + (due - moment) * share)
+            days = self.chance.choice([1, 2, 3, 5, 7])
+            due = self.at_hour(18, moment + timedelta(days=days))
+            back = self.comes_back(person, moment, due, days)
             is_back = back < self.now
             if not is_back and self.holding(person) >= 3:  # Room for a visitor to take more.
                 return
@@ -108,6 +112,14 @@ class Story:
             )
             self.checkouts.append((checkout, asset, person))
             moment = back
+
+    def comes_back(self, person: Employee, start: datetime, due: datetime, days: int) -> datetime:
+        """The longer someone has it, the easier it's forgotten."""
+        if self.chance.random() < self.habits[person] * (1.5 if days >= 5 else 0.9):
+            late = timedelta(hours=1, days=self.chance.expovariate(0.8))
+            return self.during_work(due + late)
+        in_time = self.during_work(start + (due - start) * self.chance.choice([0.5, 0.8, 0.9, 1]))
+        return min(in_time, due)
 
     def send_someone_out(self, vehicles: list[Asset]) -> None:
         """Most of the time, one of them is out anyway. The map needs something that moves."""
@@ -195,7 +207,9 @@ def create_demo_company(
         name=name,
         slug="-".join(filter(None, [slugify(name), unique])),
         erase_after=timezone.now() + KEEP_FOR if temporary else None,
+        predicts_late=True,
     )
+    transaction.on_commit(lambda: wake("predictions.tasks.learn_from", str(company.pk)))
     with for_company(company.pk):
         return fill(company, password)
 

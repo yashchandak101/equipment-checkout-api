@@ -92,6 +92,11 @@ export function queriesFor(client: Client<paths>) {
       pages(["check-outs", query], (cursor) =>
         unwrap(client.GET("/api/v1/checkouts/", { params: { query: { ...query, cursor } } })),
       ),
+    lateWarnings: () =>
+      queryOptions({
+        queryKey: ["check-outs", "late-warnings"],
+        queryFn: () => unwrap(client.GET("/api/v1/predictions/late/")),
+      }),
     bookings: (query: Filters<"reservations_list">) =>
       pages(["bookings", query], (cursor) =>
         unwrap(client.GET("/api/v1/reservations/", { params: { query: { ...query, cursor } } })),

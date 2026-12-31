@@ -11,6 +11,7 @@ from django.core import mail
 from django.core.cache import cache
 from django.utils import timezone
 from openpyxl import load_workbook
+from redis.exceptions import RedisError
 
 from common import storage
 from common.breaker import redis_breaker
@@ -249,9 +250,9 @@ class TestRemembering:
         make_checkout(an_old_asset(), make_employee())
 
         def hang(*args):
-            raise services.RedisError
+            raise RedisError
 
-        monkeypatch.setattr(services.cache, "get_or_set", hang)
+        monkeypatch.setattr(cache, "get_or_set", hang)
         assert len(manager.get("/api/v1/reports/use/").json()["busiest"]) == 1
         assert redis_breaker.is_paused
         assert len(manager.get("/api/v1/reports/use/").json()["busiest"]) == 1

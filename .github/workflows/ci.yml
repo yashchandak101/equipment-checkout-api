@@ -42,7 +42,7 @@ jobs:
       AWS_ACCESS_KEY_ID: kitroom
       AWS_SECRET_ACCESS_KEY: kitroom-photos
       SEARCH_URL: http://localhost:9200
-      KAFKA_SERVERS: localhost:29092
+      KAFKA_SERVERS: 127.0.0.1:29092
       CASSANDRA_HOSTS: localhost
     steps:
       - uses: actions/checkout@v7

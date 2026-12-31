@@ -1802,6 +1802,29 @@ paths:
               schema:
                 $ref: '#/components/schemas/PracticeProof'
           description: ''
+  /api/v1/predictions/late/:
+    get:
+      operationId: predictions_late_retrieve
+      description: What's due in the next seven days and will probably come back late,
+        and why.
+      tags:
+      - predictions
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LateWarnings'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A rule refused this. `code` says which one.
   /api/v1/products/:
     get:
       operationId: products_list
@@ -4119,6 +4142,24 @@ components:
           format: int64
           default: 0
           minimum: 0
+    ClueEnum:
+      enum:
+      - holder_late
+      - item_late
+      - category_late
+      - days
+      - is_due_on_weekend
+      - holding
+      - still_out
+      type: string
+      description: |-
+        * `holder_late` - holder_late
+        * `item_late` - item_late
+        * `category_late` - category_late
+        * `days` - days
+        * `is_due_on_weekend` - is_due_on_weekend
+        * `holding` - holding
+        * `still_out` - still_out
     Company:
       type: object
       properties:
@@ -4146,6 +4187,10 @@ components:
           type: boolean
           description: On the first of the month, managers get an email about the
             last one.
+        predicts_late:
+          type: boolean
+          description: Managers see who will probably bring something back late, and
+            why.
         demo_ends_at:
           type: string
           format: date-time
@@ -4158,6 +4203,7 @@ components:
       - longest_loan_days
       - monthly_report
       - name
+      - predicts_late
       - slug
       - timezone
     ContentTypeEnum:
@@ -4791,6 +4837,115 @@ components:
       - id
       - name
       - share
+    LateTest:
+      type: object
+      description: How it did on the newest check-outs, which it hadn't seen.
+      properties:
+        learned_from:
+          type: integer
+        tested_on:
+          type: integer
+        late:
+          type: integer
+          description: How many of the tested ones came back late.
+        uses:
+          allOf:
+          - $ref: '#/components/schemas/UsesEnum'
+          description: |-
+            The rule is: as often as this person was late before. It stays if the model isn't better.
+
+            * `model` - model
+            * `rule` - rule
+        model:
+          $ref: '#/components/schemas/Marks'
+        rule:
+          $ref: '#/components/schemas/Marks'
+        trees:
+          allOf:
+          - $ref: '#/components/schemas/Marks'
+          description: A model that nobody can explain, to compare with.
+      required:
+      - late
+      - learned_from
+      - model
+      - rule
+      - tested_on
+      - trees
+      - uses
+    LateWarning:
+      type: object
+      properties:
+        id:
+          type: integer
+          description: The number of the check-out.
+        asset_id:
+          type: integer
+        asset_tag:
+          type: string
+        asset_name:
+          type: string
+        holder:
+          type: string
+        email:
+          type: string
+          description: Empty without the permission to manage people.
+        is_customer:
+          type: boolean
+        due_at:
+          type: string
+          format: date-time
+        chance:
+          type: number
+          format: double
+        reasons:
+          type: array
+          items:
+            $ref: '#/components/schemas/Reason'
+          description: At most three, the strongest first.
+        next_booking:
+          allOf:
+          - $ref: '#/components/schemas/NextBooking'
+          nullable: true
+          description: Someone who needs it at most two days after it's due.
+      required:
+      - asset_id
+      - asset_name
+      - asset_tag
+      - chance
+      - due_at
+      - email
+      - holder
+      - id
+      - is_customer
+      - next_booking
+      - reasons
+    LateWarnings:
+      type: object
+      properties:
+        counted_at:
+          type: string
+          format: date-time
+          description: At most ten minutes ago.
+        usual:
+          type: number
+          format: double
+          nullable: true
+          description: The share of all check-outs that came back late.
+        test:
+          allOf:
+          - $ref: '#/components/schemas/LateTest'
+          nullable: true
+          description: Empty as long as there's too little to learn from.
+        checkouts:
+          type: array
+          items:
+            $ref: '#/components/schemas/LateWarning'
+          description: At most 20, the likeliest first.
+      required:
+      - checkouts
+      - counted_at
+      - test
+      - usual
     Live:
       type: object
       properties:
@@ -4850,6 +5005,39 @@ components:
       required:
       - pins
       - zones
+    Marks:
+      type: object
+      properties:
+        auc:
+          type: number
+          format: double
+          description: How often a late one got a higher chance than a punctual one.
+            Guessing gets 0.5.
+        log_loss:
+          type: number
+          format: double
+          description: Less is better.
+        warned:
+          type: integer
+          description: How many it would have warned about.
+        right:
+          type: integer
+          description: How many of these really came back late.
+        said:
+          type: number
+          format: double
+          description: The average chance that it gave.
+        was:
+          type: number
+          format: double
+          description: The share that really came back late.
+      required:
+      - auc
+      - log_loss
+      - right
+      - said
+      - warned
+      - was
     Me:
       type: object
       properties:
@@ -5118,6 +5306,20 @@ components:
       - is_active
       - key
       - measured_at
+    NextBooking:
+      type: object
+      properties:
+        starts_at:
+          type: string
+          format: date-time
+        holder:
+          type: string
+        is_customer:
+          type: boolean
+      required:
+      - holder
+      - is_customer
+      - starts_at
     Offer:
       type: object
       properties:
@@ -5609,6 +5811,10 @@ components:
           type: boolean
           description: On the first of the month, managers get an email about the
             last one.
+        predicts_late:
+          type: boolean
+          description: Managers see who will probably bring something back late, and
+            why.
     PatchedEmployeeRequest:
       type: object
       properties:
@@ -6606,6 +6812,23 @@ components:
       - database
       - redis
       - status
+    Reason:
+      type: object
+      properties:
+        clue:
+          $ref: '#/components/schemas/ClueEnum'
+        late:
+          type: integer
+          nullable: true
+          description: So many were late, ...
+        of:
+          type: integer
+          nullable: true
+          description: '... of so many. Or how many days, or how many other items.'
+      required:
+      - clue
+      - late
+      - of
     Refund:
       type: object
       properties:
@@ -7622,6 +7845,14 @@ components:
       - since
       - unused
       - unused_count
+    UsesEnum:
+      enum:
+      - model
+      - rule
+      type: string
+      description: |-
+        * `model` - model
+        * `rule` - rule
     WantedInputRequest:
       type: object
       properties:

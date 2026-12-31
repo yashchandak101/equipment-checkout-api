@@ -6,6 +6,7 @@ import { useState } from "react";
 import { queries, rowsOf, type Schemas } from "@/api/queries";
 import { CheckOutDialog } from "@/components/actions/check-out-dialog";
 import { ReturnDialog } from "@/components/actions/return-dialog";
+import { LateWarnings } from "@/components/lending/late-warnings";
 import { useHere, useNow } from "@/components/shell/context";
 import { Button } from "@/components/ui/button";
 import { Choices } from "@/components/ui/choices";
@@ -21,18 +22,21 @@ import {
 } from "@/components/ui/page";
 import { holderOf } from "@/lib/holders";
 import { dateTime } from "@/lib/time";
-import { filtersFor, isView, VIEWS, type View } from "./check-out-views";
+import { filtersFor, isView, RISKY, VIEWS, type View } from "./check-out-views";
 
 export function CheckOutsScreen() {
-  const { can, timeZone } = useHere();
-  const now = useNow();
+  const { can, me } = useHere();
   const router = useRouter();
   const asked = useSearchParams().get("show");
-  const view = isView(asked) ? asked : "out";
-  const list = useInfiniteQuery({ ...queries.checkOuts(filtersFor(view)), select: rowsOf });
+  const seesRisky = can("view_reports") && me.company.predicts_late;
+  const view = isView(asked) ? asked : asked === RISKY && seesRisky ? RISKY : "out";
   const [isCheckingOut, setIsCheckingOut] = useState(false);
-  const [returning, setReturning] = useState<Schemas["CheckOut"] | null>(null);
-  const seesAll = can("act_for_others");
+  const choices: { value: View | typeof RISKY; name: string }[] = Object.entries(VIEWS).map(
+    ([value, { name }]) => ({ value: value as View, name }),
+  );
+  if (seesRisky) {
+    choices.splice(2, 0, { value: RISKY, name: "Probably late" });
+  }
 
   return (
     <>
@@ -49,8 +53,22 @@ export function CheckOutsScreen() {
         value={view}
         // In the address, so that this view can be linked to and the back button works.
         onChange={(next) => router.push(`/check-outs?show=${next}`, { scroll: false })}
-        choices={Object.entries(VIEWS).map(([value, { name }]) => ({ value: value as View, name }))}
+        choices={choices}
       />
+      {view === RISKY ? <LateWarnings /> : <List view={view} />}
+      <CheckOutDialog open={isCheckingOut} onOpenChange={setIsCheckingOut} />
+    </>
+  );
+}
+
+function List({ view }: { view: View }) {
+  const { can, timeZone } = useHere();
+  const now = useNow();
+  const list = useInfiniteQuery({ ...queries.checkOuts(filtersFor(view)), select: rowsOf });
+  const [returning, setReturning] = useState<Schemas["CheckOut"] | null>(null);
+  const seesAll = can("act_for_others");
+  return (
+    <>
       <Waiting list={list} />
       {list.data?.length === 0 && <Nothing>{VIEWS[view].empty}</Nothing>}
       {list.data && list.data.length > 0 && (
@@ -100,7 +118,6 @@ export function CheckOutsScreen() {
         </table>
       )}
       <More list={list} />
-      <CheckOutDialog open={isCheckingOut} onOpenChange={setIsCheckingOut} />
       <ReturnDialog checkOut={returning} onClose={() => setReturning(null)} />
     </>
   );

@@ -54,6 +54,7 @@ INSTALLED_APPS = [
     "tracking",
     "storeroom",
     "reports",
+    "predictions",
 ]
 
 MIDDLEWARE = [
@@ -190,6 +191,7 @@ CELERY_TASK_ROUTES = {
     "search.*": {"queue": "slow"},
     "common.tasks.*": {"queue": "slow"},
     "reports.*": {"queue": "slow"},
+    "predictions.*": {"queue": "slow"},
     "money.tasks.check_payouts": {"queue": "slow"},
     "tracking.tasks.prepare_history": {"queue": "slow"},
 }
@@ -198,6 +200,9 @@ CELERY_TASK_IGNORE_RESULT = True
 CELERY_TASK_ACKS_LATE = True
 CELERY_TASK_REJECT_ON_WORKER_LOST = True
 CELERY_WORKER_PREFETCH_MULTIPLIER = 1
+# In kilobytes. Reports and predictions load large libraries. A process that has become too big
+# finishes its task, and a new one takes its place.
+CELERY_WORKER_MAX_MEMORY_PER_CHILD = 300_000
 CELERY_TASK_SOFT_TIME_LIMIT = 90
 CELERY_TASK_TIME_LIMIT = 120
 CELERY_BEAT_SCHEDULE = {
@@ -252,6 +257,10 @@ CELERY_BEAT_SCHEDULE = {
     "check-payouts": {
         "task": "money.tasks.check_payouts",
         "schedule": crontab(hour=4, minute=10),
+    },
+    "learn-who-is-late": {
+        "task": "predictions.tasks.learn",
+        "schedule": crontab(hour=20, minute=40),  # The middle of the night in India.
     },
     "write-missed-workbooks": {
         "task": "reports.tasks.write_missed_workbooks",

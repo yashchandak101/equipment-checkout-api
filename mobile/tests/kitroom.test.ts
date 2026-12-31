@@ -18,6 +18,8 @@ const session: Session = {
     timezone: "Asia/Kolkata",
     items_per_person: 5,
     longest_loan_days: 30,
+    monthly_report: false,
+    predicts_late: false,
     demo_ends_at: null,
   },
 };

@@ -7,6 +7,9 @@ export const VIEWS = {
 
 export type View = keyof typeof VIEWS;
 
+/** What will probably come back late. Only managers see it, if their company wants it. */
+export const RISKY = "risky";
+
 export const isView = (value: unknown): value is View =>
   typeof value === "string" && Object.hasOwn(VIEWS, value);
 

@@ -902,6 +902,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/predictions/late/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description What's due in the next seven days and will probably come back late, and why. */
+        get: operations["predictions_late_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/products/": {
         parameters: {
             query?: never;
@@ -1920,6 +1937,17 @@ export interface components {
              */
             damage_fee: number;
         };
+        /**
+         * @description * `holder_late` - holder_late
+         *     * `item_late` - item_late
+         *     * `category_late` - category_late
+         *     * `days` - days
+         *     * `is_due_on_weekend` - is_due_on_weekend
+         *     * `holding` - holding
+         *     * `still_out` - still_out
+         * @enum {string}
+         */
+        ClueEnum: "holder_late" | "item_late" | "category_late" | "days" | "is_due_on_weekend" | "holding" | "still_out";
         Company: {
             /**
              * Format: date-time
@@ -1933,6 +1961,8 @@ export interface components {
             /** @description On the first of the month, managers get an email about the last one. */
             monthly_report: boolean;
             name: string;
+            /** @description Managers see who will probably bring something back late, and why. */
+            predicts_late: boolean;
             readonly slug: string;
             timezone: string;
         };
@@ -2189,6 +2219,59 @@ export interface components {
              */
             share: number;
         };
+        /** @description How it did on the newest check-outs, which it hadn't seen. */
+        LateTest: {
+            /** @description How many of the tested ones came back late. */
+            late: number;
+            learned_from: number;
+            model: components["schemas"]["Marks"];
+            rule: components["schemas"]["Marks"];
+            tested_on: number;
+            /** @description A model that nobody can explain, to compare with. */
+            trees: components["schemas"]["Marks"];
+            /**
+             * @description The rule is: as often as this person was late before. It stays if the model isn't better.
+             *
+             *     * `model` - model
+             *     * `rule` - rule
+             */
+            uses: components["schemas"]["UsesEnum"];
+        };
+        LateWarning: {
+            asset_id: number;
+            asset_name: string;
+            asset_tag: string;
+            /** Format: double */
+            chance: number;
+            /** Format: date-time */
+            due_at: string;
+            /** @description Empty without the permission to manage people. */
+            email: string;
+            holder: string;
+            /** @description The number of the check-out. */
+            id: number;
+            is_customer: boolean;
+            /** @description Someone who needs it at most two days after it's due. */
+            next_booking: components["schemas"]["NextBooking"] | null;
+            /** @description At most three, the strongest first. */
+            reasons: components["schemas"]["Reason"][];
+        };
+        LateWarnings: {
+            /** @description At most 20, the likeliest first. */
+            checkouts: components["schemas"]["LateWarning"][];
+            /**
+             * Format: date-time
+             * @description At most ten minutes ago.
+             */
+            counted_at: string;
+            /** @description Empty as long as there's too little to learn from. */
+            test: components["schemas"]["LateTest"] | null;
+            /**
+             * Format: double
+             * @description The share of all check-outs that came back late.
+             */
+            usual: number | null;
+        };
         Live: {
             status: string;
         };
@@ -2208,6 +2291,32 @@ export interface components {
         Map: {
             pins: components["schemas"]["Pin"][];
             zones: components["schemas"]["Zone"][];
+        };
+        Marks: {
+            /**
+             * Format: double
+             * @description How often a late one got a higher chance than a punctual one. Guessing gets 0.5.
+             */
+            auc: number;
+            /**
+             * Format: double
+             * @description Less is better.
+             */
+            log_loss: number;
+            /** @description How many of these really came back late. */
+            right: number;
+            /**
+             * Format: double
+             * @description The average chance that it gave.
+             */
+            said: number;
+            /** @description How many it would have warned about. */
+            warned: number;
+            /**
+             * Format: double
+             * @description The share that really came back late.
+             */
+            was: number;
         };
         Me: {
             /** @description Every company you can switch to. */
@@ -2315,6 +2424,12 @@ export interface components {
              * @description When it last said where it is.
              */
             readonly measured_at: string | null;
+        };
+        NextBooking: {
+            holder: string;
+            is_customer: boolean;
+            /** Format: date-time */
+            starts_at: string;
         };
         Offer: {
             category: string;
@@ -2584,6 +2699,8 @@ export interface components {
             /** @description On the first of the month, managers get an email about the last one. */
             monthly_report?: boolean;
             name?: string;
+            /** @description Managers see who will probably bring something back late, and why. */
+            predicts_late?: boolean;
             timezone?: string;
         };
         PatchedEmployeeRequest: {
@@ -3046,6 +3163,13 @@ export interface components {
             redis: string;
             status: string;
         };
+        Reason: {
+            clue: components["schemas"]["ClueEnum"];
+            /** @description So many were late, ... */
+            late: number | null;
+            /** @description ... of so many. Or how many days, or how many other items. */
+            of: number | null;
+        };
         Refund: {
             /** Format: int64 */
             amount: number;
@@ -3489,6 +3613,12 @@ export interface components {
             /** @description All of them. */
             unused_count: number;
         };
+        /**
+         * @description * `model` - model
+         *     * `rule` - rule
+         * @enum {string}
+         */
+        UsesEnum: "model" | "rule";
         WantedInputRequest: {
             /** @description Its slug. */
             product: string;
@@ -5274,6 +5404,34 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PracticeProof"];
+                };
+            };
+        };
+    };
+    predictions_late_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LateWarnings"];
+                };
+            };
+            /** @description A rule refused this. `code` says which one. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
         };

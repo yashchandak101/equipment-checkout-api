@@ -1,20 +1,21 @@
-"""Answers for the page, and Excel files to keep."""
+"""Answers for the page, and Excel files to keep.
+
+Adding up a year of a big company takes half a second, and everyone who opens the page wants the
+same numbers. So they're remembered for ten minutes.
+"""
 
 import logging
-from collections.abc import Callable
 from datetime import timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
 import pandas as pd
-from django.core.cache import cache
 from django.db import transaction
 from django.utils import timezone
-from redis.exceptions import RedisError
 
 from common import storage
-from common.breaker import redis_breaker
 from common.queue import wake
+from common.remember import remembered
 from companies.access import Access
 from companies.models import Company
 from companies.roles import ROLE_CAN, Can
@@ -27,26 +28,11 @@ from .workbook import write_workbook
 logger = logging.getLogger(__name__)
 
 EXCEL = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-# Adding up a year of a big company takes half a second, and everyone who opens the page wants
-# the same numbers.
-REMEMBER_FOR = 10 * 60
 MOST_IN_A_LIST = 10
 KEEP_FOR = timedelta(days=7)
 KEEP_MONTHS_FOR = timedelta(days=400)
 # On the first of the month, before people start to work.
 SEND_AT = 7
-
-
-def remembered(key: str, work: Callable[[], dict[str, Any]]) -> dict[str, Any]:
-    """The answer from a few minutes ago. Without Redis, everyone gets a new one."""
-    if redis_breaker.is_paused:
-        return work()
-    try:
-        return cache.get_or_set(key, work, REMEMBER_FOR) or work()
-    except RedisError:
-        redis_breaker.failed()
-        logger.warning("Redis is unavailable, so reports aren't remembered")
-        return work()
 
 
 def month_report(company: Company) -> dict[str, Any]:

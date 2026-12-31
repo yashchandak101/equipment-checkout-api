@@ -23,6 +23,7 @@ from rest_framework_simplejwt.views import TokenRefreshView
 
 from common.errors import REFUSAL
 from common.pagination import CursorPages
+from common.queue import wake
 from common.views import CompanyScoped, valid
 from core.models import Employee
 
@@ -206,9 +207,13 @@ class CompanyView(APIView):
     def patch(self, request: Request) -> Response:
         """Changes the company's name, time zone or lending rules. Owners only."""
         company = access_of(request).person.company
+        predicted_before = company.predicts_late
         serializer = CompanySerializer(company, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         serializer.save()
+        if company.predicts_late and not predicted_before:
+            # Otherwise the first model would come with the next night.
+            wake("predictions.tasks.learn_from", str(company.pk))
         return Response(serializer.data)
 
 
