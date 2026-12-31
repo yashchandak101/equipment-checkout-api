@@ -2,10 +2,13 @@
 
 import json
 import threading
+import time
+from contextlib import contextmanager
 from datetime import timedelta
+from uuid import uuid4
 
 import pytest
-from confluent_kafka import Consumer
+from confluent_kafka import Consumer, TopicPartition
 from django.core.management import CommandError, call_command
 from django.db import connection
 from django.utils import timezone
@@ -19,6 +22,7 @@ from tracking.consumer import Worker
 from tracking.history import Fix
 from tracking.history.postgresql import InPostgresql
 from tracking.management.commands import prepare_tracking
+from tracking.metrics import LAG
 from tracking.models import Alert, Position, Tracker, Whereabouts, Zone
 from tracking.reports import Unreadable, read_report
 from tracking.services import add_tracker, replace_key, switch
@@ -570,12 +574,20 @@ class TestTheConsumer:
         assert worker.handle([message]) is True
         assert len(tries) == 3
 
-    def test_gives_up_after_a_while_so_that_someone_starts_it_again(self, tracker, monkeypatch):
-        monkeypatch.setattr(consuming, "PATIENCE", [0])
+    def test_waits_for_hours_if_it_has_to(self, tracker, monkeypatch):
+        monkeypatch.setattr(consuming, "PATIENCE", [1, 2, 30])
+        waits = []
         worker = Worker("map", threading.Event())
-        worker.job = lambda fixes: 1 / 0
-        with pytest.raises(ZeroDivisionError):
-            worker.handle([FakeMessage(json.dumps(message_of(tracker, INDORE)).encode())])
+        monkeypatch.setattr(worker, "rest", waits.append)
+
+        def works_after_an_hour(fixes):
+            if sum(waits) < 3600:
+                raise OSError("Cassandra is away")
+
+        worker.job = works_after_an_hour
+        message = FakeMessage(json.dumps(message_of(tracker, INDORE)).encode())
+        assert worker.handle([message]) is True
+        assert waits[:5] == [1, 2, 30, 30, 30]
 
     def test_stops_at_once_when_asked_to(self, tracker):
         stop = threading.Event()
@@ -601,40 +613,85 @@ class TestTheConsumer:
         assert quiet_kafka == [("7", b"nonsense")]
 
 
+@pytest.fixture
+def topic(settings, monkeypatch):
+    """A new topic in a Kafka that's really there."""
+    if not settings.KAFKA_SERVERS_FOR_TESTS:
+        pytest.skip("Set KAFKA_SERVERS to a running Kafka.")
+    monkeypatch.undo()
+    settings.KAFKA_SERVERS = settings.KAFKA_SERVERS_FOR_TESTS
+    name = f"positions.test-{uuid4()}"
+    monkeypatch.setattr(consuming.kafka, "POSITIONS", name)
+    monkeypatch.setitem(kafka.PARTITIONS, name, 2)
+    monkeypatch.setitem(kafka.SETTINGS, name, {})
+    kafka.create_topics()
+    return name
+
+
+@contextmanager
+def running(worker):
+    thread = threading.Thread(target=worker.run)
+    thread.start()
+    try:
+        yield
+    finally:
+        worker.stop.set()
+        thread.join(timeout=20)
+
+
+def wait_until(check):
+    for _ in range(200):
+        if check():
+            return True
+        time.sleep(0.1)
+    return False
+
+
 @pytest.mark.django_db(transaction=True)
 class TestWithARealKafka:
-    def test_from_the_topic_to_the_map(self, settings, monkeypatch, van):
-        servers = settings.KAFKA_SERVERS_FOR_TESTS
-        if not servers:
-            pytest.skip("Set KAFKA_SERVERS to a running Kafka.")
-        monkeypatch.undo()
-        settings.KAFKA_SERVERS = servers
-        monkeypatch.setattr(consuming.kafka, "POSITIONS", "positions.test")
-        monkeypatch.setitem(kafka.PARTITIONS, "positions.test", 2)
-        monkeypatch.setitem(kafka.SETTINGS, "positions.test", {})
-        kafka.create_topics()
+    def test_from_the_topic_to_the_map(self, topic, van):
         tracker, _ = add_tracker(van)
-        kafka.send(
-            "positions.test",
-            [(str(tracker.pk), message_of(tracker, INDORE, ago=n)) for n in range(5, 0, -1)],
-        )
-        stop = threading.Event()
-        worker = threading.Thread(target=Worker("map", stop).run)
-        worker.start()
-        try:
-            for _ in range(200):
-                if Whereabouts.objects.exists():
-                    break
-                stop.wait(0.1)
-        finally:
-            stop.set()
-            worker.join(timeout=20)
+        reports = [message_of(tracker, INDORE, ago=n) for n in range(5, 0, -1)]
+        kafka.send(topic, [(str(tracker.pk), report) for report in reports])
+
+        with running(Worker("map", threading.Event())):
+            assert wait_until(Whereabouts.objects.exists)
+
         assert Whereabouts.objects.get().tracker_id == tracker.pk
         # It remembered how far it got, so nobody does this again.
-        same_group = Consumer({"bootstrap.servers": servers, "group.id": "kitroom-map"})
-        topics = same_group.list_topics("positions.test", timeout=10).topics
-        from confluent_kafka import TopicPartition
-
-        parts = [TopicPartition("positions.test", p) for p in topics["positions.test"].partitions]
-        assert sum(part.offset for part in same_group.committed(parts, 10) if part.offset > 0) >= 5
+        same_group = Consumer(kafka.connection() | {"group.id": "kitroom-map"})
+        places = same_group.committed([TopicPartition(topic, n) for n in range(2)], timeout=10)
+        assert sum(place.offset for place in places if place.offset > 0) == 5
         same_group.close()
+
+    def test_counts_what_waits_while_the_work_fails(self, topic, monkeypatch, van):
+        monkeypatch.setattr(consuming, "PATIENCE", [0.2])
+        monkeypatch.setattr(consuming, "COUNT_EVERY", 0.1)
+        tracker, _ = add_tracker(van)
+        is_back, done = threading.Event(), []
+
+        def save(fixes):
+            if not is_back.is_set():
+                raise OSError("Cassandra is away")
+            done.extend(fixes)
+
+        def waiting():
+            numbers = [sample for metric in LAG.collect() for sample in metric.samples]
+            return sum(n.value for n in numbers if n.labels["reader"] == "history")
+
+        def report():
+            kafka.send(topic, [(str(tracker.pk), message_of(tracker, INDORE))])
+
+        worker = Worker("history", threading.Event())
+        worker.job = save
+        report()
+        with running(worker):
+            assert wait_until(lambda: waiting() == 1)
+            # It has its hands full, and still hears about the next ones.
+            report()
+            report()
+            assert wait_until(lambda: waiting() == 3)
+            assert done == []
+            is_back.set()
+            assert wait_until(lambda: waiting() == 0)
+        assert len(done) == 3

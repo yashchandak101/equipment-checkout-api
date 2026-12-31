@@ -17,7 +17,11 @@ from typing import Any
 from cassandra.auth import PlainTextAuthProvider
 from cassandra.cluster import EXEC_PROFILE_DEFAULT, Cluster, ExecutionProfile, Session
 from cassandra.concurrent import execute_concurrent_with_args
-from cassandra.policies import DCAwareRoundRobinPolicy, TokenAwarePolicy
+from cassandra.policies import (
+    ConstantReconnectionPolicy,
+    DCAwareRoundRobinPolicy,
+    TokenAwarePolicy,
+)
 from cassandra.query import ConsistencyLevel
 from django.conf import settings
 from django.utils import timezone
@@ -75,6 +79,9 @@ class InCassandra:
             settings.CASSANDRA_HOSTS,
             auth_provider=auth,
             execution_profiles={EXEC_PROFILE_DEFAULT: profile},
+            # By default it waits longer and longer, up to ten minutes, and doesn't notice when
+            # Cassandra is back.
+            reconnection_policy=ConstantReconnectionPolicy(delay=5, max_attempts=None),
         )
 
     @cached_property

@@ -6,11 +6,12 @@ history falls behind. The map stays live, and nothing is lost, because Kafka kee
 for a week.
 """
 
-import json
 import logging
 import threading
+import time
 from collections.abc import Callable, Sequence
 from contextlib import suppress
+from itertools import chain, repeat
 from typing import Any
 
 from confluent_kafka import Consumer, KafkaException, Message, TopicPartition
@@ -28,9 +29,11 @@ from .watching import watch
 logger = logging.getLogger(__name__)
 
 AT_ONCE = 500
-# How long to wait after each failure, in seconds. After the last one the program ends, and
-# whatever started it starts it again.
-PATIENCE = [1, 2, 5, 10, 30, 60, 60]
+# How long to wait after each failure, in seconds. It never gives up, and stays with the last
+# one: when Cassandra comes back after hours, the history goes on within half a minute.
+PATIENCE = [1, 2, 5, 10, 30]
+# How often to count what's waiting, in seconds.
+COUNT_EVERY = 10
 
 type Job = Callable[[Sequence[Fix]], None]
 
@@ -50,9 +53,12 @@ class Worker:
         # These start at zero. Prometheus can't see the first step of something that just appeared.
         self.failures = metrics.FAILURES.labels(name)
         self.unreadable = metrics.UNREADABLE.labels(name)
+        self.consumer: Consumer | None = None
+        self.is_resting = False
+        self.next_count = 0.0
 
     def run(self) -> None:
-        consumer = Consumer(
+        consumer = self.consumer = Consumer(
             kafka.connection()
             | {
                 "group.id": f"kitroom-{self.name}",
@@ -60,29 +66,41 @@ class Worker:
                 "auto.offset.reset": "earliest",
                 # We say how far we got, and only once the work is really done.
                 "enable.auto.commit": False,
-                # Longer than all the waiting in PATIENCE together.
-                "max.poll.interval.ms": 600_000,
                 # When a worker comes or goes, the others keep the partitions that they have.
                 "partition.assignment.strategy": "cooperative-sticky",
-                "statistics.interval.ms": 5000,
-                "stats_cb": self.note_lag,
             }
         )
-        consumer.subscribe([kafka.POSITIONS], on_revoke=self.forget_lag)
+        consumer.subscribe([kafka.POSITIONS], on_assign=self.take, on_revoke=self.forget_lag)
         logger.info("waiting for positions", extra={"job": self.name})
         try:
             while not self.stop.is_set():
                 messages = consumer.consume(AT_ONCE, timeout=0.5)
                 if messages and self.handle(messages):
                     self.remember(consumer)
+                self.count_waiting(consumer)
         finally:
             consumer.close()
 
-    def note_lag(self, statistics: str) -> None:
-        topic = json.loads(statistics)["topics"].get(kafka.POSITIONS, {})
-        for number, partition in topic.get("partitions", {}).items():
-            if partition["consumer_lag"] >= 0:  # It's -1 for partitions of someone else.
-                metrics.LAG.labels(self.name, number).set(partition["consumer_lag"])
+    def take(self, consumer: Consumer, partitions: list[TopicPartition]) -> None:
+        """Someone else is gone, and these are ours now."""
+        consumer.incremental_assign(partitions)
+        if self.is_resting:
+            consumer.pause(partitions)
+
+    def count_waiting(self, consumer: Consumer) -> None:
+        """The reports that aren't done yet, also the ones that we're trying again and again.
+
+        The library could count them too, but it only learns about new ones while it takes some.
+        So its number stood still whenever we did, which is when it matters.
+        """
+        if time.monotonic() < self.next_count:
+            return
+        self.next_count = time.monotonic() + COUNT_EVERY
+        with suppress(KafkaException):
+            for place in consumer.committed(consumer.assignment(), timeout=2):
+                first, end = consumer.get_watermark_offsets(place, timeout=2)
+                done = max(place.offset, first)  # Below zero if nobody has ever done any.
+                metrics.LAG.labels(self.name, str(place.partition)).set(end - done)
 
     def forget_lag(self, consumer: Consumer, partitions: Sequence[TopicPartition]) -> None:
         """Whoever has these now counts them. Our numbers would stay the same forever."""
@@ -118,24 +136,41 @@ class Worker:
 
     def do(self, fixes: Sequence[Fix]) -> bool:
         """Tries until it works. Going on without these positions would lose them."""
-        for wait in [*PATIENCE, None]:
+        waits = chain(PATIENCE, repeat(PATIENCE[-1]))
+        while True:
             try:
                 with for_all_companies():
                     self.job(fixes)
                 return True
             except Exception as error:
                 self.failures.inc()
-                if wait is None:
-                    raise
+                wait = next(waits)
                 logger.warning(
                     "couldn't handle positions, trying again",
                     extra={"job": self.name, "error": repr(error), "seconds": wait},
                 )
                 # Whatever is wrong with this connection, the next try gets another one.
                 connection.close()
-                if self.stop.wait(wait):
+                self.rest(wait)
+                if self.stop.is_set():
                     return False
-        return False
+
+    def rest(self, seconds: float) -> None:
+        """Waits without taking anything new, but stays in touch with Kafka.
+
+        If it doesn't hear from us for a few minutes, it gives our work to someone else.
+        """
+        if self.consumer is None:
+            self.stop.wait(seconds)
+            return
+        self.is_resting = True
+        self.consumer.pause(self.consumer.assignment())
+        until = time.monotonic() + seconds
+        while not self.stop.is_set() and time.monotonic() < until:
+            self.consumer.poll(0.5)
+            self.count_waiting(self.consumer)
+        self.is_resting = False
+        self.consumer.resume(self.consumer.assignment())
 
     def remember(self, consumer: Consumer) -> None:
         """Everything that was read so far is done."""

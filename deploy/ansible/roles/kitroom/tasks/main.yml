@@ -71,8 +71,13 @@
       ansible.builtin.command: kitroom run --rm migrate
       changed_when: true
 
+    # Docker sometimes can't have a port for a moment. The second try only does what's left.
     - name: Replace one program after the other
       ansible.builtin.command: kitroom up --detach --wait --remove-orphans --quiet-pull
+      register: kitroom_replaced
+      until: kitroom_replaced.rc == 0
+      retries: 2
+      delay: 5
       changed_when: true
 
     - name: Remember that this works
