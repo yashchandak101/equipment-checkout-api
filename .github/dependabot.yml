@@ -27,6 +27,13 @@ updates:
     groups:
       mobile:
         patterns: ["*"]
+  - package-ecosystem: cargo
+    directory: /gateway
+    schedule:
+      interval: monthly
+    groups:
+      gateway:
+        patterns: ["*"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
@@ -35,7 +42,7 @@ updates:
       actions:
         patterns: ["*"]
   - package-ecosystem: docker
-    directories: [/backend, /web]
+    directories: [/backend, /gateway, /web]
     schedule:
       interval: monthly
   - package-ecosystem: docker-compose

@@ -125,6 +125,30 @@ jobs:
           name: phone-app-for-browsers
           path: mobile/dist
 
+  gateway:
+    name: Gateway
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: gateway
+    env:
+      # The same version as in the Dockerfile.
+      RUSTUP_TOOLCHAIN: "1.100"
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component clippy --component rustfmt
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry
+            gateway/target
+          key: gateway-${{ env.RUSTUP_TOOLCHAIN }}-${{ hashFiles('gateway/Cargo.lock') }}
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --locked -- --deny warnings
+      - run: cargo test --locked
+
   stack:
     name: Everything together, in Docker
     needs: phone
