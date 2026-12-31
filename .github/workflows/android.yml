@@ -34,6 +34,15 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v5
+        with:
+          # Otherwise only the main branch keeps what it built for the next run.
+          cache-read-only: false
+      - name: Remember compiled C++ between runs
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: android
+          max-size: 2G
+          create-symlink: true
       - run: npm ci
         working-directory: mobile
       - run: npx expo prebuild --platform android
@@ -42,7 +51,7 @@ jobs:
           # So that you can try it with a server on your own Wi-Fi.
           KITROOM_ALLOW_HTTP: "1"
       - name: For real phones, and for the emulator
-        run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,x86_64
+        run: ./gradlew assembleRelease --build-cache -PreactNativeArchitectures=arm64-v8a,x86_64
         working-directory: mobile/android
       - uses: actions/upload-artifact@v7
         with:
@@ -75,4 +84,6 @@ jobs:
           name: phone-test
           path: mobile/e2e/android/results
       - if: failure()
-        run: docker compose logs --tail 60
+        run: |
+          tail -n 120 mobile/e2e/android/results/logcat.txt
+          docker compose logs --tail 40 api worker

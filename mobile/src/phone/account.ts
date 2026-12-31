@@ -50,15 +50,12 @@ export const accounts = {
 
   /** Continues where the person left off. Calling this again waits for the first time. */
   restore(): Promise<void> {
-    restoring ??= (async () => {
-      const [session, saved] = await Promise.all([vault.read("session"), vault.read("tokens")]);
-      if (session && saved) {
-        tokens = JSON.parse(saved) as Tokens;
-        await open(JSON.parse(session) as Session);
-      } else {
-        change({ kitroom: null, endedFor: null });
-      }
-    })();
+    restoring ??= readSession().catch((error: unknown) => {
+      // The phone can lose the key to its own storage, for example when its lock screen is
+      // removed. Signing in again is better than an app that never starts.
+      console.error("The session can't be read", error);
+      change({ kitroom: null, endedFor: null });
+    });
     return restoring;
   },
 
@@ -93,6 +90,16 @@ export const accounts = {
     change({ kitroom: null, endedFor: null });
   },
 };
+
+async function readSession(): Promise<void> {
+  const [session, saved] = await Promise.all([vault.read("session"), vault.read("tokens")]);
+  if (session && saved) {
+    tokens = JSON.parse(saved) as Tokens;
+    await open(JSON.parse(session) as Session);
+  } else {
+    change({ kitroom: null, endedFor: null });
+  }
+}
 
 async function open(session: Session): Promise<void> {
   const owner = ownerNameOf(session);

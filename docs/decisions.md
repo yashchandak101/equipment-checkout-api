@@ -33,7 +33,7 @@ Locks only work if every piece of code remembers to take them. So the database a
 
 **Why not Redis:** the key and the check-out would be two separate writes. A crash between them leaves either a check-out without a key, or a key without a check-out.
 
-**Cost:** one more insert and update for each request that uses a key. A nightly task deletes keys after 24 hours.
+**Cost:** one more insert and update for each request that uses a key. A nightly task deletes keys after 4 days, which is longer than a phone can be offline.
 
 ## 4. Webhooks wait in PostgreSQL, not in Redis
 
@@ -110,6 +110,29 @@ Two tabs often renew at the same moment with the same token, and a renewal token
 Browsers can't send a header when they open a WebSocket, and a token in the address would end up in log files. So the page first asks for a ticket that only opens a live connection, and only within 30 seconds.
 
 **Cost:** one extra request per change and screen. In return, there's one set of access rules instead of two.
+
+## 12. A phone does things first and tells the server later
+
+**Problem:** equipment rooms are in basements and warehouses. An app that waits for the server is useless there.
+
+**Choice:** whatever you do is saved on the phone first, and that's when it's done as far as you're concerned. A queue sends it later, seconds or up to three days after, in the order in which it happened and with the times at which it happened.
+
+- Every change has its own key, which is also its idempotency key. If the answer gets lost, sending the change again does nothing twice.
+- Returning something that was also taken offline has to say which check-out it ends, and that number doesn't exist yet. So the return waits for the check-out, and gets the number from its answer.
+- Everything is saved after each step. The phone can lose its connection, its battery or the app at any moment, and the next run carries on from there.
+- A change that breaks the server eight times is put aside, so it can't hold up the ones behind it.
+
+**Why not synchronize two databases:** these are requests that a rule can refuse, not documents to merge. If two people take the same camera offline, one of them has to hear "no", and only the server can decide that.
+
+**Cost:** the phone can show something that turns out not to be true. Then it keeps the change and says why it was refused. The server also has to believe a phone about the time, so someone could date a check-out back by up to three days.
+
+## 13. Photos never pass through the API
+
+**Problem:** a photo takes a minute to send over a bad connection, and would hold one of the API's few threads for all that time.
+
+**Choice:** the API signs an address for one file, with its exact type and size, and the phone sends the file straight to S3. A worker then draws two smaller copies and deletes the original. Drawing it again also removes where the photo was taken, and anything hidden in the file. Photos that nobody used are erased after a day.
+
+**Cost:** two steps instead of one, and a photo only shows up a few seconds later. On your own machine you need something that speaks the language of S3.
 
 ## What it doesn't do
 

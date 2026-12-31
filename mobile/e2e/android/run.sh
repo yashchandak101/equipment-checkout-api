@@ -22,7 +22,7 @@ online() {
 offline() {
   adb reverse --remove-all
 }
-trap 'adb logcat -d -s ReactNativeJS:V AndroidRuntime:E > results/logcat.txt || true' EXIT
+trap 'adb logcat -d "*:E" ReactNativeJS:V ReactNative:V SoLoader:W > results/logcat.txt || true' EXIT
 
 adb install -r "$APK"
 read -r ID CODE < <(python3 server.py new-item)
