@@ -6,7 +6,7 @@ from pathlib import Path
 
 from PIL import Image
 
-pictures = [Image.open(path) for path in sorted(Path(__file__).parent.glob("results/*.png"))]
+pictures = [Image.open(path) for path in sorted(Path(__file__).parent.rglob("*.png"))]
 width = 400
 pictures = [p.convert("RGB").resize((width, p.height * width // p.width)) for p in pictures]
 sheet = Image.new("RGB", ((width + 10) * len(pictures), max(p.height for p in pictures)), "#888")
