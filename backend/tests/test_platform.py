@@ -174,8 +174,10 @@ class TestErrors:
         finally:
             done.set()
             holder.join()
-            with connection.cursor() as cursor:
-                cursor.execute("RESET lock_timeout")
+            # The request gave its impatient connection back to the pool. Without this, some
+            # later test gets it.
+            connection.close()
+            connection.close_pool()
 
         assert response.status_code == 503
         assert response.json()["code"] == "busy"
