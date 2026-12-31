@@ -9,6 +9,8 @@ worker_class = "gthread"
 workers = int(os.environ.get("WEB_CONCURRENCY", "3"))
 threads = int(os.environ.get("WEB_THREADS", "4"))
 timeout = 30
+# Nobody steers it from inside of a container, where it couldn't write that file anyway.
+control_socket_disable = True
 
 # A web request should never hold a database connection for long. These apply
 # only here, so migrations and background jobs can still take their time.
