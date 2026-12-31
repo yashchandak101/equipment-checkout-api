@@ -6,9 +6,10 @@ import urllib3
 from django.core.management import call_command
 from PIL import Image
 
+from common import storage
 from companies.erase import erase_company
 from core.models import CheckOut
-from photos import storage, tasks
+from photos import tasks
 from photos.models import Photo
 
 from .factories import api, make_asset, make_checkout, make_company, make_member
@@ -159,7 +160,7 @@ def test_a_backup_has_every_photo_and_brings_them_back(tmp_path):
     kept, erased = upload(member), upload(member)
     bring_back(member, [kept])
     tasks.prepare_photo(kept)
-    before = storage.read(Photo.objects.get(pk=kept), "small")
+    before = storage.read(Photo.objects.get(pk=kept).key("small"))
     call_command("copy_photos", "save", tmp_path)
 
     storage.erase(f"{member.company_id}/{erased}/")
@@ -169,5 +170,5 @@ def test_a_backup_has_every_photo_and_brings_them_back(tmp_path):
 
     assert files_of(member.company_id) == ["large", "small"], "what was erased stays erased"
     photo = Photo.objects.get(pk=kept)
-    answer = urllib3.request("GET", storage.address_of(photo, "small"))
+    answer = urllib3.request("GET", storage.address_of(photo.key("small")))
     assert (answer.data, answer.headers["Content-Type"]) == (before, "image/webp")

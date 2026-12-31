@@ -2372,6 +2372,23 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: A rule refused this. `code` says which one.
+  /api/v1/reports/months/:
+    get:
+      operationId: reports_months_retrieve
+      description: What was taken, what came back late, and what the shop earned in
+        the last 12 months.
+      tags:
+      - reports
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MonthReport'
+          description: ''
   /api/v1/reports/overdue/:
     get:
       operationId: reports_overdue_list
@@ -2401,6 +2418,153 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PaginatedOverdueRowList'
+          description: ''
+  /api/v1/reports/products/:
+    get:
+      operationId: reports_products_retrieve
+      description: What each product in the shop earned, and when there was nothing
+        left to rent.
+      parameters:
+      - in: query
+        name: days
+        schema:
+          enum:
+          - 30
+          - 90
+          - 365
+          type: integer
+          default: 90
+        description: |-
+          The last so many days, including today.
+
+          * `30` - 30
+          * `90` - 90
+          * `365` - 365
+      tags:
+      - reports
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductReport'
+          description: ''
+  /api/v1/reports/use/:
+    get:
+      operationId: reports_use_retrieve
+      description: What gets used and what doesn't, and at which hours it's busy.
+      parameters:
+      - in: query
+        name: days
+        schema:
+          enum:
+          - 30
+          - 90
+          - 365
+          type: integer
+          default: 90
+        description: |-
+          The last so many days, including today.
+
+          * `30` - 30
+          * `90` - 90
+          * `365` - 365
+      tags:
+      - reports
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UseReport'
+          description: ''
+  /api/v1/reports/workbooks/:
+    get:
+      operationId: reports_workbooks_list
+      description: Excel files with all the numbers. One comes every month, if the
+        company wants that.
+      parameters:
+      - name: cursor
+        required: false
+        in: query
+        description: The pagination cursor value.
+        schema:
+          type: string
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      tags:
+      - reports
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedWorkbookList'
+          description: ''
+    post:
+      operationId: reports_workbooks_create
+      description: 'Asks for a new one. It takes a few seconds: ask for it again until
+        it''s ready.'
+      tags:
+      - reports
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PeriodInputRequest'
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Workbook'
+          description: ''
+  /api/v1/reports/workbooks/{id}/:
+    get:
+      operationId: reports_workbooks_retrieve
+      description: Excel files with all the numbers. One comes every month, if the
+        company wants that.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this workbook.
+        required: true
+      tags:
+      - reports
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Workbook'
           description: ''
   /api/v1/reservations/:
     get:
@@ -3765,6 +3929,24 @@ components:
       - asset_id
       - asset_tag
       - product
+    BusyHour:
+      type: object
+      properties:
+        weekday:
+          type: integer
+          description: 1 is Monday, and 7 is Sunday.
+        hour:
+          type: integer
+          description: Where the company is.
+        taken:
+          type: integer
+        returned:
+          type: integer
+      required:
+      - hour
+      - returned
+      - taken
+      - weekday
     BusyPeriod:
       type: object
       properties:
@@ -3819,6 +4001,24 @@ components:
           $ref: '#/components/schemas/Shape'
       required:
       - name
+    CategoryUse:
+      type: object
+      properties:
+        category:
+          type: string
+        items:
+          type: integer
+        checkouts:
+          type: integer
+        share:
+          type: number
+          format: double
+          description: For how much of the time its items were out.
+      required:
+      - category
+      - checkouts
+      - items
+      - share
     CheckOut:
       type: object
       description: 'Who has something, or who booked it: an employee, or a customer
@@ -3942,6 +4142,10 @@ components:
           maximum: 365
           minimum: 1
           description: For how long an item can be taken or booked.
+        monthly_report:
+          type: boolean
+          description: On the first of the month, managers get an email about the
+            last one.
         demo_ends_at:
           type: string
           format: date-time
@@ -3952,6 +4156,7 @@ components:
       - demo_ends_at
       - items_per_person
       - longest_loan_days
+      - monthly_report
       - name
       - slug
       - timezone
@@ -4195,6 +4400,16 @@ components:
       - checked_out
       - due_today
       - overdue
+    DaysEnum:
+      enum:
+      - 30
+      - 90
+      - 365
+      type: integer
+      description: |-
+        * `30` - 30
+        * `90` - 90
+        * `365` - 365
     DeliveryStatus:
       enum:
       - PENDING
@@ -4552,6 +4767,30 @@ components:
       - created_at
       - id
       - number
+    ItemUse:
+      type: object
+      properties:
+        id:
+          type: integer
+        asset_tag:
+          type: string
+        name:
+          type: string
+        category:
+          type: string
+        checkouts:
+          type: integer
+        share:
+          type: number
+          format: double
+          description: For how much of the time it was out.
+      required:
+      - asset_tag
+      - category
+      - checkouts
+      - id
+      - name
+      - share
     Live:
       type: object
       properties:
@@ -4714,6 +4953,48 @@ components:
       - mismatches
       - refunds_failed
       - refunds_waiting
+    Month:
+      type: object
+      properties:
+        month:
+          type: string
+          format: date
+          description: Its first day.
+        taken:
+          type: integer
+        returned:
+          type: integer
+        late:
+          type: integer
+          description: How many of the returned ones were late.
+        rent:
+          type: integer
+          nullable: true
+          description: Empty without the permission to see payments.
+        fees:
+          type: integer
+          nullable: true
+      required:
+      - fees
+      - late
+      - month
+      - rent
+      - returned
+      - taken
+    MonthReport:
+      type: object
+      properties:
+        counted_at:
+          type: string
+          format: date-time
+          description: At most ten minutes ago.
+        months:
+          type: array
+          items:
+            $ref: '#/components/schemas/Month'
+      required:
+      - counted_at
+      - months
     NewApiKey:
       type: object
       properties:
@@ -5249,6 +5530,27 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/WebhookEndpoint'
+    PaginatedWorkbookList:
+      type: object
+      required:
+      - next
+      - previous
+      - results
+      properties:
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?cursor=cD00ODY%3D"
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?cursor=cj0xJnA9NDg3
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Workbook'
     PatchedAssetRequest:
       type: object
       properties:
@@ -5303,6 +5605,10 @@ components:
           maximum: 365
           minimum: 1
           description: For how long an item can be taken or booked.
+        monthly_report:
+          type: boolean
+          description: On the first of the month, managers get an email about the
+            last one.
     PatchedEmployeeRequest:
       type: object
       properties:
@@ -5644,6 +5950,19 @@ components:
       - paid_on
       - payout_number
       - provider
+    PeriodInputRequest:
+      type: object
+      properties:
+        days:
+          allOf:
+          - $ref: '#/components/schemas/DaysEnum'
+          default: 90
+          description: |-
+            The last so many days, including today.
+
+            * `30` - 30
+            * `90` - 90
+            * `365` - 365
     Permission:
       enum:
       - act_for_others
@@ -5986,6 +6305,20 @@ components:
           maxItems: 500
       required:
       - asset_tags
+    ProductReport:
+      type: object
+      properties:
+        counted_at:
+          type: string
+          format: date-time
+          description: At most ten minutes ago.
+        products:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProductUse'
+      required:
+      - counted_at
+      - products
     ProductRequest:
       type: object
       properties:
@@ -6023,6 +6356,30 @@ components:
       - category
       - daily_price
       - name
+    ProductUse:
+      type: object
+      properties:
+        product_id:
+          type: integer
+        product:
+          type: string
+        items:
+          type: integer
+        rentals:
+          type: integer
+        rent:
+          type: integer
+        days_all_out:
+          type: integer
+          description: On so many days, every one of them was out. One more could
+            have been rented.
+      required:
+      - days_all_out
+      - items
+      - product
+      - product_id
+      - rent
+      - rentals
     ProofInputRequest:
       type: object
       description: What the provider gave the browser after paying.
@@ -7203,6 +7560,68 @@ components:
           description: The item it's on.
       required:
       - asset_tag
+    UnusedItem:
+      type: object
+      properties:
+        id:
+          type: integer
+        asset_tag:
+          type: string
+        name:
+          type: string
+        category:
+          type: string
+        last_used:
+          type: string
+          format: date-time
+          nullable: true
+          description: Empty if it never was.
+      required:
+      - asset_tag
+      - category
+      - id
+      - last_used
+      - name
+    UseReport:
+      type: object
+      properties:
+        counted_at:
+          type: string
+          format: date-time
+          description: At most ten minutes ago.
+        since:
+          type: string
+          format: date-time
+        categories:
+          type: array
+          items:
+            $ref: '#/components/schemas/CategoryUse'
+        busiest:
+          type: array
+          items:
+            $ref: '#/components/schemas/ItemUse'
+          description: At most ten.
+        unused:
+          type: array
+          items:
+            $ref: '#/components/schemas/UnusedItem'
+          description: At most ten, the longest unused first.
+        unused_count:
+          type: integer
+          description: All of them.
+        hours:
+          type: array
+          items:
+            $ref: '#/components/schemas/BusyHour'
+          description: Without the hours when nothing happened.
+      required:
+      - busiest
+      - categories
+      - counted_at
+      - hours
+      - since
+      - unused
+      - unused_count
     WantedInputRequest:
       type: object
       properties:
@@ -7306,6 +7725,59 @@ components:
           type: boolean
       required:
       - url
+    Workbook:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          type: string
+          description: What the file is called when someone saves it.
+          readOnly: true
+        days:
+          type: integer
+          readOnly: true
+          nullable: true
+        month:
+          type: string
+          format: date
+          readOnly: true
+          nullable: true
+          description: Its first day.
+        status:
+          allOf:
+          - $ref: '#/components/schemas/WorkbookStatusEnum'
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        url:
+          type: string
+          format: uri
+          nullable: true
+          readOnly: true
+          description: Works for an hour. Empty until it's ready.
+      required:
+      - created_at
+      - days
+      - id
+      - month
+      - name
+      - status
+      - url
+    WorkbookStatusEnum:
+      enum:
+      - WAITING
+      - READY
+      - FAILED
+      type: string
+      description: |-
+        * `WAITING` - Not ready yet
+        * `READY` - Ready
+        * `FAILED` - It didn't work
     Zone:
       type: object
       properties:

@@ -21,6 +21,7 @@ const PLACES: Place[] = [
   { href: "/rentals", name: "Rentals", needs: "manage_rentals" },
   { href: "/shop", name: "Shop", needs: "manage_rentals" },
   { href: "/money", name: "Money", needs: "manage_rentals" },
+  { href: "/reports", name: "Reports", needs: "view_reports" },
   { href: "/people", name: "People", needs: "manage_people" },
   { href: "/activity", name: "Activity", needs: "view_reports" },
   { href: "/settings", name: "Settings", needs: "manage_assets" },

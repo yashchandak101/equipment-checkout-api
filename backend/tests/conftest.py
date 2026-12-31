@@ -3,10 +3,10 @@ from django.core.cache import cache
 from django.core.management import call_command
 from rest_framework.test import APIClient
 
+from common import storage
 from common.breaker import redis_breaker
 from common.queue import queue_breaker
 from companies.tenancy import for_all_companies
-from photos import storage
 
 from .factories import api, make_manager
 

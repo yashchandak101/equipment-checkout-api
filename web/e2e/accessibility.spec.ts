@@ -33,6 +33,7 @@ test("the pages behind the sign-in have no barriers @phone", async ({ demo: page
     "/shop",
     "/money",
     "/map",
+    "/reports",
   ];
   for (const path of [...paths, "/settings"]) {
     await page.goto(path);

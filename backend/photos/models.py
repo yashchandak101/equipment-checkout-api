@@ -10,7 +10,7 @@ from companies.models import CompanyOwned
 class Photo(CompanyOwned):
     """What an item looked like when someone took it or brought it back.
 
-    The picture itself is in file storage (S3), see storage.py.
+    The picture itself is in file storage (S3), see common/storage.py.
     """
 
     class Moment(models.TextChoices):
@@ -52,3 +52,7 @@ class Photo(CompanyOwned):
 
     def __str__(self) -> str:
         return f"Photo {self.pk}"
+
+    def key(self, size: str) -> str:
+        """The name of one of its files: original, small or large."""
+        return f"{self.company_id}/{self.pk}/{size}"

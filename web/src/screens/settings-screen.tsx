@@ -43,6 +43,7 @@ function CompanySection() {
   const [timezone, setTimezone] = useState(me.company.timezone);
   const [items, setItems] = useState(me.company.items_per_person);
   const [days, setDays] = useState(me.company.longest_loan_days);
+  const [monthlyReport, setMonthlyReport] = useState(me.company.monthly_report);
   const save = useChange({
     run: (body: Schemas["PatchedCompanyRequest"]) =>
       unwrap(api.PATCH("/api/v1/company/", { body })),
@@ -52,7 +53,13 @@ function CompanySection() {
   });
   function submit(event: FormEvent) {
     event.preventDefault();
-    save.mutate({ name, timezone, items_per_person: items, longest_loan_days: days });
+    save.mutate({
+      name,
+      timezone,
+      items_per_person: items,
+      longest_loan_days: days,
+      monthly_report: monthlyReport,
+    });
   }
   return (
     <Section
@@ -114,6 +121,11 @@ function CompanySection() {
             )}
           </Field>
         </div>
+        <Checkbox
+          label="Email managers the numbers of the last month, on the first of every month."
+          checked={monthlyReport}
+          onChange={(event) => setMonthlyReport(event.target.checked)}
+        />
         <FormError>{save.isError && messageOf(save.error)}</FormError>
         <div>
           <Button type="submit" busy={save.isPending}>

@@ -53,6 +53,7 @@ INSTALLED_APPS = [
     "search",
     "tracking",
     "storeroom",
+    "reports",
 ]
 
 MIDDLEWARE = [
@@ -188,6 +189,7 @@ CELERY_TASK_ROUTES = {
     "photos.*": {"queue": "slow"},
     "search.*": {"queue": "slow"},
     "common.tasks.*": {"queue": "slow"},
+    "reports.*": {"queue": "slow"},
     "money.tasks.check_payouts": {"queue": "slow"},
     "tracking.tasks.prepare_history": {"queue": "slow"},
 }
@@ -250,6 +252,18 @@ CELERY_BEAT_SCHEDULE = {
     "check-payouts": {
         "task": "money.tasks.check_payouts",
         "schedule": crontab(hour=4, minute=10),
+    },
+    "write-missed-workbooks": {
+        "task": "reports.tasks.write_missed_workbooks",
+        "schedule": timedelta(minutes=1),
+    },
+    "send-monthly-reports": {
+        "task": "reports.tasks.send_monthly_reports",
+        "schedule": crontab(minute=20),
+    },
+    "forget-old-workbooks": {
+        "task": "reports.tasks.forget_old_workbooks",
+        "schedule": timedelta(days=1),
     },
     "tidy-photos": {"task": "photos.tasks.tidy_photos", "schedule": timedelta(minutes=5)},
     "erase-old-demos": {

@@ -1173,6 +1173,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/months/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description What was taken, what came back late, and what the shop earned in the last 12 months. */
+        get: operations["reports_months_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports/overdue/": {
         parameters: {
             query?: never;
@@ -1182,6 +1199,75 @@ export interface paths {
         };
         /** @description Open check-outs past their due date, longest overdue first. Managers only. */
         get: operations["reports_overdue_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/products/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description What each product in the shop earned, and when there was nothing left to rent. */
+        get: operations["reports_products_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/use/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description What gets used and what doesn't, and at which hours it's busy. */
+        get: operations["reports_use_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/workbooks/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Excel files with all the numbers. One comes every month, if the company wants that. */
+        get: operations["reports_workbooks_list"];
+        put?: never;
+        /** @description Asks for a new one. It takes a few seconds: ask for it again until it's ready. */
+        post: operations["reports_workbooks_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/workbooks/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Excel files with all the numbers. One comes every month, if the company wants that. */
+        get: operations["reports_workbooks_retrieve"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1752,6 +1838,14 @@ export interface components {
             asset_tag: string;
             product: string | null;
         };
+        BusyHour: {
+            /** @description Where the company is. */
+            hour: number;
+            returned: number;
+            taken: number;
+            /** @description 1 is Monday, and 7 is Sunday. */
+            weekday: number;
+        };
         BusyPeriod: {
             /** Format: date-time */
             ends_at: string;
@@ -1774,6 +1868,16 @@ export interface components {
         CategoryRequest: {
             name: string;
             shape?: components["schemas"]["Shape"];
+        };
+        CategoryUse: {
+            category: string;
+            checkouts: number;
+            items: number;
+            /**
+             * Format: double
+             * @description For how much of the time its items were out.
+             */
+            share: number;
         };
         /** @description Who has something, or who booked it: an employee, or a customer who rents it. */
         CheckOut: {
@@ -1826,6 +1930,8 @@ export interface components {
             items_per_person: number;
             /** @description For how long an item can be taken or booked. */
             longest_loan_days: number;
+            /** @description On the first of the month, managers get an email about the last one. */
+            monthly_report: boolean;
             name: string;
             readonly slug: string;
             timezone: string;
@@ -1914,6 +2020,13 @@ export interface components {
             due_today: number;
             overdue: number;
         };
+        /**
+         * @description * `30` - 30
+         *     * `90` - 90
+         *     * `365` - 365
+         * @enum {integer}
+         */
+        DaysEnum: 30 | 90 | 365;
         /**
          * @description * `PENDING` - Waiting to be sent
          *     * `DELIVERED` - Delivered
@@ -2064,6 +2177,18 @@ export interface components {
             readonly id: number;
             number: string;
         };
+        ItemUse: {
+            asset_tag: string;
+            category: string;
+            checkouts: number;
+            id: number;
+            name: string;
+            /**
+             * Format: double
+             * @description For how much of the time it was out.
+             */
+            share: number;
+        };
         Live: {
             status: string;
         };
@@ -2123,6 +2248,28 @@ export interface components {
             mismatches: number;
             refunds_failed: number;
             refunds_waiting: number;
+        };
+        Month: {
+            fees: number | null;
+            /** @description How many of the returned ones were late. */
+            late: number;
+            /**
+             * Format: date
+             * @description Its first day.
+             */
+            month: string;
+            /** @description Empty without the permission to see payments. */
+            rent: number | null;
+            returned: number;
+            taken: number;
+        };
+        MonthReport: {
+            /**
+             * Format: date-time
+             * @description At most ten minutes ago.
+             */
+            counted_at: string;
+            months: components["schemas"]["Month"][];
         };
         NewApiKey: {
             /** Format: date-time */
@@ -2403,6 +2550,19 @@ export interface components {
             previous: string | null;
             results: components["schemas"]["WebhookEndpoint"][];
         };
+        PaginatedWorkbookList: {
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?cursor=cD00ODY%3D"
+             */
+            next: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?cursor=cj0xJnA9NDg3
+             */
+            previous: string | null;
+            results: components["schemas"]["Workbook"][];
+        };
         PatchedAssetRequest: {
             asset_tag?: string;
             category?: string;
@@ -2421,6 +2581,8 @@ export interface components {
             items_per_person?: number;
             /** @description For how long an item can be taken or booked. */
             longest_loan_days?: number;
+            /** @description On the first of the month, managers get an email about the last one. */
+            monthly_report?: boolean;
             name?: string;
             timezone?: string;
         };
@@ -2579,6 +2741,17 @@ export interface components {
             payout_number: string;
             provider: components["schemas"]["PaymentProvider"];
         };
+        PeriodInputRequest: {
+            /**
+             * @description The last so many days, including today.
+             *
+             *     * `30` - 30
+             *     * `90` - 90
+             *     * `365` - 365
+             * @default 90
+             */
+            days: components["schemas"]["DaysEnum"];
+        };
         /**
          * @description * `act_for_others` - Check out, return and book for other people
          *     * `manage_assets` - Add, change and import equipment
@@ -2726,6 +2899,14 @@ export interface components {
         ProductItemsInputRequest: {
             asset_tags: string[];
         };
+        ProductReport: {
+            /**
+             * Format: date-time
+             * @description At most ten minutes ago.
+             */
+            counted_at: string;
+            products: components["schemas"]["ProductUse"][];
+        };
         ProductRequest: {
             category: string;
             /** Format: int64 */
@@ -2743,6 +2924,15 @@ export interface components {
              * @description For seven days. Leave it out for no discount.
              */
             weekly_price?: number | null;
+        };
+        ProductUse: {
+            /** @description On so many days, every one of them was out. One more could have been rented. */
+            days_all_out: number;
+            items: number;
+            product: string;
+            product_id: number;
+            rent: number;
+            rentals: number;
         };
         /** @description What the provider gave the browser after paying. */
         ProofInputRequest: {
@@ -3270,6 +3460,35 @@ export interface components {
             /** @description The item it's on. */
             asset_tag: string;
         };
+        UnusedItem: {
+            asset_tag: string;
+            category: string;
+            id: number;
+            /**
+             * Format: date-time
+             * @description Empty if it never was.
+             */
+            last_used: string | null;
+            name: string;
+        };
+        UseReport: {
+            /** @description At most ten. */
+            busiest: components["schemas"]["ItemUse"][];
+            categories: components["schemas"]["CategoryUse"][];
+            /**
+             * Format: date-time
+             * @description At most ten minutes ago.
+             */
+            counted_at: string;
+            /** @description Without the hours when nothing happened. */
+            hours: components["schemas"]["BusyHour"][];
+            /** Format: date-time */
+            since: string;
+            /** @description At most ten, the longest unused first. */
+            unused: components["schemas"]["UnusedItem"][];
+            /** @description All of them. */
+            unused_count: number;
+        };
         WantedInputRequest: {
             /** @description Its slug. */
             product: string;
@@ -3306,6 +3525,33 @@ export interface components {
             is_active?: boolean;
             url: string;
         };
+        Workbook: {
+            /** Format: date-time */
+            readonly created_at: string;
+            readonly days: number | null;
+            /** Format: uuid */
+            readonly id: string;
+            /**
+             * Format: date
+             * @description Its first day.
+             */
+            readonly month: string | null;
+            /** @description What the file is called when someone saves it. */
+            readonly name: string;
+            readonly status: components["schemas"]["WorkbookStatusEnum"];
+            /**
+             * Format: uri
+             * @description Works for an hour. Empty until it's ready.
+             */
+            readonly url: string | null;
+        };
+        /**
+         * @description * `WAITING` - Not ready yet
+         *     * `READY` - Ready
+         *     * `FAILED` - It didn't work
+         * @enum {string}
+         */
+        WorkbookStatusEnum: "WAITING" | "READY" | "FAILED";
         Zone: {
             readonly id: number;
             kind: components["schemas"]["ZoneKind"];
@@ -5564,6 +5810,25 @@ export interface operations {
             };
         };
     };
+    reports_months_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonthReport"];
+                };
+            };
+        };
+    };
     reports_overdue_list: {
         parameters: {
             query?: {
@@ -5584,6 +5849,133 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PaginatedOverdueRowList"];
+                };
+            };
+        };
+    };
+    reports_products_retrieve: {
+        parameters: {
+            query?: {
+                /**
+                 * @description The last so many days, including today.
+                 *
+                 *     * `30` - 30
+                 *     * `90` - 90
+                 *     * `365` - 365
+                 */
+                days?: 30 | 90 | 365;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductReport"];
+                };
+            };
+        };
+    };
+    reports_use_retrieve: {
+        parameters: {
+            query?: {
+                /**
+                 * @description The last so many days, including today.
+                 *
+                 *     * `30` - 30
+                 *     * `90` - 90
+                 *     * `365` - 365
+                 */
+                days?: 30 | 90 | 365;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UseReport"];
+                };
+            };
+        };
+    };
+    reports_workbooks_list: {
+        parameters: {
+            query?: {
+                /** @description The pagination cursor value. */
+                cursor?: string;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+                /** @description A search term. */
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedWorkbookList"];
+                };
+            };
+        };
+    };
+    reports_workbooks_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PeriodInputRequest"];
+            };
+        };
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workbook"];
+                };
+            };
+        };
+    };
+    reports_workbooks_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A UUID string identifying this workbook. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workbook"];
                 };
             };
         };

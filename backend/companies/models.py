@@ -26,6 +26,11 @@ class Company(models.Model):
         validators=[MinValueValidator(1), MaxValueValidator(365)],
         help_text="For how long an item can be taken or booked.",
     )
+    monthly_report = models.BooleanField(
+        default=False,
+        db_default=False,
+        help_text="On the first of the month, managers get an email about the last one.",
+    )
     # Only demo companies have this.
     erase_after = models.DateTimeField(null=True, blank=True, db_index=True, editable=False)
     created_at = models.DateTimeField(default=now, editable=False)

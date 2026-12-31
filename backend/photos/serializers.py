@@ -1,7 +1,8 @@
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
-from . import storage
+from common import storage
+
 from .models import Photo
 from .services import MOST_PER_MOMENT
 
@@ -33,11 +34,11 @@ class PhotoSerializer(serializers.ModelSerializer):
 
     @extend_schema_field(serializers.URLField(allow_null=True))
     def get_small_url(self, photo: Photo) -> str | None:
-        return storage.address_of(photo, "small") if photo.status == "READY" else None
+        return storage.address_of(photo.key("small")) if photo.status == "READY" else None
 
     @extend_schema_field(serializers.URLField(allow_null=True))
     def get_large_url(self, photo: Photo) -> str | None:
-        return storage.address_of(photo, "large") if photo.status == "READY" else None
+        return storage.address_of(photo.key("large")) if photo.status == "READY" else None
 
 
 class PhotoIds(serializers.ListField):

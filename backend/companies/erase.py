@@ -8,8 +8,8 @@ from django.apps import apps
 from django.contrib.auth.models import User
 from django.db import connection, transaction
 
+from common import storage
 from core.models import Employee
-from photos import storage
 from tracking.services import forget_trackers_of
 
 from .models import Company, CompanyOwned

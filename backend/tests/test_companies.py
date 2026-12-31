@@ -23,6 +23,7 @@ from events.services import new_event, record
 from money import books
 from money.models import Account, Entry, Mismatch, Payout
 from rentals.models import Customer, Product, Rental, RentalLine
+from reports.models import Workbook
 from search.models import Change
 from storeroom.models import Rack, Spot
 from tracking.models import Alert, Tracker, Whereabouts, Zone
@@ -125,7 +126,9 @@ def rival():
     )
     rack = Rack.objects.create(company=company, name="Secret rack")
     Spot.objects.create(company=company, asset=asset, rack=rack, row=1, column=1)
+    workbook = Workbook.objects.create(company=company, asked_by=owner, days=30, has_income=True)
     return {
+        "workbook": workbook,
         "rack": rack,
         "tracker": tracker,
         "zone": zone,
@@ -215,6 +218,7 @@ RECORDS = [
     ("delete", "racks/{rack}/"),
     ("put", "assets/{asset}/spot/"),
     ("delete", "assets/{asset}/spot/"),
+    ("get", "reports/workbooks/{workbook}/"),
 ]
 NO_UUID = "00000000-0000-0000-0000-000000000000"
 
@@ -274,6 +278,7 @@ class TestTheApi:
             zone=rival["zone"].pk,
             alert=rival["alert"].pk,
             rack=rival["rack"].pk,
+            workbook=rival["workbook"].pk,
         )
         url = f"/api/v1/{path}"
 
@@ -297,6 +302,7 @@ class TestTheApi:
     def test_every_address_is_covered(self):
         """A new address fails this until it's in a list above, or has a reason here."""
         own_tests = {"asset-history", "board", "dashboard", "asset-export", "search", "map"}
+        own_tests |= {"month-report", "use-report", "product-report", "workbook-list"}
         only_about_the_caller = {
             "me",
             "company",

@@ -10,6 +10,8 @@ import { unwrap } from "./problem";
 import type { components, operations, paths } from "./schema";
 
 export type Schemas = components["schemas"];
+/** For how many days a report counts. */
+export type ReportDays = 30 | 90 | 365;
 
 type Page<Row> = { next: string | null; results: Row[] };
 type Filters<Operation extends keyof operations> = Omit<
@@ -198,6 +200,35 @@ export function queriesFor(client: Client<paths>) {
       pages(["money", "mismatches"], (cursor) =>
         unwrap(client.GET("/api/v1/money/mismatches/", { params: { query: { cursor } } })),
       ),
+    monthReport: () =>
+      queryOptions({
+        queryKey: ["reports", "months"],
+        queryFn: () => unwrap(client.GET("/api/v1/reports/months/")),
+      }),
+    usageReport: (days: ReportDays) =>
+      queryOptions({
+        queryKey: ["reports", "use", days],
+        queryFn: () => unwrap(client.GET("/api/v1/reports/use/", { params: { query: { days } } })),
+        placeholderData: keepPreviousData,
+      }),
+    productReport: (days: ReportDays) =>
+      queryOptions({
+        queryKey: ["reports", "products", days],
+        queryFn: () =>
+          unwrap(client.GET("/api/v1/reports/products/", { params: { query: { days } } })),
+        placeholderData: keepPreviousData,
+      }),
+    workbooks: () =>
+      queryOptions({
+        queryKey: ["reports", "workbooks"],
+        queryFn: () => unwrap(client.GET("/api/v1/reports/workbooks/")),
+      }),
+    workbook: (id: string) =>
+      queryOptions({
+        queryKey: ["reports", "workbook", id],
+        queryFn: () =>
+          unwrap(client.GET("/api/v1/reports/workbooks/{id}/", { params: { path: { id } } })),
+      }),
     paymentAccount: () =>
       queryOptions({
         queryKey: ["payment-account"],

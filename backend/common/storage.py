@@ -1,7 +1,9 @@
-"""Pictures live in S3, or in anything that speaks the same language, such as SeaweedFS or R2.
+"""Files live in S3, or in anything that speaks the same language, such as SeaweedFS or R2.
 
-Phones upload straight to it with an address that we sign. So a large file never passes
-through the API, and never holds one of its few threads.
+Browsers and phones send and load them directly, with an address that we sign. So a large file
+never passes through the API, and never holds one of its few threads.
+
+Every name starts with the number of the company, so all of its files can be erased at once.
 """
 
 from functools import lru_cache
@@ -14,8 +16,6 @@ from django.conf import settings
 if TYPE_CHECKING:
     from types_boto3_s3 import S3Client
     from types_boto3_s3.type_defs import ObjectIdentifierTypeDef
-
-    from .models import Photo
 
 UPLOAD_WITHIN = 15 * 60
 # Long enough to look at a page, short enough that a copied address soon stops working.
@@ -47,18 +47,13 @@ def theirs() -> S3Client:
     return client(settings.S3_PUBLIC_URL)
 
 
-def key_of(photo: Photo, size: str) -> str:
-    """Everything of one company starts with the same prefix, so it can be erased at once."""
-    return f"{photo.company_id}/{photo.pk}/{size}"
-
-
-def upload_address(photo: Photo, content_type: str, size: int) -> str:
+def upload_address(key: str, content_type: str, size: int) -> str:
     """The type and the exact size are part of the signature, so nothing else gets in."""
     return theirs().generate_presigned_url(
         "put_object",
         Params={
             "Bucket": settings.PHOTOS_BUCKET,
-            "Key": key_of(photo, "original"),
+            "Key": key,
             "ContentType": content_type,
             "ContentLength": size,
         },
@@ -66,33 +61,30 @@ def upload_address(photo: Photo, content_type: str, size: int) -> str:
     )
 
 
-def address_of(photo: Photo, size: str) -> str:
-    return theirs().generate_presigned_url(
-        "get_object",
-        Params={"Bucket": settings.PHOTOS_BUCKET, "Key": key_of(photo, size)},
-        ExpiresIn=SHOWN_FOR,
-    )
+def address_of(key: str, *, save_as: str = "") -> str:
+    """With a name, browsers save the file instead of showing it."""
+    params = {"Bucket": settings.PHOTOS_BUCKET, "Key": key}
+    if save_as:
+        params["ResponseContentDisposition"] = f'attachment; filename="{save_as}"'
+    return theirs().generate_presigned_url("get_object", Params=params, ExpiresIn=SHOWN_FOR)
 
 
-def read(photo: Photo, size: str) -> bytes | None:
+def read(key: str) -> bytes | None:
     try:
-        found = ours().get_object(Bucket=settings.PHOTOS_BUCKET, Key=key_of(photo, size))
+        found = ours().get_object(Bucket=settings.PHOTOS_BUCKET, Key=key)
     except ours().exceptions.NoSuchKey:
         return None
     return found["Body"].read()
 
 
-def write(photo: Photo, size: str, content: bytes, content_type: str) -> None:
+def write(key: str, content: bytes, content_type: str) -> None:
     ours().put_object(
-        Bucket=settings.PHOTOS_BUCKET,
-        Key=key_of(photo, size),
-        Body=content,
-        ContentType=content_type,
+        Bucket=settings.PHOTOS_BUCKET, Key=key, Body=content, ContentType=content_type
     )
 
 
-def forget(photo: Photo, size: str) -> None:
-    ours().delete_object(Bucket=settings.PHOTOS_BUCKET, Key=key_of(photo, size))
+def forget(key: str) -> None:
+    ours().delete_object(Bucket=settings.PHOTOS_BUCKET, Key=key)
 
 
 def erase(prefix: str) -> None:

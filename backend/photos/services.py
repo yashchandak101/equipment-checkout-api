@@ -6,11 +6,11 @@ from uuid import UUID
 from django.db import transaction
 from django.utils import timezone
 
+from common import storage
 from common.errors import DomainError
 from common.queue import wake
 from core.models import CheckOut, Employee
 
-from . import storage
 from .models import Photo
 from .pictures import NotAPicture, copies_of
 
@@ -48,7 +48,7 @@ def wake_workers(photo_ids: set[UUID]) -> None:
 
 def prepare(photo: Photo) -> None:
     """Makes the copies that people see, and deletes the original. Safe to run twice."""
-    original = storage.read(photo, "original")
+    original = storage.read(photo.key("original"))
     try:
         if original is None:
             raise NotAPicture()
@@ -57,11 +57,11 @@ def prepare(photo: Photo) -> None:
         photo.status = Photo.Status.BROKEN
     else:
         for name, content in copies.files.items():
-            storage.write(photo, name, content, "image/webp")
+            storage.write(photo.key(name), content, "image/webp")
         photo.width, photo.height = copies.width, copies.height
         photo.status = Photo.Status.READY
     photo.save(update_fields=["status", "width", "height"])
-    storage.forget(photo, "original")
+    storage.forget(photo.key("original"))
 
 
 def erase_unused() -> int:
@@ -69,6 +69,6 @@ def erase_unused() -> int:
     unused = Photo.objects.filter(checkout=None, created_at__lt=timezone.now() - UNUSED_AFTER)
     photos = list(unused[:500])
     for photo in photos:
-        storage.erase(storage.key_of(photo, ""))
+        storage.erase(photo.key(""))
     Photo.objects.filter(pk__in=[photo.pk for photo in photos]).delete()
     return len(photos)
