@@ -48,6 +48,9 @@ class Worker:
         self.name = name
         self.job = JOBS[name]
         self.stop = stop
+        # These start at zero. Prometheus can't see the first step of something that just appeared.
+        self.failures = metrics.FAILURES.labels(name)
+        self.unreadable = metrics.UNREADABLE.labels(name)
 
     def run(self) -> None:
         consumer = Consumer(
@@ -99,7 +102,7 @@ class Worker:
         reports, unreadable = sort_messages(messages)
         if unreadable:
             logger.error("reports that nobody can read", extra={"count": len(unreadable)})
-            metrics.UNREADABLE.labels(self.name).inc(len(unreadable))
+            self.unreadable.inc(len(unreadable))
             if self.name == "history":  # Once is enough.
                 kafka.send(kafka.UNREADABLE, unreadable)
         fixes = [fix for report in reports for fix in report.fixes]
@@ -122,7 +125,7 @@ class Worker:
                     self.job(fixes)
                 return True
             except Exception as error:
-                metrics.FAILURES.labels(self.name).inc()
+                self.failures.inc()
                 if wait is None:
                     raise
                 logger.warning(

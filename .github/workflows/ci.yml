@@ -55,7 +55,9 @@ jobs:
         working-directory: .
       - run: pip install -r requirements-dev.txt
       - name: Style and types
-        run: ruff check . && ruff format --check . && mypy
+        run: |
+          ruff check . && ruff format --check . && mypy
+          ruff check --config pyproject.toml ../deploy && ruff format --check --config pyproject.toml ../deploy
       - name: The database role that the app really uses
         run: psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f ../deploy/postgres/roles.sql
         env:
@@ -151,6 +153,28 @@ jobs:
       - run: cargo clippy --all-targets --locked -- --deny warnings
       - run: cargo test --locked
 
+  monitoring:
+    name: Alerts and dashboards
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: deploy/monitoring
+    steps:
+      - uses: actions/checkout@v7
+      - name: The generated files are up to date
+        run: python3 promises.py && python3 dashboards.py && git diff --exit-code .
+      - name: Every alert rings when it should, and only then
+        run: >-
+          docker run --rm --volume "$PWD/prometheus:/rules" --workdir /rules --entrypoint sh
+          prom/prometheus:v3.17.0
+          -c "promtool check config prometheus.yml && promtool test rules tests/*.yml"
+      - name: The other settings are valid
+        run: |
+          docker run --rm --volume "$PWD/alertmanager:/it" --entrypoint amtool prom/alertmanager:v0.35.1 check-config /it/alertmanager.yml
+          docker run --rm --volume "$PWD/loki:/it" grafana/loki:3.7.3 -config.file=/it/loki.yml -verify-config
+          docker run --rm --volume "$PWD/alloy:/it" --env PROJECT=kitroom grafana/alloy:v1.21.0 validate /it/config.alloy
+
   stack:
     name: Everything together, in Docker
     needs: phone
@@ -190,6 +214,15 @@ jobs:
       - name: What people do, in a real browser
         run: npm run e2e
         working-directory: web
+      - name: Every chart of every dashboard has something to show
+        run: python3 deploy/monitoring/check_dashboards.py
+      - name: One request can be followed through all programs
+        run: python3 deploy/monitoring/check_traces.py
+      - name: What the dashboards look like
+        run: |
+          mkdir -p test-results && node dashboards.mjs test-results
+          for picture in test-results/dashboard-*.jpg; do echo "PICTURE $picture"; base64 -w 4000 "$picture"; done
+        working-directory: web
       - uses: actions/download-artifact@v8
         with:
           name: phone-app-for-browsers
@@ -208,4 +241,4 @@ jobs:
             web/test-results
             mobile/test-results
       - if: failure()
-        run: docker compose --env-file full.env logs --tail 100
+        run: docker compose --env-file full.env ps --all && docker compose --env-file full.env logs --tail 60

@@ -1,0 +1,80 @@
+# The part of docker-compose.yml that watches the other parts.
+# Grafana is on http://localhost:3001, and needs no password there.
+x-monitoring: &monitoring
+  profiles: [full]
+  restart: unless-stopped
+
+services:
+  grafana:
+    <<: *monitoring
+    image: grafana/grafana:13.3.2
+    environment:
+      # Only for your own machine.
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_USERS_DEFAULT_THEME: light
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/promises.json
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+    ports: ["127.0.0.1:3001:3000"]
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/etc/grafana/dashboards:ro
+
+  # Asks every program for its numbers, and decides when something is wrong.
+  prometheus:
+    <<: *monitoring
+    image: prom/prometheus:v3.17.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=31d
+    ports: ["127.0.0.1:9090:9090"]
+    volumes:
+      - ./prometheus:/etc/prometheus:ro
+      - kitroom-prometheus:/prometheus
+
+  # Decides who has to hear about it. Here, that's the program that prints webhooks.
+  alertmanager:
+    <<: *monitoring
+    image: prom/alertmanager:v0.35.1
+    ports: ["127.0.0.1:9093:9093"]
+    volumes:
+      - ./alertmanager:/etc/alertmanager:ro
+
+  # Keeps logs.
+  loki:
+    <<: *monitoring
+    image: grafana/loki:3.7.3
+    command: -config.file=/etc/loki/loki.yml
+    ports: ["127.0.0.1:3100:3100"]
+    volumes:
+      - ./loki:/etc/loki:ro
+      - kitroom-loki:/loki
+
+  # Keeps traces.
+  tempo:
+    <<: *monitoring
+    image: grafana/tempo:2.10.0
+    command: -config.file=/etc/tempo/tempo.yml
+    ports: ["127.0.0.1:3200:3200"]
+    volumes:
+      - ./tempo:/etc/tempo:ro
+      - kitroom-tempo:/var/tempo
+
+  # Collects logs and traces from the other programs.
+  alloy:
+    <<: *monitoring
+    image: grafana/alloy:v1.21.0
+    command: run --storage.path=/var/lib/alloy --server.http.listen-addr=0.0.0.0:12345 /etc/alloy/config.alloy
+    environment:
+      PROJECT: ${COMPOSE_PROJECT_NAME}
+    volumes:
+      - ./alloy:/etc/alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+
+volumes:
+  kitroom-prometheus:
+  kitroom-loki:
+  kitroom-tempo:

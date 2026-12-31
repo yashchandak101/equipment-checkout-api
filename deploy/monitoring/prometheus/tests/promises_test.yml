@@ -1,0 +1,149 @@
+# promtool test rules prometheus/tests/*.yml
+rule_files:
+  - ../rules/promises.yml
+  - ../rules/trouble.yml
+evaluation_interval: 30s
+
+tests:
+  # Ten requests a second, and nothing goes wrong. Nobody hears anything, except the heartbeat.
+  - name: a quiet day
+    interval: 30s
+    input_series:
+      - series: http_request_duration_seconds_count{job="api",route="board",status="200"}
+        values: 0+300x2880
+      - series: webhooks_lag_seconds{job="api"}
+        values: 0x2880
+    alert_rule_test:
+      - {alertname: PromiseIsBreaking, eval_time: 1d, exp_alerts: []}
+      - {alertname: PromiseIsSlipping, eval_time: 1d, exp_alerts: []}
+    promql_expr_test:
+      - expr: promise:budget_left{promise="api-answers"}
+        eval_time: 1d
+        exp_samples:
+          - labels: promise:budget_left{promise="api-answers"}
+            value: 1
+
+  # Every second request fails. That's 500 times what's allowed, so it wakes someone quickly.
+  - name: half of the API is broken
+    interval: 30s
+    input_series:
+      - series: http_request_duration_seconds_count{job="api",route="board",status="200"}
+        values: 0+300x120 36000+150x60
+      - series: http_request_duration_seconds_count{job="api",route="board",status="500"}
+        values: 0x120 0+150x60
+    alert_rule_test:
+      - {alertname: PromiseIsBreaking, eval_time: 59m, exp_alerts: []}
+      - alertname: PromiseIsBreaking
+        eval_time: 65m
+        exp_alerts:
+          - exp_labels: {promise: api-answers, severity: page}
+            exp_annotations:
+              summary: "api-answers: 4.146% goes wrong. Look at it now."
+              runbook: docs/operations/runbooks.md#api-answers
+
+  # The trouble is over. The hour as a whole still looks bad, but the last minutes don't.
+  - name: the alert ends soon after the trouble does
+    interval: 30s
+    input_series:
+      - series: http_request_duration_seconds_count{job="api",route="board",status="200"}
+        values: 0+300x120 36000+150x20 39000+300x60
+      - series: http_request_duration_seconds_count{job="api",route="board",status="500"}
+        values: 0x120 0+150x20 3000x60
+    alert_rule_test:
+      - {alertname: PromiseIsBreaking, eval_time: 78m, exp_alerts: []}
+
+  # At night there's one request a minute, and one of them fails. That's a lot of percent, and
+  # still only one mistake.
+  - name: one mistake wakes nobody
+    interval: 30s
+    input_series:
+      - series: http_request_duration_seconds_count{job="api",route="board",status="200"}
+        values: 0+0.5x240
+      - series: http_request_duration_seconds_count{job="api",route="board",status="500"}
+        values: 0x100 0+1x1 1x139
+    alert_rule_test:
+      - {alertname: PromiseIsBreaking, eval_time: 52m, exp_alerts: []}
+      - {alertname: PromiseIsBreaking, eval_time: 55m, exp_alerts: []}
+
+  # Two percent are slow, all day long. That wakes nobody, but the month won't end well.
+  - name: a little too slow for a long time
+    interval: 1m
+    input_series:
+      - series: http_request_duration_seconds_count{job="api",route="board",status="200"}
+        values: 0+600x4500
+      - series: http_request_duration_seconds_bucket{job="api",route="board",status="200",le="0.5"}
+        values: 0+588x4500
+    alert_rule_test:
+      - {alertname: PromiseIsBreaking, eval_time: 3d, exp_alerts: []}
+      - alertname: PromiseIsSlipping
+        eval_time: 3d
+        exp_alerts:
+          - exp_labels: {promise: api-is-quick, severity: ticket}
+            exp_annotations:
+              summary: "api-is-quick: 2% goes wrong. Look at it this week."
+              runbook: docs/operations/runbooks.md#api-is-quick
+
+  # Kafka is away, so the gateway answers "try again later".
+  - name: the gateway refuses positions
+    interval: 30s
+    input_series:
+      - series: gateway_request_seconds_count{route="/v1/positions",status="202"}
+        values: 0+3000x120 360000x60
+      - series: gateway_request_seconds_count{route="/v1/positions",status="503"}
+        values: 0x120 0+3000x60
+    alert_rule_test:
+      - alertname: PromiseIsBreaking
+        eval_time: 63m
+        exp_alerts:
+          - exp_labels: {promise: positions-are-accepted, severity: page}
+            exp_annotations:
+              summary: "positions-are-accepted: 5.042% goes wrong. Look at it now."
+              runbook: docs/operations/runbooks.md#positions-are-accepted
+
+  # The worker is away for twenty minutes.
+  - name: webhooks wait
+    interval: 1m
+    input_series:
+      - series: webhooks_lag_seconds{job="api"}
+        values: 0x60 0+60x20 0x60
+    alert_rule_test:
+      - alertname: PromiseIsBreaking
+        eval_time: 75m
+        exp_alerts:
+          - exp_labels: {promise: webhooks-leave, severity: page}
+            exp_annotations:
+              summary: "webhooks-leave: 21.67% goes wrong. Look at it now."
+              runbook: docs/operations/runbooks.md#webhooks-leave
+      - {alertname: PromiseIsBreaking, eval_time: 100m, exp_alerts: []}
+
+  - name: the history falls behind while the map goes on
+    interval: 30s
+    input_series:
+      - series: tracking_lag{reader="history",partition="0"}
+        values: 0x20 0+400x60
+      - series: tracking_lag{reader="map",partition="0"}
+        values: 3x80
+    alert_rule_test:
+      - {alertname: PositionsPileUp, eval_time: 15m, exp_alerts: []}
+      - alertname: PositionsPileUp
+        eval_time: 25m
+        exp_alerts:
+          - exp_labels: {reader: history, severity: ticket}
+            exp_annotations:
+              summary: "The history is 12000 reports behind, and falls further behind."
+              runbook: docs/operations/runbooks.md#positions-pile-up
+
+  - name: Redis is away
+    interval: 30s
+    input_series:
+      - series: outages_total{system="redis"}
+        values: 0x10 0+3x20
+    alert_rule_test:
+      - {alertname: PlanB, eval_time: 4m, exp_alerts: []}
+      - alertname: PlanB
+        eval_time: 10m
+        exp_alerts:
+          - exp_labels: {system: redis, severity: ticket}
+            exp_annotations:
+              summary: "redis doesn't answer. The API goes on without it."
+              runbook: docs/operations/runbooks.md#plan-b

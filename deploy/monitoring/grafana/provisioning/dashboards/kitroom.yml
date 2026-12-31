@@ -1,0 +1,10 @@
+apiVersion: 1
+
+providers:
+  - name: Kitroom
+    folder: Kitroom
+    type: file
+    # They're files in this repository. Change them there, see dashboards.py.
+    allowUiUpdates: false
+    options:
+      path: /etc/grafana/dashboards

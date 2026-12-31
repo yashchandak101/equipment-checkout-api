@@ -1,0 +1,35 @@
+# On your own machine, every alert goes to the program that prints webhooks. On a real server,
+# replace "phone" with something that rings, such as PagerDuty, and "inbox" with a chat or email.
+route:
+  receiver: inbox
+  # Ten alerts about one promise are one message.
+  group_by: [alertname, promise]
+  group_wait: 15s
+  group_interval: 5m
+  repeat_interval: 12h
+  routes:
+    - matchers: [severity = page]
+      receiver: phone
+      repeat_interval: 1h
+    - matchers: [severity = heartbeat]
+      receiver: heartbeat
+      group_interval: 1m
+      repeat_interval: 1m
+
+# When the API is broken, its slowness is no news.
+inhibit_rules:
+  - source_matchers: [alertname = PromiseIsBreaking]
+    target_matchers: [alertname = PromiseIsSlipping]
+    equal: [promise]
+
+receivers:
+  - name: phone
+    webhook_configs:
+      - url: http://receiver:9000/phone
+  - name: inbox
+    webhook_configs:
+      - url: http://receiver:9000/inbox
+  - name: heartbeat
+    webhook_configs:
+      - url: http://receiver:9000/heartbeat
+        send_resolved: false

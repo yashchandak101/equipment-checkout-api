@@ -1,0 +1,72 @@
+# What's wrong inside, before anyone outside notices. The promises are in promises.yml.
+groups:
+  - name: trouble
+    rules:
+      - alert: SomethingIsDown
+        expr: up == 0
+        for: 3m
+        labels: {severity: ticket}
+        annotations:
+          summary: "{{ $labels.job }} doesn't answer Prometheus."
+          runbook: docs/operations/runbooks.md#something-is-down
+
+      # These have a plan B, so people may not notice: PostgreSQL searches, and jobs wait for the
+      # schedule. But plan B is slower, and there's no plan C.
+      - alert: PlanB
+        expr: sum by (system) (increase(outages_total[5m])) > 0
+        for: 2m
+        labels: {severity: ticket}
+        annotations:
+          summary: "{{ $labels.system }} doesn't answer. The API goes on without it."
+          runbook: docs/operations/runbooks.md#plan-b
+
+      - alert: PositionsPileUp
+        expr: sum by (reader) (tracking_lag) > 5000 and sum by (reader) (deriv(tracking_lag[10m])) > 0
+        for: 5m
+        labels: {severity: ticket}
+        annotations:
+          summary: "The {{ $labels.reader }} is {{ $value }} reports behind, and falls further behind."
+          runbook: docs/operations/runbooks.md#positions-pile-up
+
+      - alert: PositionsAreStuck
+        expr: sum by (reader) (increase(tracking_failures_total[5m])) > 0
+        for: 5m
+        labels: {severity: ticket}
+        annotations:
+          summary: "The {{ $labels.reader }} tries the same positions again and again."
+          runbook: docs/operations/runbooks.md#positions-are-stuck
+
+      - alert: JobsFail
+        expr: >-
+          sum by (task) (increase(task_duration_seconds_count{state="FAILURE"}[15m]))
+          / sum by (task) (increase(task_duration_seconds_count[15m])) > 0.2
+        for: 5m
+        labels: {severity: ticket}
+        annotations:
+          summary: "{{ $labels.task }} fails {{ $value | humanizePercentage }} of the time."
+          runbook: docs/operations/runbooks.md#jobs-fail
+
+      - alert: ConnectionsRunOut
+        expr: max(postgresql_connections) / max(postgresql_connections_allowed) > 0.8
+        for: 5m
+        labels: {severity: ticket}
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of PostgreSQL's connections are in use."
+          runbook: docs/operations/runbooks.md#connections-run-out
+
+      # While a transaction is open, PostgreSQL can't clean up old rows, and every table grows.
+      - alert: TransactionStaysOpen
+        expr: max(postgresql_oldest_transaction_seconds) > 600
+        for: 1m
+        labels: {severity: ticket}
+        annotations:
+          summary: "A transaction has been open for {{ $value | humanizeDuration }}."
+          runbook: docs/operations/runbooks.md#transaction-stays-open
+
+      # This one always rings. When it stops, the alarm itself is broken.
+      - alert: TheAlarmWorks
+        expr: vector(1)
+        labels: {severity: heartbeat}
+        annotations:
+          summary: "If you stop hearing this, look at Prometheus and Alertmanager."
+          runbook: docs/operations/runbooks.md#the-alarm-works

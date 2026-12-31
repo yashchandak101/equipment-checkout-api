@@ -1,0 +1,313 @@
+# Written by deploy/monitoring/promises.py. Change it there.
+groups:
+  # The API answers without an error, 99.9 percent of the time.
+  - name: api-answers
+    interval: 30s
+    rules:
+      - record: promise:allowed
+        labels: {promise: api-answers}
+        expr: vector(0.001)
+      - record: promise:errors:rate5m
+        labels: {promise: api-answers}
+        expr: (sum(rate(http_request_duration_seconds_count{job="api",status=~"5.."}[5m]))) or vector(0)
+      - record: promise:errors:ratio_rate5m
+        labels: {promise: api-answers}
+        expr: promise:errors:rate5m{promise="api-answers"} / on () (sum(rate(http_request_duration_seconds_count{job="api"}[5m])) > 0) or vector(0)
+      - record: promise:errors:rate30m
+        labels: {promise: api-answers}
+        expr: (sum(rate(http_request_duration_seconds_count{job="api",status=~"5.."}[30m]))) or vector(0)
+      - record: promise:errors:ratio_rate30m
+        labels: {promise: api-answers}
+        expr: promise:errors:rate30m{promise="api-answers"} / on () (sum(rate(http_request_duration_seconds_count{job="api"}[30m])) > 0) or vector(0)
+      - record: promise:errors:rate1h
+        labels: {promise: api-answers}
+        expr: (sum(rate(http_request_duration_seconds_count{job="api",status=~"5.."}[1h]))) or vector(0)
+      - record: promise:errors:ratio_rate1h
+        labels: {promise: api-answers}
+        expr: promise:errors:rate1h{promise="api-answers"} / on () (sum(rate(http_request_duration_seconds_count{job="api"}[1h])) > 0) or vector(0)
+      - record: promise:errors:rate2h
+        labels: {promise: api-answers}
+        expr: (sum(rate(http_request_duration_seconds_count{job="api",status=~"5.."}[2h]))) or vector(0)
+      - record: promise:errors:ratio_rate2h
+        labels: {promise: api-answers}
+        expr: promise:errors:rate2h{promise="api-answers"} / on () (sum(rate(http_request_duration_seconds_count{job="api"}[2h])) > 0) or vector(0)
+      - record: promise:errors:rate6h
+        labels: {promise: api-answers}
+        expr: (sum(rate(http_request_duration_seconds_count{job="api",status=~"5.."}[6h]))) or vector(0)
+      - record: promise:errors:ratio_rate6h
+        labels: {promise: api-answers}
+        expr: promise:errors:rate6h{promise="api-answers"} / on () (sum(rate(http_request_duration_seconds_count{job="api"}[6h])) > 0) or vector(0)
+      - record: promise:errors:rate1d
+        labels: {promise: api-answers}
+        expr: (sum(rate(http_request_duration_seconds_count{job="api",status=~"5.."}[1d]))) or vector(0)
+      - record: promise:errors:ratio_rate1d
+        labels: {promise: api-answers}
+        expr: promise:errors:rate1d{promise="api-answers"} / on () (sum(rate(http_request_duration_seconds_count{job="api"}[1d])) > 0) or vector(0)
+      - record: promise:errors:rate3d
+        labels: {promise: api-answers}
+        expr: (sum(rate(http_request_duration_seconds_count{job="api",status=~"5.."}[3d]))) or vector(0)
+      - record: promise:errors:ratio_rate3d
+        labels: {promise: api-answers}
+        expr: promise:errors:rate3d{promise="api-answers"} / on () (sum(rate(http_request_duration_seconds_count{job="api"}[3d])) > 0) or vector(0)
+      - record: promise:errors:ratio_rate30d
+        labels: {promise: api-answers}
+        expr: avg_over_time(promise:errors:ratio_rate1h{promise="api-answers"}[30d])
+      - record: promise:budget_left
+        labels: {promise: api-answers}
+        expr: 1 - promise:errors:ratio_rate30d{promise="api-answers"} / promise:allowed{promise="api-answers"}
+  # The API answers within half a second, 99 percent of the time.
+  - name: api-is-quick
+    interval: 30s
+    rules:
+      - record: promise:allowed
+        labels: {promise: api-is-quick}
+        expr: vector(0.01)
+      - record: promise:errors:rate5m
+        labels: {promise: api-is-quick}
+        expr: (sum(rate(http_request_duration_seconds_count{job="api",route!~"asset-(import|export)|demo"}[5m])) - sum(rate(http_request_duration_seconds_bucket{job="api",route!~"asset-(import|export)|demo",le="0.5"}[5m]))) or vector(0)
+      - record: promise:errors:ratio_rate5m
+        labels: {promise: api-is-quick}
+        expr: promise:errors:rate5m{promise="api-is-quick"} / on () (sum(rate(http_request_duration_seconds_count{job="api",route!~"asset-(import|export)|demo"}[5m])) > 0) or vector(0)
+      - record: promise:errors:rate30m
+        labels: {promise: api-is-quick}
+        expr: (sum(rate(http_request_duration_seconds_count{job="api",route!~"asset-(import|export)|demo"}[30m])) - sum(rate(http_request_duration_seconds_bucket{job="api",route!~"asset-(import|export)|demo",le="0.5"}[30m]))) or vector(0)
+      - record: promise:errors:ratio_rate30m
+        labels: {promise: api-is-quick}
+        expr: promise:errors:rate30m{promise="api-is-quick"} / on () (sum(rate(http_request_duration_seconds_count{job="api",route!~"asset-(import|export)|demo"}[30m])) > 0) or vector(0)
+      - record: promise:errors:rate1h
+        labels: {promise: api-is-quick}
+        expr: (sum(rate(http_request_duration_seconds_count{job="api",route!~"asset-(import|export)|demo"}[1h])) - sum(rate(http_request_duration_seconds_bucket{job="api",route!~"asset-(import|export)|demo",le="0.5"}[1h]))) or vector(0)
+      - record: promise:errors:ratio_rate1h
+        labels: {promise: api-is-quick}
+        expr: promise:errors:rate1h{promise="api-is-quick"} / on () (sum(rate(http_request_duration_seconds_count{job="api",route!~"asset-(import|export)|demo"}[1h])) > 0) or vector(0)
+      - record: promise:errors:rate2h
+        labels: {promise: api-is-quick}
+        expr: (sum(rate(http_request_duration_seconds_count{job="api",route!~"asset-(import|export)|demo"}[2h])) - sum(rate(http_request_duration_seconds_bucket{job="api",route!~"asset-(import|export)|demo",le="0.5"}[2h]))) or vector(0)
+      - record: promise:errors:ratio_rate2h
+        labels: {promise: api-is-quick}
+        expr: promise:errors:rate2h{promise="api-is-quick"} / on () (sum(rate(http_request_duration_seconds_count{job="api",route!~"asset-(import|export)|demo"}[2h])) > 0) or vector(0)
+      - record: promise:errors:rate6h
+        labels: {promise: api-is-quick}
+        expr: (sum(rate(http_request_duration_seconds_count{job="api",route!~"asset-(import|export)|demo"}[6h])) - sum(rate(http_request_duration_seconds_bucket{job="api",route!~"asset-(import|export)|demo",le="0.5"}[6h]))) or vector(0)
+      - record: promise:errors:ratio_rate6h
+        labels: {promise: api-is-quick}
+        expr: promise:errors:rate6h{promise="api-is-quick"} / on () (sum(rate(http_request_duration_seconds_count{job="api",route!~"asset-(import|export)|demo"}[6h])) > 0) or vector(0)
+      - record: promise:errors:rate1d
+        labels: {promise: api-is-quick}
+        expr: (sum(rate(http_request_duration_seconds_count{job="api",route!~"asset-(import|export)|demo"}[1d])) - sum(rate(http_request_duration_seconds_bucket{job="api",route!~"asset-(import|export)|demo",le="0.5"}[1d]))) or vector(0)
+      - record: promise:errors:ratio_rate1d
+        labels: {promise: api-is-quick}
+        expr: promise:errors:rate1d{promise="api-is-quick"} / on () (sum(rate(http_request_duration_seconds_count{job="api",route!~"asset-(import|export)|demo"}[1d])) > 0) or vector(0)
+      - record: promise:errors:rate3d
+        labels: {promise: api-is-quick}
+        expr: (sum(rate(http_request_duration_seconds_count{job="api",route!~"asset-(import|export)|demo"}[3d])) - sum(rate(http_request_duration_seconds_bucket{job="api",route!~"asset-(import|export)|demo",le="0.5"}[3d]))) or vector(0)
+      - record: promise:errors:ratio_rate3d
+        labels: {promise: api-is-quick}
+        expr: promise:errors:rate3d{promise="api-is-quick"} / on () (sum(rate(http_request_duration_seconds_count{job="api",route!~"asset-(import|export)|demo"}[3d])) > 0) or vector(0)
+      - record: promise:errors:ratio_rate30d
+        labels: {promise: api-is-quick}
+        expr: avg_over_time(promise:errors:ratio_rate1h{promise="api-is-quick"}[30d])
+      - record: promise:budget_left
+        labels: {promise: api-is-quick}
+        expr: 1 - promise:errors:ratio_rate30d{promise="api-is-quick"} / promise:allowed{promise="api-is-quick"}
+  # The gateway takes every position that a known tracker sends, 99.9 percent of the time.
+  - name: positions-are-accepted
+    interval: 30s
+    rules:
+      - record: promise:allowed
+        labels: {promise: positions-are-accepted}
+        expr: vector(0.001)
+      - record: promise:errors:rate5m
+        labels: {promise: positions-are-accepted}
+        expr: (sum(rate(gateway_request_seconds_count{status=~"5.."}[5m]))) or vector(0)
+      - record: promise:errors:ratio_rate5m
+        labels: {promise: positions-are-accepted}
+        expr: promise:errors:rate5m{promise="positions-are-accepted"} / on () (sum(rate(gateway_request_seconds_count[5m])) > 0) or vector(0)
+      - record: promise:errors:rate30m
+        labels: {promise: positions-are-accepted}
+        expr: (sum(rate(gateway_request_seconds_count{status=~"5.."}[30m]))) or vector(0)
+      - record: promise:errors:ratio_rate30m
+        labels: {promise: positions-are-accepted}
+        expr: promise:errors:rate30m{promise="positions-are-accepted"} / on () (sum(rate(gateway_request_seconds_count[30m])) > 0) or vector(0)
+      - record: promise:errors:rate1h
+        labels: {promise: positions-are-accepted}
+        expr: (sum(rate(gateway_request_seconds_count{status=~"5.."}[1h]))) or vector(0)
+      - record: promise:errors:ratio_rate1h
+        labels: {promise: positions-are-accepted}
+        expr: promise:errors:rate1h{promise="positions-are-accepted"} / on () (sum(rate(gateway_request_seconds_count[1h])) > 0) or vector(0)
+      - record: promise:errors:rate2h
+        labels: {promise: positions-are-accepted}
+        expr: (sum(rate(gateway_request_seconds_count{status=~"5.."}[2h]))) or vector(0)
+      - record: promise:errors:ratio_rate2h
+        labels: {promise: positions-are-accepted}
+        expr: promise:errors:rate2h{promise="positions-are-accepted"} / on () (sum(rate(gateway_request_seconds_count[2h])) > 0) or vector(0)
+      - record: promise:errors:rate6h
+        labels: {promise: positions-are-accepted}
+        expr: (sum(rate(gateway_request_seconds_count{status=~"5.."}[6h]))) or vector(0)
+      - record: promise:errors:ratio_rate6h
+        labels: {promise: positions-are-accepted}
+        expr: promise:errors:rate6h{promise="positions-are-accepted"} / on () (sum(rate(gateway_request_seconds_count[6h])) > 0) or vector(0)
+      - record: promise:errors:rate1d
+        labels: {promise: positions-are-accepted}
+        expr: (sum(rate(gateway_request_seconds_count{status=~"5.."}[1d]))) or vector(0)
+      - record: promise:errors:ratio_rate1d
+        labels: {promise: positions-are-accepted}
+        expr: promise:errors:rate1d{promise="positions-are-accepted"} / on () (sum(rate(gateway_request_seconds_count[1d])) > 0) or vector(0)
+      - record: promise:errors:rate3d
+        labels: {promise: positions-are-accepted}
+        expr: (sum(rate(gateway_request_seconds_count{status=~"5.."}[3d]))) or vector(0)
+      - record: promise:errors:ratio_rate3d
+        labels: {promise: positions-are-accepted}
+        expr: promise:errors:rate3d{promise="positions-are-accepted"} / on () (sum(rate(gateway_request_seconds_count[3d])) > 0) or vector(0)
+      - record: promise:errors:ratio_rate30d
+        labels: {promise: positions-are-accepted}
+        expr: avg_over_time(promise:errors:ratio_rate1h{promise="positions-are-accepted"}[30d])
+      - record: promise:budget_left
+        labels: {promise: positions-are-accepted}
+        expr: 1 - promise:errors:ratio_rate30d{promise="positions-are-accepted"} / promise:allowed{promise="positions-are-accepted"}
+  # A position is on the map within five seconds, 99 percent of the time.
+  - name: map-is-live
+    interval: 30s
+    rules:
+      - record: promise:allowed
+        labels: {promise: map-is-live}
+        expr: vector(0.01)
+      - record: promise:errors:rate5m
+        labels: {promise: map-is-live}
+        expr: (sum(rate(tracking_delay_seconds_count{reader="map"}[5m])) - sum(rate(tracking_delay_seconds_bucket{reader="map",le="5.0"}[5m]))) or vector(0)
+      - record: promise:errors:ratio_rate5m
+        labels: {promise: map-is-live}
+        expr: promise:errors:rate5m{promise="map-is-live"} / on () (sum(rate(tracking_delay_seconds_count{reader="map"}[5m])) > 0) or vector(0)
+      - record: promise:errors:rate30m
+        labels: {promise: map-is-live}
+        expr: (sum(rate(tracking_delay_seconds_count{reader="map"}[30m])) - sum(rate(tracking_delay_seconds_bucket{reader="map",le="5.0"}[30m]))) or vector(0)
+      - record: promise:errors:ratio_rate30m
+        labels: {promise: map-is-live}
+        expr: promise:errors:rate30m{promise="map-is-live"} / on () (sum(rate(tracking_delay_seconds_count{reader="map"}[30m])) > 0) or vector(0)
+      - record: promise:errors:rate1h
+        labels: {promise: map-is-live}
+        expr: (sum(rate(tracking_delay_seconds_count{reader="map"}[1h])) - sum(rate(tracking_delay_seconds_bucket{reader="map",le="5.0"}[1h]))) or vector(0)
+      - record: promise:errors:ratio_rate1h
+        labels: {promise: map-is-live}
+        expr: promise:errors:rate1h{promise="map-is-live"} / on () (sum(rate(tracking_delay_seconds_count{reader="map"}[1h])) > 0) or vector(0)
+      - record: promise:errors:rate2h
+        labels: {promise: map-is-live}
+        expr: (sum(rate(tracking_delay_seconds_count{reader="map"}[2h])) - sum(rate(tracking_delay_seconds_bucket{reader="map",le="5.0"}[2h]))) or vector(0)
+      - record: promise:errors:ratio_rate2h
+        labels: {promise: map-is-live}
+        expr: promise:errors:rate2h{promise="map-is-live"} / on () (sum(rate(tracking_delay_seconds_count{reader="map"}[2h])) > 0) or vector(0)
+      - record: promise:errors:rate6h
+        labels: {promise: map-is-live}
+        expr: (sum(rate(tracking_delay_seconds_count{reader="map"}[6h])) - sum(rate(tracking_delay_seconds_bucket{reader="map",le="5.0"}[6h]))) or vector(0)
+      - record: promise:errors:ratio_rate6h
+        labels: {promise: map-is-live}
+        expr: promise:errors:rate6h{promise="map-is-live"} / on () (sum(rate(tracking_delay_seconds_count{reader="map"}[6h])) > 0) or vector(0)
+      - record: promise:errors:rate1d
+        labels: {promise: map-is-live}
+        expr: (sum(rate(tracking_delay_seconds_count{reader="map"}[1d])) - sum(rate(tracking_delay_seconds_bucket{reader="map",le="5.0"}[1d]))) or vector(0)
+      - record: promise:errors:ratio_rate1d
+        labels: {promise: map-is-live}
+        expr: promise:errors:rate1d{promise="map-is-live"} / on () (sum(rate(tracking_delay_seconds_count{reader="map"}[1d])) > 0) or vector(0)
+      - record: promise:errors:rate3d
+        labels: {promise: map-is-live}
+        expr: (sum(rate(tracking_delay_seconds_count{reader="map"}[3d])) - sum(rate(tracking_delay_seconds_bucket{reader="map",le="5.0"}[3d]))) or vector(0)
+      - record: promise:errors:ratio_rate3d
+        labels: {promise: map-is-live}
+        expr: promise:errors:rate3d{promise="map-is-live"} / on () (sum(rate(tracking_delay_seconds_count{reader="map"}[3d])) > 0) or vector(0)
+      - record: promise:errors:ratio_rate30d
+        labels: {promise: map-is-live}
+        expr: avg_over_time(promise:errors:ratio_rate1h{promise="map-is-live"}[30d])
+      - record: promise:budget_left
+        labels: {promise: map-is-live}
+        expr: 1 - promise:errors:ratio_rate30d{promise="map-is-live"} / promise:allowed{promise="map-is-live"}
+  # No webhook waits for longer than a minute to be sent, 99.5 percent of the time.
+  - name: webhooks-leave
+    interval: 30s
+    rules:
+      - record: promise:allowed
+        labels: {promise: webhooks-leave}
+        expr: vector(0.005)
+      - record: promise:errors:rate5m
+        labels: {promise: webhooks-leave}
+        expr: (avg_over_time((max(webhooks_lag_seconds{job="api"}) > bool 60)[5m:1m]) / 60) or vector(0)
+      - record: promise:errors:ratio_rate5m
+        labels: {promise: webhooks-leave}
+        expr: promise:errors:rate5m{promise="webhooks-leave"} / on () (vector(1 / 60) > 0) or vector(0)
+      - record: promise:errors:rate30m
+        labels: {promise: webhooks-leave}
+        expr: (avg_over_time((max(webhooks_lag_seconds{job="api"}) > bool 60)[30m:1m]) / 60) or vector(0)
+      - record: promise:errors:ratio_rate30m
+        labels: {promise: webhooks-leave}
+        expr: promise:errors:rate30m{promise="webhooks-leave"} / on () (vector(1 / 60) > 0) or vector(0)
+      - record: promise:errors:rate1h
+        labels: {promise: webhooks-leave}
+        expr: (avg_over_time((max(webhooks_lag_seconds{job="api"}) > bool 60)[1h:1m]) / 60) or vector(0)
+      - record: promise:errors:ratio_rate1h
+        labels: {promise: webhooks-leave}
+        expr: promise:errors:rate1h{promise="webhooks-leave"} / on () (vector(1 / 60) > 0) or vector(0)
+      - record: promise:errors:rate2h
+        labels: {promise: webhooks-leave}
+        expr: (avg_over_time((max(webhooks_lag_seconds{job="api"}) > bool 60)[2h:1m]) / 60) or vector(0)
+      - record: promise:errors:ratio_rate2h
+        labels: {promise: webhooks-leave}
+        expr: promise:errors:rate2h{promise="webhooks-leave"} / on () (vector(1 / 60) > 0) or vector(0)
+      - record: promise:errors:rate6h
+        labels: {promise: webhooks-leave}
+        expr: (avg_over_time((max(webhooks_lag_seconds{job="api"}) > bool 60)[6h:1m]) / 60) or vector(0)
+      - record: promise:errors:ratio_rate6h
+        labels: {promise: webhooks-leave}
+        expr: promise:errors:rate6h{promise="webhooks-leave"} / on () (vector(1 / 60) > 0) or vector(0)
+      - record: promise:errors:rate1d
+        labels: {promise: webhooks-leave}
+        expr: (avg_over_time((max(webhooks_lag_seconds{job="api"}) > bool 60)[1d:1m]) / 60) or vector(0)
+      - record: promise:errors:ratio_rate1d
+        labels: {promise: webhooks-leave}
+        expr: promise:errors:rate1d{promise="webhooks-leave"} / on () (vector(1 / 60) > 0) or vector(0)
+      - record: promise:errors:rate3d
+        labels: {promise: webhooks-leave}
+        expr: (avg_over_time((max(webhooks_lag_seconds{job="api"}) > bool 60)[3d:1m]) / 60) or vector(0)
+      - record: promise:errors:ratio_rate3d
+        labels: {promise: webhooks-leave}
+        expr: promise:errors:rate3d{promise="webhooks-leave"} / on () (vector(1 / 60) > 0) or vector(0)
+      - record: promise:errors:ratio_rate30d
+        labels: {promise: webhooks-leave}
+        expr: avg_over_time(promise:errors:ratio_rate1h{promise="webhooks-leave"}[30d])
+      - record: promise:budget_left
+        labels: {promise: webhooks-leave}
+        expr: 1 - promise:errors:ratio_rate30d{promise="webhooks-leave"} / promise:allowed{promise="webhooks-leave"}
+  - name: promises
+    rules:
+      - alert: PromiseIsBreaking
+        expr: |
+          (promise:errors:ratio_rate1h > on (promise) (14.4 * promise:allowed)
+           and on (promise)
+           promise:errors:ratio_rate5m > on (promise) (14.4 * promise:allowed)
+           and on (promise)
+           promise:errors:rate1h * 3600 >= 5)
+          or
+          (promise:errors:ratio_rate6h > on (promise) (6 * promise:allowed)
+           and on (promise)
+           promise:errors:ratio_rate30m > on (promise) (6 * promise:allowed)
+           and on (promise)
+           promise:errors:rate6h * 21600 >= 5)
+        labels: {severity: page}
+        annotations:
+          summary: "{{ $labels.promise }}: {{ $value | humanizePercentage }} goes wrong. Look at it now."
+          runbook: "docs/operations/runbooks.md#{{ $labels.promise }}"
+      - alert: PromiseIsSlipping
+        expr: |
+          (promise:errors:ratio_rate1d > on (promise) (3 * promise:allowed)
+           and on (promise)
+           promise:errors:ratio_rate2h > on (promise) (3 * promise:allowed)
+           and on (promise)
+           promise:errors:rate1d * 86400 >= 5)
+          or
+          (promise:errors:ratio_rate3d > on (promise) (1 * promise:allowed)
+           and on (promise)
+           promise:errors:ratio_rate6h > on (promise) (1 * promise:allowed)
+           and on (promise)
+           promise:errors:rate3d * 259200 >= 5)
+        labels: {severity: ticket}
+        annotations:
+          summary: "{{ $labels.promise }}: {{ $value | humanizePercentage }} goes wrong. Look at it this week."
+          runbook: "docs/operations/runbooks.md#{{ $labels.promise }}"

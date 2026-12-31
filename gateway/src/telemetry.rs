@@ -30,7 +30,10 @@ pub fn start_metrics() -> Result<PrometheusHandle> {
 /// also sends traces there. Keep what this returns until the end, and then shut it down.
 pub fn start_logs() -> Result<Option<SdkTracerProvider>> {
     opentelemetry::global::set_text_map_propagator(TraceContextPropagator::new());
-    let traces = if std::env::var_os("OTEL_EXPORTER_OTLP_ENDPOINT").is_some() {
+    let address = std::env::var("OTEL_EXPORTER_OTLP_ENDPOINT").unwrap_or_default();
+    let traces = if address.is_empty() {
+        None
+    } else {
         let exporter = SpanExporter::builder()
             .with_http()
             .build()
@@ -40,8 +43,6 @@ pub fn start_logs() -> Result<Option<SdkTracerProvider>> {
             .with_resource(Resource::builder().with_service_name("gateway").build())
             .build();
         Some(provider)
-    } else {
-        None
     };
     let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
     tracing_subscriber::registry()

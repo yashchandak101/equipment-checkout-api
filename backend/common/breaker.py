@@ -11,7 +11,9 @@ class CircuitBreaker:
     """
 
     def __init__(self, name: str, pause_seconds: float) -> None:
-        self.name, self.pause_seconds = name, pause_seconds
+        self.pause_seconds = pause_seconds
+        # It starts at zero. Prometheus can't see the first step of something that just appeared.
+        self.outages = OUTAGES.labels(name)
         self.paused_until = 0.0
 
     @property
@@ -20,7 +22,7 @@ class CircuitBreaker:
 
     def failed(self) -> None:
         self.paused_until = time.monotonic() + self.pause_seconds
-        OUTAGES.labels(self.name).inc()
+        self.outages.inc()
 
 
 # Nothing in a request may depend on Redis: see its uses, rate limits and live screens.
