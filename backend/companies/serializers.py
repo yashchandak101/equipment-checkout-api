@@ -97,6 +97,9 @@ class MeSerializer(serializers.Serializer):
     permissions = serializers.ListField(child=serializers.ChoiceField(choices=Can.choices))
     company = CompanySerializer(source="person.company")
     companies = CompanySerializer(many=True, help_text="Every company you can switch to.")
+    has_tracking = serializers.BooleanField(
+        help_text="Whether this installation can follow trackers on a map."
+    )
 
 
 class EmployeeSerializer(serializers.ModelSerializer):

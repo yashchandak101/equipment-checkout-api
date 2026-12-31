@@ -21,6 +21,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/alerts/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The first wall between companies: a view only starts from its own company's records. */
+        get: operations["alerts_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/alerts/{id}/seen/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Says that someone is looking into it. */
+        post: operations["alerts_seen_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/api-keys/": {
         parameters: {
             query?: never;
@@ -275,10 +309,16 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description A short list that everyone in the company sees and managers keep up to date. */
+        /**
+         * @description A short list with names, such as places. Everyone in the company sees it, and managers
+         *     keep it up to date.
+         */
         get: operations["categories_list"];
         put?: never;
-        /** @description A short list that everyone in the company sees and managers keep up to date. */
+        /**
+         * @description A short list with names, such as places. Everyone in the company sees it, and managers
+         *     keep it up to date.
+         */
         post: operations["categories_create"];
         delete?: never;
         options?: never;
@@ -296,11 +336,17 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** @description A short list that everyone in the company sees and managers keep up to date. */
+        /**
+         * @description A short list with names, such as places. Everyone in the company sees it, and managers
+         *     keep it up to date.
+         */
         delete: operations["categories_destroy"];
         options?: never;
         head?: never;
-        /** @description A short list that everyone in the company sees and managers keep up to date. */
+        /**
+         * @description A short list with names, such as places. Everyone in the company sees it, and managers
+         *     keep it up to date.
+         */
         patch: operations["categories_partial_update"];
         trace?: never;
     };
@@ -590,10 +636,16 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description A short list that everyone in the company sees and managers keep up to date. */
+        /**
+         * @description A short list with names, such as places. Everyone in the company sees it, and managers
+         *     keep it up to date.
+         */
         get: operations["locations_list"];
         put?: never;
-        /** @description A short list that everyone in the company sees and managers keep up to date. */
+        /**
+         * @description A short list with names, such as places. Everyone in the company sees it, and managers
+         *     keep it up to date.
+         */
         post: operations["locations_create"];
         delete?: never;
         options?: never;
@@ -611,12 +663,35 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** @description A short list that everyone in the company sees and managers keep up to date. */
+        /**
+         * @description A short list with names, such as places. Everyone in the company sees it, and managers
+         *     keep it up to date.
+         */
         delete: operations["locations_destroy"];
         options?: never;
         head?: never;
-        /** @description A short list that everyone in the company sees and managers keep up to date. */
+        /**
+         * @description A short list with names, such as places. Everyone in the company sees it, and managers
+         *     keep it up to date.
+         */
         patch: operations["locations_partial_update"];
+        trace?: never;
+    };
+    "/api/v1/map/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Where every tracked item is right now. */
+        get: operations["map_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/me/": {
@@ -1220,6 +1295,76 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/trackers/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The first wall between companies: a view only starts from its own company's records. */
+        get: operations["trackers_list"];
+        put?: never;
+        /** @description Puts a tracker on an item. The answer has its key, which is never shown again. */
+        post: operations["trackers_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/trackers/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The first wall between companies: a view only starts from its own company's records. */
+        get: operations["trackers_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description Switches a tracker off or on. Off means that nobody accepts its positions. */
+        patch: operations["trackers_partial_update"];
+        trace?: never;
+    };
+    "/api/v1/trackers/{id}/new-key/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Makes a new key. The old one stops working within seconds. */
+        post: operations["trackers_new_key_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/trackers/{id}/track/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The way that it took. The last 24 hours, unless you ask for other ones. */
+        get: operations["trackers_track_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/webhook-deliveries/": {
         parameters: {
             query?: never;
@@ -1325,6 +1470,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/zones/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description A short list with names, such as places. Everyone in the company sees it, and managers
+         *     keep it up to date.
+         */
+        get: operations["zones_list"];
+        put?: never;
+        /**
+         * @description A short list with names, such as places. Everyone in the company sees it, and managers
+         *     keep it up to date.
+         */
+        post: operations["zones_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/zones/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * @description A short list with names, such as places. Everyone in the company sees it, and managers
+         *     keep it up to date.
+         */
+        delete: operations["zones_destroy"];
+        options?: never;
+        head?: never;
+        /**
+         * @description A short list with names, such as places. Everyone in the company sees it, and managers
+         *     keep it up to date.
+         */
+        patch: operations["zones_partial_update"];
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1351,6 +1544,32 @@ export interface components {
          * @enum {string}
          */
         Account: "provider" | "bank" | "receivable" | "advances" | "deposits" | "refunds" | "cgst" | "sgst" | "igst" | "rent" | "fees" | "damages" | "provider_cost";
+        Alert: {
+            readonly asset_id: number;
+            asset_name: string;
+            asset_tag: string;
+            /** Format: date-time */
+            readonly ended_at: string | null;
+            readonly id: number;
+            readonly kind: components["schemas"]["AlertKind"];
+            /** Format: double */
+            readonly lat: number;
+            /** Format: double */
+            readonly lon: number;
+            /** Format: date-time */
+            readonly seen_at: string | null;
+            seen_by: string | null;
+            /** Format: date-time */
+            readonly started_at: string;
+        };
+        /**
+         * @description * `taken` - It's away, but nobody has it
+         *     * `too_far` - It left the area where it's allowed
+         *     * `battery` - The tracker's battery is almost empty
+         *     * `silent` - The tracker went silent
+         * @enum {string}
+         */
+        AlertKind: "taken" | "too_far" | "battery" | "silent";
         ApiKey: {
             /** Format: date-time */
             readonly created_at: string;
@@ -1695,6 +1914,8 @@ export interface components {
          *     * `rental.returned` - Rental back
          *     * `rental.closed` - Rental closed
          *     * `rental.cancelled` - Rental cancelled
+         *     * `alert.started` - Alert
+         *     * `alert.ended` - Alert is over
          *     * `company.created` - Company created
          *     * `person.added` - Person added
          *     * `person.invited` - Person invited
@@ -1704,7 +1925,7 @@ export interface components {
          *     * `api_key.revoked` - API key revoked
          * @enum {string}
          */
-        EventType: "checkout.created" | "checkout.returned" | "checkout.overdue" | "reservation.created" | "reservation.cancelled" | "reservation.expired" | "asset.maintenance_finished" | "asset.added" | "asset.changed" | "assets.imported" | "rental.confirmed" | "rental.handed_over" | "rental.returned" | "rental.closed" | "rental.cancelled" | "company.created" | "person.added" | "person.invited" | "person.joined" | "person.changed" | "api_key.created" | "api_key.revoked";
+        EventType: "checkout.created" | "checkout.returned" | "checkout.overdue" | "reservation.created" | "reservation.cancelled" | "reservation.expired" | "asset.maintenance_finished" | "asset.added" | "asset.changed" | "assets.imported" | "rental.confirmed" | "rental.handed_over" | "rental.returned" | "rental.closed" | "rental.cancelled" | "alert.started" | "alert.ended" | "company.created" | "person.added" | "person.invited" | "person.joined" | "person.changed" | "api_key.created" | "api_key.revoked";
         FreeDay: {
             /** Format: date */
             day: string;
@@ -1718,17 +1939,9 @@ export interface components {
             details: string;
             /** @description An item's or person's ID, or a rental's number. */
             key: string;
-            kind: components["schemas"]["HitKindEnum"];
+            kind: components["schemas"]["SearchKind"];
             title: string;
         };
-        /**
-         * @description * `item` - Item
-         *     * `product` - Product
-         *     * `person` - Person
-         *     * `rental` - Rental
-         * @enum {string}
-         */
-        HitKindEnum: "item" | "product" | "person" | "rental";
         Imported: {
             added: number;
         };
@@ -1777,6 +1990,10 @@ export interface components {
             address?: string;
             name: string;
         };
+        Map: {
+            pins: components["schemas"]["Pin"][];
+            zones: components["schemas"]["Zone"][];
+        };
         Me: {
             /** @description Every company you can switch to. */
             companies: components["schemas"]["Company"][];
@@ -1785,6 +2002,8 @@ export interface components {
             email: string;
             employee_code: string;
             full_name: string;
+            /** @description Whether this installation can follow trackers on a map. */
+            has_tracking: boolean;
             permissions: components["schemas"]["Permission"][];
             role: components["schemas"]["Role"];
         };
@@ -1840,6 +2059,26 @@ export interface components {
             readonly secret: string;
             url: string;
         };
+        /** @description With the key. Kitroom can't show it a second time. */
+        NewTracker: {
+            /** @description Where the tracker sends its positions. */
+            readonly address: string;
+            readonly asset_id: number;
+            readonly asset_name: string;
+            /** @description The item it's on. */
+            asset_tag: string;
+            readonly battery: number | null;
+            /** Format: date-time */
+            readonly created_at: string;
+            readonly id: number;
+            readonly is_active: boolean;
+            readonly key: string;
+            /**
+             * Format: date-time
+             * @description When it last said where it is.
+             */
+            readonly measured_at: string | null;
+        };
         Offer: {
             category: string;
             daily_price: number;
@@ -1878,6 +2117,19 @@ export interface components {
             employee_name: string | null;
             /** @description Set when a customer rents it. Then the employee is empty. */
             rental: string | null;
+        };
+        PaginatedAlertList: {
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?cursor=cD00ODY%3D"
+             */
+            next: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?cursor=cj0xJnA9NDg3
+             */
+            previous: string | null;
+            results: components["schemas"]["Alert"][];
         };
         PaginatedApiKeyList: {
             /**
@@ -2022,6 +2274,19 @@ export interface components {
             previous: string | null;
             results: components["schemas"]["Reservation"][];
         };
+        PaginatedTrackerList: {
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?cursor=cD00ODY%3D"
+             */
+            next: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?cursor=cj0xJnA9NDg3
+             */
+            previous: string | null;
+            results: components["schemas"]["Tracker"][];
+        };
         PaginatedWebhookDeliveryList: {
             /**
              * Format: uri
@@ -2117,11 +2382,24 @@ export interface components {
             phone?: string;
             state?: components["schemas"]["State"];
         };
+        PatchedSwitchTrackerInputRequest: {
+            is_active?: boolean;
+        };
         PatchedWebhookEndpointRequest: {
             /** @description Leave this empty to receive every type. */
             event_types?: components["schemas"]["EventType"][];
             is_active?: boolean;
             url?: string;
+        };
+        PatchedZoneRequest: {
+            kind?: components["schemas"]["ZoneKind"];
+            /** Format: double */
+            lat?: number;
+            /** Format: double */
+            lon?: number;
+            name?: string;
+            /** @description Meters */
+            radius?: number;
         };
         Payment: {
             /** Format: int64 */
@@ -2200,11 +2478,12 @@ export interface components {
          *     * `manage_people` - Add people and invite them
          *     * `view_reports` - See reports and history for the whole company
          *     * `manage_rentals` - Rent to customers, and see payments
+         *     * `track_items` - See where items are, and add trackers
          *     * `manage_webhooks` - Send events to other systems
          *     * `manage_company` - Change roles, API keys and company settings
          * @enum {string}
          */
-        Permission: "act_for_others" | "manage_assets" | "manage_people" | "view_reports" | "manage_rentals" | "manage_webhooks" | "manage_company";
+        Permission: "act_for_others" | "manage_assets" | "manage_people" | "view_reports" | "manage_rentals" | "track_items" | "manage_webhooks" | "manage_company";
         PhoneLink: {
             code: string;
             valid_seconds: number;
@@ -2253,6 +2532,38 @@ export interface components {
              * @description PUT the file here within 15 minutes, with the same Content-Type.
              */
             upload_url: string;
+        };
+        /** @description An item on the map. */
+        Pin: {
+            /** Format: double */
+            accuracy: number | null;
+            alerts: components["schemas"]["AlertKind"][];
+            asset_id: number;
+            asset_name: string;
+            asset_tag: string;
+            battery: number | null;
+            /** @description Who has it. Empty when it should be here. */
+            holder_name: string | null;
+            /** Format: double */
+            lat: number;
+            /** Format: double */
+            lon: number;
+            /** Format: date-time */
+            measured_at: string;
+            shape: components["schemas"]["Shape"];
+            /** Format: double */
+            speed: number | null;
+            tracker_id: number;
+        };
+        Point: {
+            /** Format: date-time */
+            at: string;
+            /** Format: double */
+            lat: number;
+            /** Format: double */
+            lon: number;
+            /** Format: double */
+            speed: number | null;
         };
         Posting: {
             account: components["schemas"]["Account"];
@@ -2634,6 +2945,14 @@ export interface components {
             is_guess: boolean;
         };
         /**
+         * @description * `item` - Item
+         *     * `product` - Product
+         *     * `person` - Person
+         *     * `rental` - Rental
+         * @enum {string}
+         */
+        SearchKind: "item" | "product" | "person" | "rental";
+        /**
          * @description * `camera` - Camera
          *     * `lens` - Lens
          *     * `light` - Light
@@ -2770,6 +3089,35 @@ export interface components {
         TokenRefreshRequest: {
             refresh: string;
         };
+        /** @description The way that a tracker took. */
+        Track: {
+            /** Format: double */
+            kilometers: number;
+            /** @description How many positions there really are. */
+            measured: number;
+            /** @description Only the ones that matter for the line. */
+            points: components["schemas"]["Point"][];
+        };
+        Tracker: {
+            readonly asset_id: number;
+            readonly asset_name: string;
+            /** @description The item it's on. */
+            asset_tag: string;
+            readonly battery: number | null;
+            /** Format: date-time */
+            readonly created_at: string;
+            readonly id: number;
+            readonly is_active: boolean;
+            /**
+             * Format: date-time
+             * @description When it last said where it is.
+             */
+            readonly measured_at: string | null;
+        };
+        TrackerRequest: {
+            /** @description The item it's on. */
+            asset_tag: string;
+        };
         WantedInputRequest: {
             /** @description Its slug. */
             product: string;
@@ -2806,6 +3154,33 @@ export interface components {
             is_active?: boolean;
             url: string;
         };
+        Zone: {
+            readonly id: number;
+            kind: components["schemas"]["ZoneKind"];
+            /** Format: double */
+            lat: number;
+            /** Format: double */
+            lon: number;
+            name: string;
+            /** @description Meters */
+            radius: number;
+        };
+        /**
+         * @description * `home` - Items belong here
+         *     * `limit` - Items mustn't leave it
+         * @enum {string}
+         */
+        ZoneKind: "home" | "limit";
+        ZoneRequest: {
+            kind: components["schemas"]["ZoneKind"];
+            /** Format: double */
+            lat: number;
+            /** Format: double */
+            lon: number;
+            name: string;
+            /** @description Meters */
+            radius: number;
+        };
     };
     responses: never;
     parameters: never;
@@ -2840,6 +3215,8 @@ export interface operations {
                  *     * `rental.returned` - Rental back
                  *     * `rental.closed` - Rental closed
                  *     * `rental.cancelled` - Rental cancelled
+                 *     * `alert.started` - Alert
+                 *     * `alert.ended` - Alert is over
                  *     * `company.created` - Company created
                  *     * `person.added` - Person added
                  *     * `person.invited` - Person invited
@@ -2848,7 +3225,7 @@ export interface operations {
                  *     * `api_key.created` - API key created
                  *     * `api_key.revoked` - API key revoked
                  */
-                type?: "api_key.created" | "api_key.revoked" | "asset.added" | "asset.changed" | "asset.maintenance_finished" | "assets.imported" | "checkout.created" | "checkout.overdue" | "checkout.returned" | "company.created" | "person.added" | "person.changed" | "person.invited" | "person.joined" | "rental.cancelled" | "rental.closed" | "rental.confirmed" | "rental.handed_over" | "rental.returned" | "reservation.cancelled" | "reservation.created" | "reservation.expired";
+                type?: "alert.ended" | "alert.started" | "api_key.created" | "api_key.revoked" | "asset.added" | "asset.changed" | "asset.maintenance_finished" | "assets.imported" | "checkout.created" | "checkout.overdue" | "checkout.returned" | "company.created" | "person.added" | "person.changed" | "person.invited" | "person.joined" | "rental.cancelled" | "rental.closed" | "rental.confirmed" | "rental.handed_over" | "rental.returned" | "reservation.cancelled" | "reservation.created" | "reservation.expired";
             };
             header?: never;
             path?: never;
@@ -2862,6 +3239,56 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PaginatedEventList"];
+                };
+            };
+        };
+    };
+    alerts_list: {
+        parameters: {
+            query?: {
+                asset?: number;
+                /** @description The pagination cursor value. */
+                cursor?: string;
+                is_open?: boolean;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+                /** @description A search term. */
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedAlertList"];
+                };
+            };
+        };
+    };
+    alerts_seen_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this alert. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Alert"];
                 };
             };
         };
@@ -4053,6 +4480,25 @@ export interface operations {
             };
         };
     };
+    map_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Map"];
+                };
+            };
+        };
+    };
     me_retrieve: {
         parameters: {
             query?: never;
@@ -5190,6 +5636,188 @@ export interface operations {
             };
         };
     };
+    trackers_list: {
+        parameters: {
+            query?: {
+                asset?: number;
+                /** @description The pagination cursor value. */
+                cursor?: string;
+                is_active?: boolean;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+                /** @description A search term. */
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedTrackerList"];
+                };
+            };
+        };
+    };
+    trackers_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrackerRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewTracker"];
+                };
+            };
+            /** @description A rule refused this. `code` says which one. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A rule refused this. `code` says which one. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    trackers_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this tracker. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Tracker"];
+                };
+            };
+        };
+    };
+    trackers_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this tracker. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedSwitchTrackerInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Tracker"];
+                };
+            };
+            /** @description A rule refused this. `code` says which one. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    trackers_new_key_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this tracker. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewTracker"];
+                };
+            };
+        };
+    };
+    trackers_track_retrieve: {
+        parameters: {
+            query?: {
+                since?: string;
+                until?: string;
+            };
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this tracker. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Track"];
+                };
+            };
+            /** @description A rule refused this. `code` says which one. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     webhook_deliveries_list: {
         parameters: {
             query?: {
@@ -5403,6 +6031,98 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NewEndpoint"];
+                };
+            };
+        };
+    };
+    zones_list: {
+        parameters: {
+            query?: {
+                /** @description A search term. */
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Zone"][];
+                };
+            };
+        };
+    };
+    zones_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ZoneRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Zone"];
+                };
+            };
+        };
+    };
+    zones_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this zone. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    zones_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this zone. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedZoneRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Zone"];
                 };
             };
         };

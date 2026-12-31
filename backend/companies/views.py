@@ -187,6 +187,7 @@ class MeView(APIView):
             "person": access.person,
             "permissions": sorted(access.permissions),
             "companies": [place.company for place in places],
+            "has_tracking": bool(settings.KAFKA_SERVERS),
         }
         return Response(MeSerializer(data).data)
 

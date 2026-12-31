@@ -20,6 +20,8 @@ botocore==1.45.11
     # via
     #   boto3
     #   s3transfer
+cassandra-driver==3.30.1
+    # via -r requirements.in
 celery==5.7.0
     # via -r requirements.in
 cffi==2.1.1
@@ -32,6 +34,7 @@ click==8.5.1
     #   click-didyoumean
     #   click-plugins
     #   click-repl
+    #   geomet
     #   uvicorn
 click-didyoumean==0.3.1
     # via celery
@@ -39,8 +42,12 @@ click-plugins==1.1.1.2
     # via celery
 click-repl==0.4.1
     # via celery
+confluent-kafka==2.16.2
+    # via -r requirements.in
 cryptography==51.0.1
     # via -r requirements.in
+deprecated==3.0.1
+    # via cassandra-driver
 django==6.1.4
     # via
     #   -r requirements.in
@@ -62,6 +69,8 @@ drf-spectacular==0.30.0
     # via -r requirements.in
 et-xmlfile==2.0.0
     # via openpyxl
+geomet==1.1.0
+    # via cassandra-driver
 gunicorn==27.0.1
     # via -r requirements.in
 h11==0.16.0
@@ -165,3 +174,5 @@ websockets==17.4
     # via uvicorn
 whitenoise==6.12.0
     # via -r requirements.in
+wrapt==2.5.2
+    # via deprecated

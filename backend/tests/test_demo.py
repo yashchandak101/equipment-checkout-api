@@ -3,7 +3,8 @@ from django.contrib.auth.models import User
 from django.db import IntegrityError, connection, transaction
 from django.utils import timezone
 
-from companies.demo import create_demo_company, uuid7_at
+from common.ids import uuid7_at
+from companies.demo import create_demo_company
 from companies.erase import erase_company
 from companies.models import Company, CompanyOwned
 from companies.tasks import erase_old_demos

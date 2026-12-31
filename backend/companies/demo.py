@@ -6,7 +6,6 @@ On the public site every visitor gets their own, and it's erased after a day. Lo
 
 import random
 import secrets
-import uuid
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -15,10 +14,13 @@ from django.db import transaction
 from django.utils import timezone
 from django.utils.text import slugify
 
+from common.ids import uuid7_at
 from core.models import Asset, Category, CheckOut, Employee, Location, Reservation
 from core.shapes import shape_for
 from events.models import Event
 from rentals.demo import FOR_CUSTOMERS, open_shop
+from tracking import kafka
+from tracking.demo import add_demo_trackers
 
 from .models import Company
 from .roles import Role
@@ -50,13 +52,6 @@ THINGS = {
 NOTES = ["", "", "", "", "Works fine.", "Battery was low.", "Small scratch on the body."]
 
 
-def uuid7_at(moment: datetime) -> uuid.UUID:
-    """An ID that sorts at a moment in the past. uuid.uuid7() only makes them for now."""
-    milliseconds = int(moment.timestamp() * 1000) & ((1 << 48) - 1)
-    value = milliseconds << 80 | 0x7 << 76 | secrets.randbits(12) << 64 | 0b10 << 62
-    return uuid.UUID(int=value | secrets.randbits(62))
-
-
 class Story:
     """Plays out ninety days at the company, then saves them in a few large inserts."""
 
@@ -69,6 +64,7 @@ class Story:
     def tell(self) -> None:
         for asset in self.assets:
             self.follow(asset)
+        self.send_someone_out([a for a in self.assets if a.category.name == "Vehicles"])
         still_out = [checkout for checkout, _, _ in self.checkouts if checkout.returned_at is None]
         for days_late, checkout in enumerate(still_out[:3], start=1):
             checkout.checked_out_at = self.at_hour(10, self.now - timedelta(days=days_late + 4))
@@ -111,6 +107,20 @@ class Story:
             )
             self.checkouts.append((checkout, asset, person))
             moment = back
+
+    def send_someone_out(self, vehicles: list[Asset]) -> None:
+        """Most of the time, one of them is out anyway. The map needs something that moves."""
+        out = [asset for checkout, asset, _ in self.checkouts if checkout.returned_at is None]
+        if any(vehicle in out for vehicle in vehicles):
+            return
+        van, person = vehicles[0], min(self.people[2:], key=self.holding)
+        before = [c.returned_at for c, asset, _ in self.checkouts if asset is van and c.returned_at]
+        start = max([*before, self.now - timedelta(hours=2)])
+        due = self.now + timedelta(hours=3)
+        checkout = CheckOut(
+            company=self.company, asset=van, employee=person, checked_out_at=start, due_at=due
+        )
+        self.checkouts.append((checkout, van, person))
 
     def at_hour(self, hour: int, moment: datetime) -> datetime:
         local = moment.astimezone(ZoneInfo(self.company.timezone))
@@ -233,4 +243,6 @@ def fill(company: Company, password: str | None) -> Employee:
     lent = [asset for asset in assets if asset.asset_tag not in FOR_CUSTOMERS]
     Story(company, people, lent).tell()
     open_shop(company, assets, manager=people[1])
+    if kafka.is_configured():
+        add_demo_trackers(company)
     return people[0]

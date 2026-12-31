@@ -32,6 +32,8 @@ class Event(CompanyOwned):
         RENTAL_RETURNED = "rental.returned", "Rental back"
         RENTAL_CLOSED = "rental.closed", "Rental closed"
         RENTAL_CANCELLED = "rental.cancelled", "Rental cancelled"
+        ALERT_STARTED = "alert.started", "Alert"
+        ALERT_ENDED = "alert.ended", "Alert is over"
         COMPANY_CREATED = "company.created", "Company created"
         PERSON_ADDED = "person.added", "Person added"
         PERSON_INVITED = "person.invited", "Person invited"

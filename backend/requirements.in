@@ -1,8 +1,10 @@
 # Runtime dependencies. Lock them with:
 #   uv pip compile requirements.in --python-version 3.14 -o requirements.txt
 boto3
+cassandra-driver
 celery[redis]
 channels
+confluent-kafka
 cryptography
 Django
 django-filter

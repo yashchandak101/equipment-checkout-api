@@ -12,6 +12,8 @@ os.environ.setdefault("POSTGRES_POOL_SIZE", "40")
 
 from .settings import *  # noqa: F403
 from .settings import CACHES, MIDDLEWARE, REDIS_URL
+from .settings import CASSANDRA_HOSTS as CASSANDRA_HOSTS_FOR_TESTS
+from .settings import KAFKA_SERVERS as KAFKA_SERVERS_FOR_TESTS
 from .settings import SEARCH_URL as SEARCH_URL_FOR_TESTS
 
 # Keep test data away from a Redis you might be using locally.
@@ -23,6 +25,9 @@ MIDDLEWARE = [m for m in MIDDLEWARE if "whitenoise" not in m]
 PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
 
 # Tests about searching turn the engine on. The others search in PostgreSQL.
-__all__ = ["SEARCH_URL_FOR_TESTS"]
+__all__ = ["CASSANDRA_HOSTS_FOR_TESTS", "KAFKA_SERVERS_FOR_TESTS", "SEARCH_URL_FOR_TESTS"]
 SEARCH_URL = ""
 SEARCH_INDEX = "kitroom-test"
+# The same goes for Kafka and Cassandra.
+KAFKA_SERVERS = ""
+CASSANDRA_HOSTS = []

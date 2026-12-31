@@ -24,6 +24,7 @@ from money import books
 from money.models import Account, Entry, Mismatch, Payout
 from rentals.models import Customer, Product, Rental, RentalLine
 from search.models import Change
+from tracking.models import Alert, Tracker, Whereabouts, Zone
 
 from .factories import (
     PASSWORD,
@@ -112,7 +113,19 @@ def rival():
         paid_on=in_days(0).date(),
     )
     mismatch = Mismatch.objects.create(company=company, kind="UNKNOWN_HERE", number="secret")
+    tracker = Tracker.objects.create(company=company, asset=asset, key_hash="f" * 64)
+    where = {"lat": 22.7, "lon": 75.8}
+    Whereabouts.objects.create(company=company, tracker=tracker, measured_at=in_days(0), **where)
+    zone = Zone.objects.create(
+        company=company, name="Secret base", kind=Zone.Kind.HOME, radius=100, **where
+    )
+    alert = Alert.objects.create(
+        company=company, tracker=tracker, asset=asset, kind=Alert.Kind.TAKEN, **where
+    )
     return {
+        "tracker": tracker,
+        "zone": zone,
+        "alert": alert,
         "product": product,
         "mismatch": mismatch,
         "company": company,
@@ -147,6 +160,9 @@ LISTS = [
     "money/entries/",
     "money/payouts/",
     "money/mismatches/",
+    "trackers/",
+    "zones/",
+    "alerts/",
 ]
 
 
@@ -183,6 +199,13 @@ RECORDS = [
     ("post", "rentals/SECRET7/cancel/"),
     ("post", "rentals/SECRET7/close/"),
     ("post", "money/mismatches/{mismatch}/solve/"),
+    ("get", "trackers/{tracker}/"),
+    ("patch", "trackers/{tracker}/"),
+    ("post", "trackers/{tracker}/new-key/"),
+    ("get", "trackers/{tracker}/track/"),
+    ("patch", "zones/{zone}/"),
+    ("delete", "zones/{zone}/"),
+    ("post", "alerts/{alert}/seen/"),
 ]
 NO_UUID = "00000000-0000-0000-0000-000000000000"
 
@@ -238,6 +261,9 @@ class TestTheApi:
             api_key=rival["api_key"].pk,
             product=rival["product"].pk,
             mismatch=rival["mismatch"].pk,
+            tracker=rival["tracker"].pk,
+            zone=rival["zone"].pk,
+            alert=rival["alert"].pk,
         )
         url = f"/api/v1/{path}"
 
@@ -253,13 +279,14 @@ class TestTheApi:
     def test_totals_and_files_leave_other_companies_out(self, rival):
         ours = api(make_owner())
         assert ours.get("/api/v1/board/").json()["items"] == []
+        assert ours.get("/api/v1/map/").json() == {"pins": [], "zones": []}
         numbers = ours.get("/api/v1/dashboard/").json()
         assert sum(numbers.pop("assets").values()) == sum(numbers.values()) == 0
         assert b"SECRET" not in ours.get("/api/v1/assets/export/?file_type=csv").content
 
     def test_every_address_is_covered(self):
         """A new address fails this until it's in a list above, or has a reason here."""
-        own_tests = {"asset-history", "board", "dashboard", "asset-export", "search"}
+        own_tests = {"asset-history", "board", "dashboard", "asset-export", "search", "map"}
         only_about_the_caller = {
             "me",
             "company",
@@ -380,10 +407,12 @@ class TestTheDatabase:
                     assert cursor.fetchone() == (1,), f"add same_company() for {field}"
 
     def test_every_table_with_a_company_is_covered_by_these_tests(self):
+        """Except for the days of the positions. Those have a test in test_tracking.py."""
         with connection.cursor() as cursor:
             cursor.execute(
-                "SELECT table_name FROM information_schema.columns"
-                " WHERE column_name = 'company_id' AND table_schema = 'public'"
+                "SELECT relname FROM pg_class c JOIN pg_attribute a ON a.attrelid = c.oid"
+                " WHERE a.attname = 'company_id' AND c.relkind IN ('r', 'p')"
+                " AND NOT c.relispartition AND c.relnamespace = 'public'::regnamespace"
             )
             assert {row[0] for row in cursor} == {m._meta.db_table for m in PROTECTED}
 

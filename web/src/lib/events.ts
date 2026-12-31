@@ -2,6 +2,8 @@ import type { components } from "@/api/schema";
 
 type Event = components["schemas"]["Event"];
 
+type AlertKind = components["schemas"]["AlertKind"];
+
 const text = (value: unknown) => (typeof value === "string" ? value : "");
 const capital = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 
@@ -55,6 +57,10 @@ export function sentenceFor(
       const which = `rental ${text(data.reference)}`;
       return event.actor ? `cancelled ${which}` : `${text(data.customer_name)} cancelled ${which}`;
     }
+    case "alert.started":
+      return ALERTS[text(data.alert) as AlertKind].starts(item);
+    case "alert.ended":
+      return ALERTS[text(data.alert) as AlertKind].ends(item);
     case "company.created":
       return "created the company";
     case "person.added":
@@ -72,6 +78,28 @@ export function sentenceFor(
   }
 }
 
+const ALERTS: Record<
+  AlertKind,
+  { starts: (item: string) => string; ends: (item: string) => string }
+> = {
+  taken: {
+    starts: (item) => `${capital(item)} left, and nobody checked it out`,
+    ends: (item) => `${capital(item)} is accounted for again`,
+  },
+  too_far: {
+    starts: (item) => `${capital(item)} left the area where it's allowed`,
+    ends: (item) => `${capital(item)} is back in its area`,
+  },
+  battery: {
+    starts: (item) => `The battery of the tracker on ${item} is almost empty`,
+    ends: (item) => `The tracker on ${item} has a full battery again`,
+  },
+  silent: {
+    starts: (item) => `The tracker on ${item} went silent`,
+    ends: (item) => `The tracker on ${item} reports again`,
+  },
+};
+
 export const EVENT_NAMES: Record<Event["type"], string> = {
   "checkout.created": "Checked out",
   "checkout.returned": "Returned",
@@ -88,6 +116,8 @@ export const EVENT_NAMES: Record<Event["type"], string> = {
   "rental.returned": "Rental back",
   "rental.closed": "Rental closed",
   "rental.cancelled": "Rental cancelled",
+  "alert.started": "Alert",
+  "alert.ended": "Alert is over",
   "company.created": "Company created",
   "person.added": "Person added",
   "person.invited": "Person invited",

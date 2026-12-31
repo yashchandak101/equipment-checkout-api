@@ -51,6 +51,7 @@ INSTALLED_APPS = [
     "rentals",
     "money",
     "search",
+    "tracking",
 ]
 
 MIDDLEWARE = [
@@ -183,6 +184,7 @@ CELERY_TASK_ROUTES = {
     "search.*": {"queue": "slow"},
     "common.tasks.*": {"queue": "slow"},
     "money.tasks.check_payouts": {"queue": "slow"},
+    "tracking.tasks.prepare_history": {"queue": "slow"},
 }
 CELERY_TASK_IGNORE_RESULT = True
 # A task goes back to the queue if its worker dies. Every task is safe to run twice.
@@ -209,6 +211,19 @@ CELERY_BEAT_SCHEDULE = {
         "schedule": timedelta(seconds=5),
         # A run that's late has nothing to add to the next one.
         "options": {"expires": 5},
+    },
+    "tell-gateways": {
+        "task": "tracking.tasks.tell_gateways",
+        "schedule": timedelta(seconds=15),
+        "options": {"expires": 15},
+    },
+    "find-silent-trackers": {
+        "task": "tracking.tasks.find_silent_trackers",
+        "schedule": timedelta(minutes=5),
+    },
+    "prepare-history": {
+        "task": "tracking.tasks.prepare_history",
+        "schedule": timedelta(hours=12),
     },
     "clean-up": {"task": "common.tasks.clean_up", "schedule": timedelta(days=1)},
     "check-payments": {
@@ -252,6 +267,23 @@ WEBHOOK_ALLOW_INTERNAL = flag("WEBHOOK_ALLOW_INTERNAL")
 # Elasticsearch or OpenSearch. Without one, PostgreSQL searches: no typing mistakes, no synonyms.
 SEARCH_URL = os.environ.get("SEARCH_URL", "").rstrip("/")
 SEARCH_INDEX = os.environ.get("SEARCH_INDEX", "kitroom")
+
+# --- Tracking -------------------------------------------------------------------
+# Trackers send positions to the gateway, and the gateway puts them into Kafka. Without Kafka,
+# there's no map.
+KAFKA_SERVERS = os.environ.get("KAFKA_SERVERS", "")
+KAFKA_COPIES = int(os.environ.get("KAFKA_COPIES", "1"))
+# Consumers have no web server, so Prometheus needs a port to ask them. 0 switches it off.
+CONSUMER_METRICS_PORT = int(os.environ.get("CONSUMER_METRICS_PORT", "0"))
+# Where trackers reach the gateway, for the instructions that come with a new key.
+GATEWAY_URL = os.environ.get("GATEWAY_URL", "http://localhost:8080").rstrip("/")
+# Where old positions are kept. Without Cassandra, in PostgreSQL.
+CASSANDRA_HOSTS = [host for host in os.environ.get("CASSANDRA_HOSTS", "").split(",") if host]
+CASSANDRA_DATACENTER = os.environ.get("CASSANDRA_DATACENTER", "datacenter1")
+CASSANDRA_KEYSPACE = os.environ.get("CASSANDRA_KEYSPACE", "kitroom")
+CASSANDRA_COPIES = int(os.environ.get("CASSANDRA_COPIES", "3"))
+CASSANDRA_USER = os.environ.get("CASSANDRA_USER", "")
+CASSANDRA_PASSWORD = os.environ.get("CASSANDRA_PASSWORD", "")
 
 # --- Payments ---------------------------------------------------------------
 # Lets every company use the practice bank, which moves no real money. Demos always do.
@@ -365,6 +397,9 @@ SPECTACULAR_SETTINGS = {
         "EntryKind": "money.models.Entry.Kind",
         "MismatchKind": "money.models.Mismatch.Kind",
         "State": "rentals.states.State",
+        "SearchKind": "search.models.Kind",
+        "ZoneKind": "tracking.models.Zone.Kind",
+        "AlertKind": "tracking.models.Alert.Kind",
     },
 }
 

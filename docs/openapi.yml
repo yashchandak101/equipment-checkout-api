@@ -34,6 +34,8 @@ paths:
         schema:
           type: string
           enum:
+          - alert.ended
+          - alert.started
           - api_key.created
           - api_key.revoked
           - asset.added
@@ -72,6 +74,8 @@ paths:
           * `rental.returned` - Rental back
           * `rental.closed` - Rental closed
           * `rental.cancelled` - Rental cancelled
+          * `alert.started` - Alert
+          * `alert.ended` - Alert is over
           * `company.created` - Company created
           * `person.added` - Person added
           * `person.invited` - Person invited
@@ -90,6 +94,73 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PaginatedEventList'
+          description: ''
+  /api/v1/alerts/:
+    get:
+      operationId: alerts_list
+      description: 'The first wall between companies: a view only starts from its
+        own company''s records.'
+      parameters:
+      - in: query
+        name: asset
+        schema:
+          type: integer
+      - name: cursor
+        required: false
+        in: query
+        description: The pagination cursor value.
+        schema:
+          type: string
+      - in: query
+        name: is_open
+        schema:
+          type: boolean
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      tags:
+      - alerts
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedAlertList'
+          description: ''
+  /api/v1/alerts/{id}/seen/:
+    post:
+      operationId: alerts_seen_create
+      description: Says that someone is looking into it.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this alert.
+        required: true
+      tags:
+      - alerts
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Alert'
           description: ''
   /api/v1/api-keys/:
     get:
@@ -585,8 +656,9 @@ paths:
   /api/v1/categories/:
     get:
       operationId: categories_list
-      description: A short list that everyone in the company sees and managers keep
-        up to date.
+      description: |-
+        A short list with names, such as places. Everyone in the company sees it, and managers
+        keep it up to date.
       parameters:
       - name: search
         required: false
@@ -610,8 +682,9 @@ paths:
           description: ''
     post:
       operationId: categories_create
-      description: A short list that everyone in the company sees and managers keep
-        up to date.
+      description: |-
+        A short list with names, such as places. Everyone in the company sees it, and managers
+        keep it up to date.
       tags:
       - categories
       requestBody:
@@ -633,8 +706,9 @@ paths:
   /api/v1/categories/{id}/:
     patch:
       operationId: categories_partial_update
-      description: A short list that everyone in the company sees and managers keep
-        up to date.
+      description: |-
+        A short list with names, such as places. Everyone in the company sees it, and managers
+        keep it up to date.
       parameters:
       - in: path
         name: id
@@ -661,8 +735,9 @@ paths:
           description: ''
     delete:
       operationId: categories_destroy
-      description: A short list that everyone in the company sees and managers keep
-        up to date.
+      description: |-
+        A short list with names, such as places. Everyone in the company sees it, and managers
+        keep it up to date.
       parameters:
       - in: path
         name: id
@@ -1225,8 +1300,9 @@ paths:
   /api/v1/locations/:
     get:
       operationId: locations_list
-      description: A short list that everyone in the company sees and managers keep
-        up to date.
+      description: |-
+        A short list with names, such as places. Everyone in the company sees it, and managers
+        keep it up to date.
       parameters:
       - name: search
         required: false
@@ -1250,8 +1326,9 @@ paths:
           description: ''
     post:
       operationId: locations_create
-      description: A short list that everyone in the company sees and managers keep
-        up to date.
+      description: |-
+        A short list with names, such as places. Everyone in the company sees it, and managers
+        keep it up to date.
       tags:
       - locations
       requestBody:
@@ -1273,8 +1350,9 @@ paths:
   /api/v1/locations/{id}/:
     patch:
       operationId: locations_partial_update
-      description: A short list that everyone in the company sees and managers keep
-        up to date.
+      description: |-
+        A short list with names, such as places. Everyone in the company sees it, and managers
+        keep it up to date.
       parameters:
       - in: path
         name: id
@@ -1301,8 +1379,9 @@ paths:
           description: ''
     delete:
       operationId: locations_destroy
-      description: A short list that everyone in the company sees and managers keep
-        up to date.
+      description: |-
+        A short list with names, such as places. Everyone in the company sees it, and managers
+        keep it up to date.
       parameters:
       - in: path
         name: id
@@ -1318,6 +1397,22 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/v1/map/:
+    get:
+      operationId: map_retrieve
+      description: Where every tracked item is right now.
+      tags:
+      - map
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Map'
+          description: ''
   /api/v1/me/:
     get:
       operationId: me_retrieve
@@ -2537,6 +2632,205 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: A rule refused this. `code` says which one.
+  /api/v1/trackers/:
+    get:
+      operationId: trackers_list
+      description: 'The first wall between companies: a view only starts from its
+        own company''s records.'
+      parameters:
+      - in: query
+        name: asset
+        schema:
+          type: integer
+      - name: cursor
+        required: false
+        in: query
+        description: The pagination cursor value.
+        schema:
+          type: string
+      - in: query
+        name: is_active
+        schema:
+          type: boolean
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      tags:
+      - trackers
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedTrackerList'
+          description: ''
+    post:
+      operationId: trackers_create
+      description: Puts a tracker on an item. The answer has its key, which is never
+        shown again.
+      tags:
+      - trackers
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TrackerRequest'
+        required: true
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NewTracker'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A rule refused this. `code` says which one.
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A rule refused this. `code` says which one.
+  /api/v1/trackers/{id}/:
+    get:
+      operationId: trackers_retrieve
+      description: 'The first wall between companies: a view only starts from its
+        own company''s records.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this tracker.
+        required: true
+      tags:
+      - trackers
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Tracker'
+          description: ''
+    patch:
+      operationId: trackers_partial_update
+      description: Switches a tracker off or on. Off means that nobody accepts its
+        positions.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this tracker.
+        required: true
+      tags:
+      - trackers
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedSwitchTrackerInputRequest'
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Tracker'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A rule refused this. `code` says which one.
+  /api/v1/trackers/{id}/new-key/:
+    post:
+      operationId: trackers_new_key_create
+      description: Makes a new key. The old one stops working within seconds.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this tracker.
+        required: true
+      tags:
+      - trackers
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NewTracker'
+          description: ''
+  /api/v1/trackers/{id}/track/:
+    get:
+      operationId: trackers_track_retrieve
+      description: The way that it took. The last 24 hours, unless you ask for other
+        ones.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this tracker.
+        required: true
+      - in: query
+        name: since
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: until
+        schema:
+          type: string
+          format: date-time
+      tags:
+      - trackers
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Track'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A rule refused this. `code` says which one.
   /api/v1/webhook-deliveries/:
     get:
       operationId: webhook_deliveries_list
@@ -2787,6 +3081,106 @@ paths:
               schema:
                 $ref: '#/components/schemas/NewEndpoint'
           description: ''
+  /api/v1/zones/:
+    get:
+      operationId: zones_list
+      description: |-
+        A short list with names, such as places. Everyone in the company sees it, and managers
+        keep it up to date.
+      parameters:
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      tags:
+      - zones
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Zone'
+          description: ''
+    post:
+      operationId: zones_create
+      description: |-
+        A short list with names, such as places. Everyone in the company sees it, and managers
+        keep it up to date.
+      tags:
+      - zones
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ZoneRequest'
+        required: true
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Zone'
+          description: ''
+  /api/v1/zones/{id}/:
+    patch:
+      operationId: zones_partial_update
+      description: |-
+        A short list with names, such as places. Everyone in the company sees it, and managers
+        keep it up to date.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this zone.
+        required: true
+      tags:
+      - zones
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedZoneRequest'
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Zone'
+          description: ''
+    delete:
+      operationId: zones_destroy
+      description: |-
+        A short list with names, such as places. Everyone in the company sees it, and managers
+        keep it up to date.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this zone.
+        required: true
+      tags:
+      - zones
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '204':
+          description: No response body
 components:
   schemas:
     AcceptInvitationInputRequest:
@@ -2836,6 +3230,72 @@ components:
         * `fees` - Late and cancellation fees
         * `damages` - Paid for damage
         * `provider_cost` - Payment provider's charges
+    Alert:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        kind:
+          allOf:
+          - $ref: '#/components/schemas/AlertKind'
+          readOnly: true
+        asset_id:
+          type: integer
+          readOnly: true
+        asset_tag:
+          type: string
+        asset_name:
+          type: string
+        lat:
+          type: number
+          format: double
+          readOnly: true
+        lon:
+          type: number
+          format: double
+          readOnly: true
+        started_at:
+          type: string
+          format: date-time
+          readOnly: true
+        ended_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        seen_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        seen_by:
+          type: string
+          nullable: true
+      required:
+      - asset_id
+      - asset_name
+      - asset_tag
+      - ended_at
+      - id
+      - kind
+      - lat
+      - lon
+      - seen_at
+      - seen_by
+      - started_at
+    AlertKind:
+      enum:
+      - taken
+      - too_far
+      - battery
+      - silent
+      type: string
+      description: |-
+        * `taken` - It's away, but nobody has it
+        * `too_far` - It left the area where it's allowed
+        * `battery` - The tracker's battery is almost empty
+        * `silent` - The tracker went silent
     ApiKey:
       type: object
       properties:
@@ -3741,6 +4201,8 @@ components:
       - rental.returned
       - rental.closed
       - rental.cancelled
+      - alert.started
+      - alert.ended
       - company.created
       - person.added
       - person.invited
@@ -3765,6 +4227,8 @@ components:
         * `rental.returned` - Rental back
         * `rental.closed` - Rental closed
         * `rental.cancelled` - Rental cancelled
+        * `alert.started` - Alert
+        * `alert.ended` - Alert is over
         * `company.created` - Company created
         * `person.added` - Person added
         * `person.invited` - Person invited
@@ -3799,7 +4263,7 @@ components:
       type: object
       properties:
         kind:
-          $ref: '#/components/schemas/HitKindEnum'
+          $ref: '#/components/schemas/SearchKind'
         key:
           type: string
           description: An item's or person's ID, or a rental's number.
@@ -3815,18 +4279,6 @@ components:
       - key
       - kind
       - title
-    HitKindEnum:
-      enum:
-      - item
-      - product
-      - person
-      - rental
-      type: string
-      description: |-
-        * `item` - Item
-        * `product` - Product
-        * `person` - Person
-        * `rental` - Rental
     ImportInputRequest:
       type: object
       properties:
@@ -3944,6 +4396,20 @@ components:
           maxLength: 300
       required:
       - name
+    Map:
+      type: object
+      properties:
+        zones:
+          type: array
+          items:
+            $ref: '#/components/schemas/Zone'
+        pins:
+          type: array
+          items:
+            $ref: '#/components/schemas/Pin'
+      required:
+      - pins
+      - zones
     Me:
       type: object
       properties:
@@ -3967,12 +4433,16 @@ components:
           items:
             $ref: '#/components/schemas/Company'
           description: Every company you can switch to.
+        has_tracking:
+          type: boolean
+          description: Whether this installation can follow trackers on a map.
       required:
       - companies
       - company
       - email
       - employee_code
       - full_name
+      - has_tracking
       - permissions
       - role
     Mismatch:
@@ -4115,6 +4585,57 @@ components:
       - is_active
       - secret
       - url
+    NewTracker:
+      type: object
+      description: With the key. Kitroom can't show it a second time.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        asset_id:
+          type: integer
+          readOnly: true
+        asset_tag:
+          type: string
+          description: The item it's on.
+        asset_name:
+          type: string
+          readOnly: true
+        is_active:
+          type: boolean
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        measured_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+          description: When it last said where it is.
+        battery:
+          type: integer
+          readOnly: true
+          nullable: true
+        key:
+          type: string
+          readOnly: true
+        address:
+          type: string
+          readOnly: true
+          description: Where the tracker sends its positions.
+      required:
+      - address
+      - asset_id
+      - asset_name
+      - asset_tag
+      - battery
+      - created_at
+      - id
+      - is_active
+      - key
+      - measured_at
     Offer:
       type: object
       properties:
@@ -4212,6 +4733,27 @@ components:
       - employee_code
       - employee_name
       - rental
+    PaginatedAlertList:
+      type: object
+      required:
+      - next
+      - previous
+      - results
+      properties:
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?cursor=cD00ODY%3D"
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?cursor=cj0xJnA9NDg3
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Alert'
     PaginatedApiKeyList:
       type: object
       required:
@@ -4443,6 +4985,27 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Reservation'
+    PaginatedTrackerList:
+      type: object
+      required:
+      - next
+      - previous
+      - results
+      properties:
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?cursor=cD00ODY%3D"
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?cursor=cj0xJnA9NDg3
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Tracker'
     PaginatedWebhookDeliveryList:
       type: object
       required:
@@ -4642,6 +5205,11 @@ components:
           maximum: 720
           minimum: 0
           description: Cancelling later than this before the pickup costs one day.
+    PatchedSwitchTrackerInputRequest:
+      type: object
+      properties:
+        is_active:
+          type: boolean
     PatchedWebhookEndpointRequest:
       type: object
       properties:
@@ -4656,6 +5224,30 @@ components:
           description: Leave this empty to receive every type.
         is_active:
           type: boolean
+    PatchedZoneRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 60
+        kind:
+          $ref: '#/components/schemas/ZoneKind'
+        lat:
+          type: number
+          format: double
+          maximum: 90
+          minimum: -90
+        lon:
+          type: number
+          format: double
+          maximum: 180
+          minimum: -180
+        radius:
+          type: integer
+          maximum: 2000000
+          minimum: 50
+          description: Meters
     Payment:
       type: object
       properties:
@@ -4826,6 +5418,7 @@ components:
       - manage_people
       - view_reports
       - manage_rentals
+      - track_items
       - manage_webhooks
       - manage_company
       type: string
@@ -4835,6 +5428,7 @@ components:
         * `manage_people` - Add people and invite them
         * `view_reports` - See reports and history for the whole company
         * `manage_rentals` - Rent to customers, and see payments
+        * `track_items` - See where items are, and add trackers
         * `manage_webhooks` - Send events to other systems
         * `manage_company` - Change roles, API keys and company settings
     PhoneLink:
@@ -4942,6 +5536,83 @@ components:
       required:
       - id
       - upload_url
+    Pin:
+      type: object
+      description: An item on the map.
+      properties:
+        tracker_id:
+          type: integer
+        asset_id:
+          type: integer
+        asset_tag:
+          type: string
+        asset_name:
+          type: string
+        shape:
+          $ref: '#/components/schemas/Shape'
+        holder_name:
+          type: string
+          nullable: true
+          description: Who has it. Empty when it should be here.
+        lat:
+          type: number
+          format: double
+        lon:
+          type: number
+          format: double
+        accuracy:
+          type: number
+          format: double
+          nullable: true
+        speed:
+          type: number
+          format: double
+          nullable: true
+        battery:
+          type: integer
+          nullable: true
+        measured_at:
+          type: string
+          format: date-time
+        alerts:
+          type: array
+          items:
+            $ref: '#/components/schemas/AlertKind'
+      required:
+      - accuracy
+      - alerts
+      - asset_id
+      - asset_name
+      - asset_tag
+      - battery
+      - holder_name
+      - lat
+      - lon
+      - measured_at
+      - shape
+      - speed
+      - tracker_id
+    Point:
+      type: object
+      properties:
+        at:
+          type: string
+          format: date-time
+        lat:
+          type: number
+          format: double
+        lon:
+          type: number
+          format: double
+        speed:
+          type: number
+          format: double
+          nullable: true
+      required:
+      - at
+      - lat
+      - lon
+      - speed
     Posting:
       type: object
       properties:
@@ -5767,6 +6438,18 @@ components:
       required:
       - hits
       - is_guess
+    SearchKind:
+      enum:
+      - item
+      - product
+      - person
+      - rental
+      type: string
+      description: |-
+        * `item` - Item
+        * `product` - Product
+        * `person` - Person
+        * `rental` - Rental
     Shape:
       enum:
       - camera
@@ -6104,6 +6787,75 @@ components:
           minLength: 1
       required:
       - refresh
+    Track:
+      type: object
+      description: The way that a tracker took.
+      properties:
+        points:
+          type: array
+          items:
+            $ref: '#/components/schemas/Point'
+          description: Only the ones that matter for the line.
+        measured:
+          type: integer
+          description: How many positions there really are.
+        kilometers:
+          type: number
+          format: double
+      required:
+      - kilometers
+      - measured
+      - points
+    Tracker:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        asset_id:
+          type: integer
+          readOnly: true
+        asset_tag:
+          type: string
+          description: The item it's on.
+        asset_name:
+          type: string
+          readOnly: true
+        is_active:
+          type: boolean
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        measured_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+          description: When it last said where it is.
+        battery:
+          type: integer
+          readOnly: true
+          nullable: true
+      required:
+      - asset_id
+      - asset_name
+      - asset_tag
+      - battery
+      - created_at
+      - id
+      - is_active
+      - measured_at
+    TrackerRequest:
+      type: object
+      properties:
+        asset_tag:
+          type: string
+          minLength: 1
+          description: The item it's on.
+      required:
+      - asset_tag
     WantedInputRequest:
       type: object
       properties:
@@ -6207,6 +6959,77 @@ components:
           type: boolean
       required:
       - url
+    Zone:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          maxLength: 60
+        kind:
+          $ref: '#/components/schemas/ZoneKind'
+        lat:
+          type: number
+          format: double
+          maximum: 90
+          minimum: -90
+        lon:
+          type: number
+          format: double
+          maximum: 180
+          minimum: -180
+        radius:
+          type: integer
+          maximum: 2000000
+          minimum: 50
+          description: Meters
+      required:
+      - id
+      - kind
+      - lat
+      - lon
+      - name
+      - radius
+    ZoneKind:
+      enum:
+      - home
+      - limit
+      type: string
+      description: |-
+        * `home` - Items belong here
+        * `limit` - Items mustn't leave it
+    ZoneRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 60
+        kind:
+          $ref: '#/components/schemas/ZoneKind'
+        lat:
+          type: number
+          format: double
+          maximum: 90
+          minimum: -90
+        lon:
+          type: number
+          format: double
+          maximum: 180
+          minimum: -180
+        radius:
+          type: integer
+          maximum: 2000000
+          minimum: 50
+          description: Meters
+      required:
+      - kind
+      - lat
+      - lon
+      - name
+      - radius
   securitySchemes:
     apiKey:
       type: http
