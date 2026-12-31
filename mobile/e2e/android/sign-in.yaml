@@ -1,0 +1,33 @@
+appId: io.github.yashchandak101.kitroom
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: Your equipment room, in your pocket
+    timeout: 60000
+- takeScreenshot: results/1-welcome
+- tapOn: Use an email and password
+- tapOn:
+    id: Email
+- inputText: asha@northlight-studios.example
+- tapOn:
+    id: Password
+- inputText: demo-password
+- tapOn:
+    id: Your company's Kitroom server
+- eraseText
+- inputText: http://localhost:8000
+- hideKeyboard
+- takeScreenshot: results/2-sign-in
+- tapOn:
+    text: Sign in
+    index: 1
+- extendedWaitUntil:
+    visible: Scan a label
+    timeout: 30000
+- takeScreenshot: results/3-scan
+- tapOn: Items
+- extendedWaitUntil:
+    visible: Everything else
+    timeout: 30000
+- takeScreenshot: results/4-items

@@ -1,0 +1,21 @@
+appId: io.github.yashchandak101.kitroom
+---
+- openLink: kitroom://item/${CODE}
+- extendedWaitUntil:
+    visible: It's here.
+    timeout: 20000
+- tapOn: In 3 days
+- tapOn: Add a photo
+- tapOn: Take the photo
+- extendedWaitUntil:
+    visible: Add another
+    timeout: 30000
+- takeScreenshot: results/5-item
+- scrollUntilVisible:
+    element: Take it
+- tapOn: Take it
+- extendedWaitUntil:
+    visible: You have it until.*
+    timeout: 10000
+- assertVisible: It's saved on this phone.*
+- takeScreenshot: results/6-taken-offline

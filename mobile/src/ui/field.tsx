@@ -14,6 +14,7 @@ export function Field({ label, isLabelHidden, isOnWall, style, ...rest }: Props)
       )}
       <TextInput
         accessibilityLabel={label}
+        testID={label}
         placeholderTextColor="#5f7a75"
         selectionColor={colors.wall}
         style={[styles.input, rest.multiline && styles.large, style]}

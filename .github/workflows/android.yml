@@ -1,0 +1,78 @@
+name: Android
+
+# Builds the phone app and uses it on an emulated phone, against the whole system. That takes a
+# while, so it only runs when the app changes. The finished app is under "Artifacts".
+on:
+  push:
+    branches: [main, platform]
+    paths: [mobile/**, .github/workflows/android.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  phone:
+    name: Build it and use it
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - name: Make room, because the build and the emulator are large
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v5
+      - run: npm ci
+        working-directory: mobile
+      - run: npx expo prebuild --platform android
+        working-directory: mobile
+        env:
+          # So that you can try it with a server on your own Wi-Fi.
+          KITROOM_ALLOW_HTTP: "1"
+      - name: For real phones, and for the emulator
+        run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,x86_64
+        working-directory: mobile/android
+      - uses: actions/upload-artifact@v7
+        with:
+          name: kitroom-android
+          path: mobile/android/app/build/outputs/apk/release/app-release.apk
+
+      - run: docker compose up --build --detach
+      - name: Wait until it's ready
+        run: >-
+          curl --fail --silent --show-error --retry 60 --retry-delay 2 --retry-all-errors
+          http://localhost:8000/api/v1/health/ready/
+      - name: Let the emulator use the processor directly
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - run: curl --fail --silent --show-error --location https://get.maestro.mobile.dev | bash
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_7
+          disable-animations: true
+          script: mobile/e2e/android/run.sh
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: phone-test
+          path: mobile/e2e/android/results
+      - if: failure()
+        run: docker compose logs --tail 60

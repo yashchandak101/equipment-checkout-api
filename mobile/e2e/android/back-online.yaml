@@ -1,0 +1,11 @@
+appId: io.github.yashchandak101.kitroom
+---
+- launchApp
+- extendedWaitUntil:
+    visible: Scan a label
+    timeout: 60000
+- tapOn: Waiting
+- extendedWaitUntil:
+    visible: Nothing is waiting
+    timeout: 90000
+- takeScreenshot: results/7-back-online
