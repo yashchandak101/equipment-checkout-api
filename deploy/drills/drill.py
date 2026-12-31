@@ -103,7 +103,7 @@ def wait_until(what: str, check: Callable[[], bool], at_most: int) -> None:
 
 @contextmanager
 def people() -> Iterator[None]:
-    """Someone looks at the board twice a second, all the time, and someone else checks things out."""
+    """Someone looks at the board all the time, and someone else checks things out."""
     token = call("POST", f"{API}/api/v1/demo/")[1]["access"]
     # A session ends after a while, and an API key doesn't.
     can = {"name": "Drill", "permissions": ["act_for_others", "manage_assets"]}
