@@ -11,12 +11,12 @@ use std::sync::{Arc, PoisonError, RwLock};
 use std::time::Duration;
 
 use anyhow::{Context, Result};
+use rdkafka::ClientContext;
 use rdkafka::consumer::{Consumer, ConsumerContext, StreamConsumer};
 use rdkafka::error::{KafkaError, RDKafkaErrorCode};
 use rdkafka::message::{BorrowedMessage, Message};
 use rdkafka::metadata::MetadataPartition;
 use rdkafka::topic_partition_list::{Offset, TopicPartitionList};
-use rdkafka::{ClientConfig, ClientContext};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
@@ -88,8 +88,8 @@ impl ConsumerContext for Calm {}
 
 /// Reads the topic for as long as the program runs.
 pub async fn follow(config: &Config, directory: &Directory) -> Result<()> {
-    let consumer: StreamConsumer<Calm> = ClientConfig::new()
-        .set("bootstrap.servers", &config.kafka_servers)
+    let consumer: StreamConsumer<Calm> = config
+        .kafka()
         // Every gateway reads everything, so there's no group that shares the work. Kafka's
         // library wants a name anyway.
         .set("group.id", "gateway-reads-everything")

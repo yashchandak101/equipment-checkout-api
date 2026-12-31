@@ -100,6 +100,8 @@ impl Gateway {
         let mut config = Config {
             listen: "127.0.0.1:0".parse().unwrap(),
             kafka_servers: kafka.cluster.bootstrap_servers(),
+            kafka_tls: false,
+            kafka_ca: "probe".to_owned(),
             positions_topic: "positions.v1".into(),
             trackers_topic: "trackers.v1".into(),
             requests_at_once: 100,

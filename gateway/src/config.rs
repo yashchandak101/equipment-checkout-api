@@ -6,11 +6,15 @@ use std::str::FromStr;
 use std::time::Duration;
 
 use anyhow::{Context, Result};
+use rdkafka::ClientConfig;
 
 #[derive(Debug, Clone)]
 pub struct Config {
     pub listen: SocketAddr,
     pub kafka_servers: String,
+    pub kafka_tls: bool,
+    /// Whose certificates we believe. "probe" looks where Linux keeps the usual ones.
+    pub kafka_ca: String,
     pub positions_topic: String,
     pub trackers_topic: String,
     /// More requests than this at the same time get "try again later". Without a limit, a slow
@@ -27,12 +31,26 @@ impl Config {
         Ok(Self {
             listen: read("LISTEN", "0.0.0.0:8080")?,
             kafka_servers: std::env::var("KAFKA_SERVERS").context("Set KAFKA_SERVERS.")?,
+            kafka_tls: read::<u8>("KAFKA_TLS", "0")? == 1,
+            kafka_ca: read("KAFKA_CA", "probe")?,
             positions_topic: read("POSITIONS_TOPIC", "positions.v1")?,
             trackers_topic: read("TRACKERS_TOPIC", "trackers.v1")?,
             requests_at_once: read("REQUESTS_AT_ONCE", "512")?,
             requests_per_minute: read("REQUESTS_PER_MINUTE", "60")?,
             drain_for: Duration::from_secs(read("DRAIN_SECONDS", "5")?),
         })
+    }
+
+    /// Where Kafka is, and how to reach it.
+    #[must_use]
+    pub fn kafka(&self) -> ClientConfig {
+        let mut client = ClientConfig::new();
+        client.set("bootstrap.servers", &self.kafka_servers);
+        if self.kafka_tls {
+            client.set("security.protocol", "ssl");
+            client.set("ssl.ca.location", &self.kafka_ca);
+        }
+        client
     }
 }
 

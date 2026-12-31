@@ -34,9 +34,17 @@ def is_configured() -> bool:
     return bool(settings.KAFKA_SERVERS)
 
 
+def connection() -> dict[str, Any]:
+    """Where Kafka is, and how to reach it."""
+    where = {"bootstrap.servers": settings.KAFKA_SERVERS}
+    if settings.KAFKA_TLS:
+        where |= {"security.protocol": "SSL", "ssl.ca.location": settings.KAFKA_CA}
+    return where
+
+
 def create_topics(copies: int = 1) -> list[str]:
     """Creates the topics that are missing, and gives back their names."""
-    admin = AdminClient({"bootstrap.servers": settings.KAFKA_SERVERS})
+    admin = AdminClient(connection())
     existing = admin.list_topics(timeout=10).topics
     missing = [
         NewTopic(name, partitions, copies, config=SETTINGS[name])
@@ -68,8 +76,8 @@ def send(topic: str, messages: Iterable[tuple[str, dict[str, Any] | bytes | None
             failures.append(str(error))
 
     producer = Producer(
-        {
-            "bootstrap.servers": settings.KAFKA_SERVERS,
+        connection()
+        | {
             "acks": "all",
             "enable.idempotence": True,
             "message.timeout.ms": 8000,

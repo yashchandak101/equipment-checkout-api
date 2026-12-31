@@ -114,6 +114,7 @@ DATABASES = {
         "PORT": os.environ.get("POSTGRES_PORT", "5432"),
         "CONN_HEALTH_CHECKS": True,
         "OPTIONS": {
+            "sslmode": os.environ.get("POSTGRES_SSLMODE", "prefer"),
             "pool": {
                 "min_size": 1,
                 "max_size": int(os.environ.get("POSTGRES_POOL_SIZE", "4")),
@@ -148,6 +149,9 @@ CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
 # The defaults would let an outage reach our users: no read timeout, so a frozen server
 # blocks a request forever, and pauses of 2 and 4 seconds between retries.
 CELERY_BROKER_TRANSPORT_OPTIONS: dict[str, float]
+if CELERY_BROKER_URL.startswith("rediss://"):
+    # Otherwise Celery would believe any certificate.
+    CELERY_BROKER_USE_SSL = {"ssl_cert_reqs": "required"}
 if CELERY_BROKER_URL.startswith("redis"):
     CELERY_BROKER_TRANSPORT_OPTIONS = {
         "socket_connect_timeout": 1,
@@ -273,6 +277,9 @@ SEARCH_INDEX = os.environ.get("SEARCH_INDEX", "kitroom")
 # there's no map.
 KAFKA_SERVERS = os.environ.get("KAFKA_SERVERS", "")
 KAFKA_COPIES = int(os.environ.get("KAFKA_COPIES", "1"))
+KAFKA_TLS = flag("KAFKA_TLS")
+# A file, if Kafka's certificate comes from an authority of your own.
+KAFKA_CA = os.environ.get("KAFKA_CA") or "probe"
 # Consumers have no web server, so Prometheus needs a port to ask them. 0 switches it off.
 CONSUMER_METRICS_PORT = int(os.environ.get("CONSUMER_METRICS_PORT", "0"))
 # Where trackers reach the gateway, for the instructions that come with a new key.

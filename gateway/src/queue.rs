@@ -5,7 +5,6 @@ use std::time::Duration;
 use anyhow::{Context, Result};
 use jiff::Timestamp;
 use opentelemetry::propagation::Injector;
-use rdkafka::ClientConfig;
 use rdkafka::error::KafkaError;
 use rdkafka::message::{Header, OwnedHeaders};
 use rdkafka::producer::{FutureProducer, FutureRecord, Producer};
@@ -50,8 +49,8 @@ impl std::fmt::Debug for Queue {
 
 impl Queue {
     pub fn new(config: &Config) -> Result<Self> {
-        let producer = ClientConfig::new()
-            .set("bootstrap.servers", &config.kafka_servers)
+        let producer = config
+            .kafka()
             // Safe means that every copy of the data has it, and that retries write it once.
             .set("acks", "all")
             .set("enable.idempotence", "true")

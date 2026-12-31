@@ -14,7 +14,6 @@ from contextlib import suppress
 from typing import Any
 
 from confluent_kafka import Consumer, KafkaException, Message, TopicPartition
-from django.conf import settings
 from django.db import connection
 from django.utils import timezone
 
@@ -54,8 +53,8 @@ class Worker:
 
     def run(self) -> None:
         consumer = Consumer(
-            {
-                "bootstrap.servers": settings.KAFKA_SERVERS,
+            kafka.connection()
+            | {
                 "group.id": f"kitroom-{self.name}",
                 # A new group starts with what's still there, and not with what comes next.
                 "auto.offset.reset": "earliest",
