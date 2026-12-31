@@ -27,7 +27,7 @@ kubectl config use-context kind-kitroom
 step "Traefik, the way in"
 helm upgrade --install traefik traefik --repo https://traefik.github.io/charts \
   --namespace traefik --create-namespace --wait \
-  --set service.type=NodePort --set ports.websecure.nodePort=30443
+  --set service.spec.type=NodePort --set ports.websecure.nodePort=30443
 
 step "PostgreSQL, Redis, Kafka and a place for photos"
 kubectl create namespace kitroom --dry-run=client --output yaml | kubectl apply --filename -
