@@ -2,18 +2,19 @@
 
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { type FormEvent, type ReactNode, useState } from "react";
+import { type FormEvent, useState } from "react";
 import { api } from "@/api/browser";
 import { messageOf, unwrap } from "@/api/problem";
 import { queries, rowsOf, type Schemas } from "@/api/queries";
 import { useChange } from "@/components/actions/use-change";
 import { SHAPES, type Shape, ShapeIcon } from "@/components/board/shapes";
+import { PaymentSection } from "@/components/renting/payment-section";
 import { useHere, useNow } from "@/components/shell/context";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogButtons } from "@/components/ui/dialog";
 import { Checkbox, Field, FormError, Input, Select } from "@/components/ui/field";
 import { sayProblem } from "@/components/ui/messages";
-import { PageHeader } from "@/components/ui/page";
+import { PageHeader, Section } from "@/components/ui/page";
 import { EVENT_NAMES } from "@/lib/events";
 import { agoText, dateTime } from "@/lib/time";
 
@@ -25,24 +26,10 @@ export function SettingsScreen() {
       {can("manage_company") && <CompanySection />}
       <CategorySection />
       <PlaceSection />
+      {can("manage_company") && <PaymentSection />}
       {can("manage_company") && <ApiKeySection />}
       {can("manage_webhooks") && <WebhookSection />}
     </>
-  );
-}
-
-type SectionProps = { title: string; about: string; action?: ReactNode; children: ReactNode };
-
-function Section({ title, about, action, children }: SectionProps) {
-  return (
-    <section className="grid gap-x-14 gap-y-4 border-t border-rule py-8 lg:grid-cols-[17rem_minmax(0,1fr)]">
-      <div>
-        <h2 className="title text-xl">{title}</h2>
-        <p className="mt-1.5 text-soft">{about}</p>
-        {action && <div className="mt-3">{action}</div>}
-      </div>
-      <div className="min-w-0">{children}</div>
-    </section>
   );
 }
 

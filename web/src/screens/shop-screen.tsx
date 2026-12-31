@@ -1,0 +1,117 @@
+"use client";
+
+import { useSuspenseQuery } from "@tanstack/react-query";
+import Link from "next/link";
+import { useState } from "react";
+import { queries, type Schemas } from "@/api/queries";
+import { ItemsDialog } from "@/components/renting/items-dialog";
+import { ProductDialog } from "@/components/renting/product-dialog";
+import { ShopDialog } from "@/components/renting/shop-dialog";
+import { useHere } from "@/components/shell/context";
+import { Button, buttonClass } from "@/components/ui/button";
+import { cell, headCell, Nothing, PageHeader } from "@/components/ui/page";
+import { rupees } from "@/lib/money";
+
+type Product = Schemas["Product"];
+
+export function ShopScreen() {
+  const { can } = useHere();
+  const { data: shop } = useSuspenseQuery(queries.shop());
+  const { data: products } = useSuspenseQuery(queries.products());
+  const [isAdding, setIsAdding] = useState(false);
+  const [editing, setEditing] = useState<Product | null>(null);
+  const [assigning, setAssigning] = useState<Product | null>(null);
+  const [isChangingShop, setIsChangingShop] = useState(false);
+
+  return (
+    <>
+      <PageHeader
+        title={shop.is_open ? "Your shop is open" : "Your shop is closed"}
+        lead={
+          shop.is_open
+            ? "Customers rent the same items that your colleagues use. Nobody can take what's booked."
+            : "Add what you want to rent out, and then open it for customers."
+        }
+        actions={
+          <>
+            {shop.is_open && (
+              <Link href={`/shop/${shop.slug}`} className={buttonClass()}>
+                Visit the shop
+              </Link>
+            )}
+            {can("manage_company") && (
+              <Button onClick={() => setIsChangingShop(true)}>
+                {shop.is_open ? "Shop settings" : "Open the shop"}
+              </Button>
+            )}
+            <Button look="main" onClick={() => setIsAdding(true)}>
+              Add a product
+            </Button>
+          </>
+        }
+      />
+      {products.length === 0 ? (
+        <Nothing>
+          A product is something that customers can rent, such as "Sony FX3". It can stand for one
+          item or for many that are the same.
+        </Nothing>
+      ) : (
+        <table className="w-full">
+          <thead>
+            <tr>
+              <th className={headCell}>Product</th>
+              <th className={headCell}>A day</th>
+              <th className={`${headCell} max-md:hidden`}>A week</th>
+              <th className={`${headCell} max-sm:hidden`}>Deposit</th>
+              <th className={headCell}>Items</th>
+              <th className={headCell}>
+                <span className="sr-only">Change</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {products.map((product) => (
+              <tr key={product.id} className="border-t border-rule">
+                <td className={cell}>
+                  <span className="font-semibold">{product.name}</span>
+                  {!product.is_published && <span className="block text-soft">Hidden</span>}
+                </td>
+                <td className={`${cell} figures`}>{rupees(product.daily_price)}</td>
+                <td className={`${cell} figures max-md:hidden`}>
+                  {product.weekly_price ? rupees(product.weekly_price) : ""}
+                </td>
+                <td className={`${cell} figures max-sm:hidden`}>{rupees(product.deposit)}</td>
+                <td className={cell}>
+                  <button
+                    type="button"
+                    onClick={() => setAssigning(product)}
+                    className="cursor-pointer text-left underline underline-offset-3"
+                  >
+                    {product.items.length === 0 ? "Choose items" : countText(product.items.length)}
+                    <span className="sr-only"> of {product.name}</span>
+                  </button>
+                </td>
+                <td className={`${cell} text-right`}>
+                  <Button size="small" onClick={() => setEditing(product)}>
+                    Change<span className="sr-only"> {product.name}</span>
+                  </Button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <ProductDialog open={isAdding} onClose={() => setIsAdding(false)} />
+      <ProductDialog
+        key={editing?.id}
+        open={editing !== null}
+        product={editing}
+        onClose={() => setEditing(null)}
+      />
+      <ItemsDialog key={assigning?.slug} product={assigning} onClose={() => setAssigning(null)} />
+      <ShopDialog shop={shop} open={isChangingShop} onClose={() => setIsChangingShop(false)} />
+    </>
+  );
+}
+
+const countText = (count: number) => (count === 1 ? "1 item" : `${count} items`);

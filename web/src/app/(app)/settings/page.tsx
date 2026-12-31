@@ -10,6 +10,7 @@ export default function Page() {
       load={(cache, queries) => [
         cache.fetchQuery(queries.categories()),
         cache.prefetchQuery(queries.locations()),
+        cache.prefetchQuery(queries.paymentAccount()),
         cache.prefetchInfiniteQuery(queries.apiKeys()),
         cache.prefetchInfiniteQuery(queries.webhooks()),
       ]}

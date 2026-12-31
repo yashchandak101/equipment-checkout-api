@@ -27,12 +27,36 @@ test("the pages behind the sign-in have no barriers @phone", async ({ demo: page
     "/people",
     "/activity",
     "/labels",
+    "/rentals",
+    "/shop",
+    "/money",
   ];
   for (const path of [...paths, "/settings"]) {
     await page.goto(path);
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     await expectNoBarriers(page);
   }
+});
+
+test("a shop has no barriers for its customers @phone", async ({ demo: page }) => {
+  await page.goto("/rentals");
+  await page.locator("tbody a").first().click();
+  const rental = page.getByRole("link", { name: "See what the customer sees" });
+  const invoice = page.getByRole("link", { name: /^Invoice/ });
+  const paths = [await rental.getAttribute("href"), await invoice.getAttribute("href")];
+  await page.goto("/shop");
+  const shop = await page.getByRole("link", { name: "Visit the shop" }).getAttribute("href");
+  const inTwoDays = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const days = `?from=${inTwoDays}&until=${inTwoDays}`;
+  for (const path of [...paths, shop, `${shop}${days}`, `${shop}/canon-c70${days}`]) {
+    await page.goto(path ?? "");
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expectNoBarriers(page);
+  }
+  await page.getByRole("button", { name: "Add Canon C70" }).click();
+  await page.getByRole("link", { name: "Rent 1 item" }).click();
+  await expect(page.getByRole("button", { name: /^Continue to pay ₹/ })).toBeVisible();
+  await expectNoBarriers(page);
 });
 
 test("dialogs have no barriers", async ({ demo: page }) => {

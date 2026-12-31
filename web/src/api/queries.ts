@@ -116,6 +116,48 @@ export function queriesFor(client: Client<paths>) {
           client.GET("/api/v1/webhook-deliveries/", { params: { query: { ...query, cursor } } }),
         ),
       ),
+    rentals: (query: Filters<"rentals_list">) =>
+      pages(["rentals", "list", query], (cursor) =>
+        unwrap(client.GET("/api/v1/rentals/", { params: { query: { ...query, cursor } } })),
+      ),
+    rental: (reference: string) =>
+      queryOptions({
+        queryKey: ["rentals", "one", reference],
+        queryFn: () =>
+          unwrap(client.GET("/api/v1/rentals/{reference}/", { params: { path: { reference } } })),
+      }),
+    shop: () =>
+      queryOptions({
+        queryKey: ["shop"],
+        queryFn: () => unwrap(client.GET("/api/v1/shop/")),
+      }),
+    products: () =>
+      queryOptions({
+        queryKey: ["products"],
+        queryFn: () => unwrap(client.GET("/api/v1/products/")),
+      }),
+    money: () =>
+      queryOptions({
+        queryKey: ["money", "now"],
+        queryFn: () => unwrap(client.GET("/api/v1/money/")),
+      }),
+    entries: () =>
+      pages(["money", "entries"], (cursor) =>
+        unwrap(client.GET("/api/v1/money/entries/", { params: { query: { cursor } } })),
+      ),
+    payouts: () =>
+      pages(["money", "payouts"], (cursor) =>
+        unwrap(client.GET("/api/v1/money/payouts/", { params: { query: { cursor } } })),
+      ),
+    mismatches: () =>
+      pages(["money", "mismatches"], (cursor) =>
+        unwrap(client.GET("/api/v1/money/mismatches/", { params: { query: { cursor } } })),
+      ),
+    paymentAccount: () =>
+      queryOptions({
+        queryKey: ["payment-account"],
+        queryFn: () => unwrap(client.GET("/api/v1/payment-account/")),
+      }),
   };
 }
 

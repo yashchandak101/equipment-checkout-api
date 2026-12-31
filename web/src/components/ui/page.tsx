@@ -18,6 +18,22 @@ export function PageHeader({ title, lead, actions }: HeaderProps) {
   );
 }
 
+type SectionProps = { title: string; about: string; action?: ReactNode; children: ReactNode };
+
+/** One subject on a page with settings: what it is on the left, and its form on the right. */
+export function Section({ title, about, action, children }: SectionProps) {
+  return (
+    <section className="grid gap-x-14 gap-y-4 border-t border-rule py-8 lg:grid-cols-[17rem_minmax(0,1fr)]">
+      <div>
+        <h2 className="title text-xl">{title}</h2>
+        <p className="mt-1.5 text-soft">{about}</p>
+        {action && <div className="mt-3">{action}</div>}
+      </div>
+      <div className="min-w-0">{children}</div>
+    </section>
+  );
+}
+
 /** What a list shows when there's nothing in it: why, and what to do next. */
 export function Nothing({ children, action }: { children: ReactNode; action?: ReactNode }) {
   return (
