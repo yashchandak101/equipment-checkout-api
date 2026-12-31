@@ -1,7 +1,7 @@
 # Written by Ansible.
 [Unit]
 Description=Restores Kitroom's last backup, to see whether it's any good
-After=docker.service network-online.target
+After=docker.service network-online.target kitroom-backup.service
 Wants=network-online.target
 
 [Service]
