@@ -6,6 +6,7 @@ from django.utils import timezone
 from common.models import IdempotencyRecord
 from common.tasks import KEEP_ANSWERS_FOR, clean_up
 from core.models import CheckOut
+from core.services import OFFLINE_FOR
 
 from .factories import api, in_days, make_asset, make_checkout, make_employee, make_member
 from .test_races import all_at_once
@@ -79,7 +80,11 @@ def test_refuses_a_key_that_is_too_long():
     assert response.json()["code"] == "invalid_idempotency_key"
 
 
-def test_answers_are_deleted_after_a_day():
+def test_answers_are_kept_for_longer_than_a_phone_can_be_offline():
+    assert KEEP_ANSWERS_FOR > OFFLINE_FOR
+
+
+def test_old_answers_are_deleted():
     member = make_member()
     for key in ("old", "new"):
         send(member, body(make_asset()), key)

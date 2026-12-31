@@ -960,6 +960,8 @@ export interface components {
         BoardItem: {
             asset_tag: string;
             category: string;
+            /** @description For returning it. */
+            checkout_id: number | null;
             /** Format: date-time */
             due_at: string | null;
             /** @description Who has it. */
@@ -1040,6 +1042,7 @@ export interface components {
          */
         ContentTypeEnum: "image/jpeg" | "image/png" | "image/webp";
         CurrentHolder: {
+            checkout_id: number;
             /** Format: date-time */
             due_at: string;
             employee_code: string;
@@ -2224,7 +2227,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description A unique value, such as a UUID. Repeating a request with the same key is safe for 24 hours: you get the first answer again and nothing happens twice. */
+                /** @description A unique value, such as a UUID. Repeating a request with the same key is safe for 4 days: you get the first answer again and nothing happens twice. */
                 "Idempotency-Key"?: string;
             };
             path?: never;
@@ -2281,7 +2284,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description A unique value, such as a UUID. Repeating a request with the same key is safe for 24 hours: you get the first answer again and nothing happens twice. */
+                /** @description A unique value, such as a UUID. Repeating a request with the same key is safe for 4 days: you get the first answer again and nothing happens twice. */
                 "Idempotency-Key"?: string;
             };
             path: {
@@ -2976,7 +2979,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description A unique value, such as a UUID. Repeating a request with the same key is safe for 24 hours: you get the first answer again and nothing happens twice. */
+                /** @description A unique value, such as a UUID. Repeating a request with the same key is safe for 4 days: you get the first answer again and nothing happens twice. */
                 "Idempotency-Key"?: string;
             };
             path?: never;

@@ -35,7 +35,7 @@ IDEMPOTENCY_KEY = OpenApiParameter(
     str,
     OpenApiParameter.HEADER,
     description="A unique value, such as a UUID. Repeating a request with the same key is safe"
-    " for 24 hours: you get the first answer again and nothing happens twice.",
+    " for 4 days: you get the first answer again and nothing happens twice.",
 )
 
 

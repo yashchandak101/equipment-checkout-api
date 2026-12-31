@@ -18,7 +18,7 @@ from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from django.db import IntegrityError, connection, transaction
-from django.db.models import Q
+from django.db.models import Max, Q
 from django.utils import timezone
 from psycopg.errors import ExclusionViolation
 
@@ -38,6 +38,9 @@ PICKUP_WINDOW = timedelta(hours=24)
 
 # How long a phone can be offline and still tell us what happened in the meantime.
 OFFLINE_FOR = timedelta(days=3)
+# Clocks are never exactly the same. Without this, handing an item to the next person could look
+# as if they took it a few seconds before it was returned.
+CLOCKS_DIFFER_BY = timedelta(minutes=1)
 
 BATCH_SIZE = 1000
 
@@ -125,7 +128,7 @@ def lock_employee(company_id: int, employee_code: str) -> Employee:
 def real_time(happened_at: datetime | None) -> datetime:
     """When something happened. A phone that was offline tells us afterwards."""
     now = timezone.now()
-    if happened_at is None or happened_at >= now:  # Its clock may be a little fast.
+    if happened_at is None or happened_at >= now - CLOCKS_DIFFER_BY:
         return now
     if happened_at < now - OFFLINE_FOR:
         raise exceptions.TooLongAgo()
@@ -160,8 +163,11 @@ def check_out(
     employee = lock_employee(company_id, employee_code)
     if asset.status != Asset.Status.AVAILABLE:
         raise exceptions.AssetUnavailable()
-    if happened_at and asset.checkouts.filter(returned_at__gt=taken_at).exists():
-        raise exceptions.AssetUnavailable("Someone else had this item at that time.")
+    if happened_at:
+        last_return = asset.checkouts.aggregate(last=Max("returned_at"))["last"] or taken_at
+        if last_return > taken_at + CLOCKS_DIFFER_BY:
+            raise exceptions.AssetUnavailable("Someone else had this item at that time.")
+        taken_at = max(taken_at, last_return)
     still_out = employee.checkouts.filter(returned_at=None).count()
     if still_out >= company.items_per_person:
         raise exceptions.CheckoutLimitReached(

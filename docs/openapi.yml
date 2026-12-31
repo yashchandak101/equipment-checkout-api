@@ -731,7 +731,7 @@ paths:
         schema:
           type: string
         description: 'A unique value, such as a UUID. Repeating a request with the
-          same key is safe for 24 hours: you get the first answer again and nothing
+          same key is safe for 4 days: you get the first answer again and nothing
           happens twice.'
       tags:
       - checkouts
@@ -791,7 +791,7 @@ paths:
         schema:
           type: string
         description: 'A unique value, such as a UUID. Repeating a request with the
-          same key is safe for 24 hours: you get the first answer again and nothing
+          same key is safe for 4 days: you get the first answer again and nothing
           happens twice.'
       - in: path
         name: id
@@ -1489,7 +1489,7 @@ paths:
         schema:
           type: string
         description: 'A unique value, such as a UUID. Repeating a request with the
-          same key is safe for 24 hours: you get the first answer again and nothing
+          same key is safe for 4 days: you get the first answer again and nothing
           happens twice.'
       tags:
       - reservations
@@ -2096,6 +2096,10 @@ components:
           type: string
           format: date-time
           nullable: true
+        checkout_id:
+          type: integer
+          nullable: true
+          description: For returning it.
         is_mine:
           type: boolean
           description: You have it.
@@ -2106,6 +2110,7 @@ components:
       required:
       - asset_tag
       - category
+      - checkout_id
       - due_at
       - holder
       - id
@@ -2286,6 +2291,8 @@ components:
     CurrentHolder:
       type: object
       properties:
+        checkout_id:
+          type: integer
         employee_code:
           type: string
         full_name:
@@ -2294,6 +2301,7 @@ components:
           type: string
           format: date-time
       required:
+      - checkout_id
       - due_at
       - employee_code
       - full_name

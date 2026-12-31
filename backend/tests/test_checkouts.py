@@ -241,6 +241,19 @@ class TestAfterBeingOffline:
         assert overlapping.json()["code"] == "asset_unavailable"
         assert afterwards.status_code == 201
 
+    def test_a_slow_clock_does_not_make_two_people_overlap(self):
+        asset = make_asset()
+        returned_at = timezone.now() - timedelta(hours=1)
+        make_checkout(asset, make_member(), returned_at=returned_at)
+        Asset.objects.update(status=Asset.Status.AVAILABLE)
+
+        moment = returned_at - timedelta(seconds=40)
+        data = body(asset) | {"happened_at": moment.isoformat()}
+        answer = api(make_member()).post(URL, data)
+
+        assert answer.status_code == 201
+        assert CheckOut.objects.get(returned_at=None).checked_out_at == returned_at
+
     def test_a_return_is_never_before_the_check_out(self):
         member = make_member()
         checkout = make_checkout(make_asset(), member)
