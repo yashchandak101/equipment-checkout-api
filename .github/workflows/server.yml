@@ -25,9 +25,14 @@ concurrency:
 
 jobs:
   server:
-    name: Set up, updated, burnt down and restored
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
+    name: Set up, updated, burnt down and restored (${{ matrix.machine }})
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        # The second one has an ARM processor, like many cheap servers.
+        machine: [ubuntu-24.04, ubuntu-24.04-arm]
     defaults:
       run:
         working-directory: deploy/ansible
