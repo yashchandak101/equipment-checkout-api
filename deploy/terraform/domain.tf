@@ -13,20 +13,23 @@ resource "aws_acm_certificate" "this" {
   }
 }
 
-resource "aws_route53_record" "proof" {
-  # Both names have the same record, so there's only one to write.
-  for_each = {
-    for option in aws_acm_certificate.this.domain_validation_options : option.domain_name => option
+# Both names want the same record as a proof, so there's only one to write.
+locals {
+  proof = one([
+    for option in aws_acm_certificate.this.domain_validation_options : option
     if option.domain_name == var.domain
-  }
+  ])
+}
+
+resource "aws_route53_record" "proof" {
   zone_id = aws_route53_zone.this.zone_id
-  name    = each.value.resource_record_name
-  type    = each.value.resource_record_type
-  records = [each.value.resource_record_value]
+  name    = local.proof.resource_record_name
+  type    = local.proof.resource_record_type
+  records = [local.proof.resource_record_value]
   ttl     = 300
 }
 
 resource "aws_acm_certificate_validation" "this" {
   certificate_arn         = aws_acm_certificate.this.arn
-  validation_record_fqdns = [for record in aws_route53_record.proof : record.fqdn]
+  validation_record_fqdns = [aws_route53_record.proof.fqdn]
 }

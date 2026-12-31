@@ -21,7 +21,15 @@ mock_provider "aws" {
     defaults = { arn = "arn:aws:kafka:ap-south-1:123456789012:configuration/made-up", latest_revision = 1 }
   }
   mock_resource "aws_acm_certificate" {
-    defaults = { arn = "arn:aws:acm:ap-south-1:123456789012:certificate/made-up" }
+    defaults = {
+      arn = "arn:aws:acm:ap-south-1:123456789012:certificate/made-up"
+      domain_validation_options = [{
+        domain_name           = "kitroom.example.com"
+        resource_record_name  = "_made-up.kitroom.example.com"
+        resource_record_type  = "CNAME"
+        resource_record_value = "_made-up.acm-validations.aws"
+      }]
+    }
   }
   mock_resource "aws_db_instance" {
     defaults = {
