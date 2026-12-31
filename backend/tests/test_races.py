@@ -239,7 +239,8 @@ class TestRenting:
 
     def test_cancelling_and_paying_at_once_never_keeps_the_money(self, camera):
         for number in range(6):
-            token = hold(camera, email=f"{number}@example.com")
+            # Early enough to cost nothing, whichever of the two comes first.
+            token = hold(camera, first=5, last=6, email=f"{number}@example.com")
             api(None).post(link(token, "pay/"))
             rental = rental_of(token)
             payment = rental.payments.get()

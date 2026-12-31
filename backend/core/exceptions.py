@@ -18,6 +18,11 @@ class NotAllowed(DomainError):
     code = "not_allowed"
 
 
+class NameTaken(DomainError):
+    code = "name_taken"
+    message = "You have one with this name already."
+
+
 class InvalidPeriod(DomainError):
     status = HTTPStatus.BAD_REQUEST
     code = "invalid_period"

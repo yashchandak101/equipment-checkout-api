@@ -3,6 +3,7 @@
 import json
 from datetime import timedelta
 from itertools import count
+from zoneinfo import ZoneInfo
 
 import pytest
 from django.core import mail
@@ -70,8 +71,13 @@ def make_product(name="Sony FX3", items=2, **fields):
     return product
 
 
+def today():
+    """In the shop's time zone. In London it can still be yesterday."""
+    return timezone.localdate(timezone=ZoneInfo(home().timezone))
+
+
 def day(number):
-    return (timezone.localdate() + timedelta(days=number)).isoformat()
+    return (today() + timedelta(days=number)).isoformat()
 
 
 def rent(product, first=1, last=2, quantity=1, key=None, **customer):
@@ -387,7 +393,9 @@ class TestCancelling:
         }
 
     def test_when_the_company_cancels_everything_goes_back(self, shop):
-        rental = paid_rental(make_product(), first=0 if timezone.localtime().hour < 18 else 1)
+        rental = paid_rental(make_product())
+        shop.free_cancellation_hours = 72  # The customer would have to pay by now.
+        shop.save()
         assert manage(rental, "cancel").json()["status"] == "CANCELLED"
         assert Refund.objects.get().amount == rental.total
 
@@ -467,7 +475,7 @@ class TestComingBack:
         rental = paid_rental(make_product())
         hand_over(rental)
         bring_back(rental, days_late=3)
-        assert rental.late_fee == 1000_00 * (timezone.localdate() - rental.last_day).days
+        assert rental.late_fee == 1000_00 * (today() - rental.last_day).days
 
         manage(rental, "close", {"damage_fee": 500_00})
         send_refunds()
@@ -493,7 +501,7 @@ class TestComingBack:
     def test_a_reminder_goes_out_once(self, shop, monkeypatch):
         rental = paid_rental(make_product())
         hand_over(rental)
-        evening = timezone.localtime().replace(hour=17, minute=0)
+        evening = timezone.localtime(timezone=ZoneInfo(home().timezone)).replace(hour=17, minute=0)
         Rental.objects.update(
             last_day=(evening + timedelta(days=1)).date(), ends_at=evening + timedelta(hours=26)
         )

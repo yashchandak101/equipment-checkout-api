@@ -2,6 +2,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 import django_filters
+from django.db import IntegrityError, transaction
 from django.db.models import Avg, Count, F, OuterRef, ProtectedError, Q, QuerySet, Subquery
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -23,7 +24,7 @@ from companies.roles import Can
 
 from . import services
 from .access import employee_code_for, visible_to
-from .exceptions import NotFound, StillInUse
+from .exceptions import NameTaken, NotFound, StillInUse
 from .models import Asset, Category, CheckOut, Employee, Location, Reservation
 from .serializers import (
     A_CUSTOMER,
@@ -53,7 +54,8 @@ class ManagedList(
     mixins.DestroyModelMixin,
     viewsets.GenericViewSet[Any],
 ):
-    """A short list that everyone in the company sees and managers keep up to date."""
+    """A short list with names, such as places. Everyone in the company sees it, and managers
+    keep it up to date."""
 
     pagination_class = None
     http_method_names = ["get", "post", "patch", "delete"]
@@ -61,8 +63,20 @@ class ManagedList(
     def get_permissions(self) -> list[BasePermission]:
         return [IsAuthenticated() if self.action == "list" else requires(Can.MANAGE_ASSETS)()]
 
+    def save(self, serializer: Any, **values: Any) -> None:
+        """PostgreSQL decides whether a name is taken. Two people can add the same one at once,
+        and then looking first doesn't help."""
+        try:
+            with transaction.atomic():
+                serializer.save(**values)
+        except IntegrityError as error:
+            raise NameTaken() from error
+
     def perform_create(self, serializer: Any) -> None:
-        serializer.save(company_id=access_of(self.request).company_id)
+        self.save(serializer, company_id=access_of(self.request).company_id)
+
+    def perform_update(self, serializer: Any) -> None:
+        self.save(serializer)
 
     def perform_destroy(self, record: Any) -> None:
         try:
@@ -77,11 +91,21 @@ class CategoryViewSet(ManagedList):
 
     def perform_create(self, serializer: Any) -> None:
         name = serializer.validated_data["name"]
-        serializer.save(
+        self.save(
+            serializer,
             company_id=access_of(self.request).company_id,
             slug=slugify(name),
             shape=serializer.validated_data.get("shape") or shape_for(name),
         )
+
+    def perform_update(self, serializer: Any) -> None:
+        """A new name leaves the slug as it is, because links use it. So PostgreSQL has nothing
+        to compare, and we look ourselves."""
+        name = serializer.validated_data.get("name", "")
+        others = self.get_queryset().exclude(pk=serializer.instance.pk)
+        if others.filter(name__iexact=name).exists():
+            raise NameTaken()
+        serializer.save()
 
 
 class LocationViewSet(ManagedList):

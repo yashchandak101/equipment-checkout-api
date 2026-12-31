@@ -114,6 +114,18 @@ def test_a_category_that_does_not_exist_is_refused(manager):
 
 
 @pytest.mark.parametrize("kind", ["categories", "locations"])
+def test_two_categories_or_places_cannot_have_the_same_name(manager, kind):
+    path = f"/api/v1/{kind}/"
+    assert manager.post(path, {"name": "Shelf"}).status_code == 201
+    other = manager.post(path, {"name": "Drawer"}).json()
+    for answer in (
+        manager.post(path, {"name": "Shelf"}),
+        manager.patch(f"{path}{other['id']}/", {"name": "Shelf"}),
+    ):
+        assert (answer.status_code, answer.json()["code"]) == (409, "name_taken")
+
+
+@pytest.mark.parametrize("kind", ["categories", "locations"])
 def test_a_category_or_place_can_only_be_removed_once_nothing_uses_it(manager, kind):
     place = Location.objects.create(company=home(), name="Warehouse")
     asset = make_asset(location=place)
