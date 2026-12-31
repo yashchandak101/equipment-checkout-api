@@ -12,6 +12,7 @@ x-api: &api
     WEBHOOK_ALLOW_INTERNAL: "1"
     DEMO_COMPANIES: "1"
     DEMOS_PER_HOUR: "1000"
+    SIGN_INS_PER_MINUTE: "200"
     # The web app stands in front of the API and passes on the visitor's address.
     TRUSTED_PROXIES: "1"
     WEB_URL: http://${KITROOM_HOST:-localhost}:3000

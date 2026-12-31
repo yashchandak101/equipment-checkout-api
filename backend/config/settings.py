@@ -242,7 +242,8 @@ REST_FRAMEWORK = {
         "company": "6000/minute",
         "anon": "30/minute",
         "checkout-create": "20/minute",
-        "sign-in": "10/minute",
+        # From one address. A large office shares one, so it may need more.
+        "sign-in": f"{os.environ.get('SIGN_INS_PER_MINUTE', '10')}/minute",
         "invite": "30/hour",
         "photo": "60/minute",
         "demo": f"{os.environ.get('DEMOS_PER_HOUR', '5')}/hour",
