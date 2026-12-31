@@ -19,6 +19,7 @@ from core.models import Asset, Category, CheckOut, Employee, Location, Reservati
 from core.shapes import shape_for
 from events.models import Event
 from rentals.demo import FOR_CUSTOMERS, open_shop
+from storeroom.services import set_up
 from tracking import kafka
 from tracking.demo import add_demo_trackers
 
@@ -243,6 +244,7 @@ def fill(company: Company, password: str | None) -> Employee:
     lent = [asset for asset in assets if asset.asset_tag not in FOR_CUSTOMERS]
     Story(company, people, lent).tell()
     open_shop(company, assets, manager=people[1])
+    set_up(company.pk)
     if kafka.is_configured():
         add_demo_trackers(company)
     return people[0]

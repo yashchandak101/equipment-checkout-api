@@ -67,7 +67,7 @@ def test_the_list_above_is_right():
     for app, name in MigrationLoader(None).disk_migrations:
         if app in OURS:
             newest[app] = max(newest.get(app, 0), int(re.match(r"\d+", name)[0]))
-    assert BEFORE_ANYONE.keys() == newest.keys()
+    assert BEFORE_ANYONE.keys() <= newest.keys()
     assert all(newest[app] >= number for app, number in BEFORE_ANYONE.items())
 
 

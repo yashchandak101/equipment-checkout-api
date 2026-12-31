@@ -11,6 +11,8 @@ export default defineConfig({
   use: {
     baseURL: process.env.WEB_URL ?? "http://localhost:3000",
     channel: "chrome",
+    // Machines for tests have no graphics card. This lets the processor draw the storeroom.
+    launchOptions: { args: ["--enable-unsafe-swiftshader"] },
     trace: "retain-on-failure",
   },
   projects: [

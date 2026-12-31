@@ -22,6 +22,7 @@ test("the pages behind the sign-in have no barriers @phone", async ({ demo: page
   test.slow(); // There are many of them.
   const paths = [
     "/board",
+    "/board/storeroom",
     "/equipment",
     "/check-outs",
     "/bookings",

@@ -362,6 +362,58 @@ paths:
               schema:
                 $ref: '#/components/schemas/PaginatedEventList'
           description: ''
+  /api/v1/assets/{asset_id}/spot/:
+    put:
+      operationId: assets_spot_update
+      description: Says where an item belongs. If something else hangs there, the
+        two swap places.
+      parameters:
+      - in: path
+        name: asset_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - assets
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HangInputRequest'
+        required: true
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Spot'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A rule refused this. `code` says which one.
+    delete:
+      operationId: assets_spot_destroy
+      description: It doesn't belong anywhere any more.
+      parameters:
+      - in: path
+        name: asset_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - assets
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '204':
+          description: No response body
   /api/v1/assets/{id}/:
     get:
       operationId: assets_retrieve
@@ -1880,6 +1932,138 @@ paths:
                 $ref: '#/components/schemas/Product'
           description: ''
         '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A rule refused this. `code` says which one.
+  /api/v1/racks/:
+    get:
+      operationId: racks_list
+      description: |-
+        The racks in the storeroom, and what belongs on them. Everyone sees them. What an item is
+        called and who has it is on the board.
+      parameters:
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      tags:
+      - racks
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Rack'
+          description: ''
+    post:
+      operationId: racks_create
+      description: |-
+        The racks in the storeroom, and what belongs on them. Everyone sees them. What an item is
+        called and who has it is on the board.
+      tags:
+      - racks
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RackRequest'
+        required: true
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Rack'
+          description: ''
+  /api/v1/racks/{id}/:
+    patch:
+      operationId: racks_partial_update
+      description: |-
+        The racks in the storeroom, and what belongs on them. Everyone sees them. What an item is
+        called and who has it is on the board.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this rack.
+        required: true
+      tags:
+      - racks
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedRackRequest'
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Rack'
+          description: ''
+    delete:
+      operationId: racks_destroy
+      description: |-
+        The racks in the storeroom, and what belongs on them. Everyone sees them. What an item is
+        called and who has it is on the board.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this rack.
+        required: true
+      tags:
+      - racks
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '204':
+          description: No response body
+  /api/v1/racks/set-up/:
+    post:
+      operationId: racks_set_up_create
+      description: One rack for every category, with everything in it. Only while
+        there are none.
+      parameters:
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      tags:
+      - racks
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Rack'
+          description: ''
+        '409':
           content:
             application/json:
               schema:
@@ -4259,6 +4443,23 @@ components:
           maxItems: 200
       required:
       - asset_tags
+    HangInputRequest:
+      type: object
+      properties:
+        rack:
+          type: integer
+        row:
+          type: integer
+          minimum: 1
+          description: From the top
+        column:
+          type: integer
+          minimum: 1
+          description: From the left
+      required:
+      - column
+      - rack
+      - row
     Hit:
       type: object
       properties:
@@ -5165,6 +5366,38 @@ components:
           description: For each item. Paid back.
         is_published:
           type: boolean
+    PatchedRackRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 40
+        rows:
+          type: integer
+          maximum: 6
+          minimum: 1
+        columns:
+          type: integer
+          maximum: 16
+          minimum: 1
+        x:
+          type: number
+          format: double
+          maximum: 50
+          minimum: -50
+          description: Meters to the right
+        z:
+          type: number
+          format: double
+          maximum: 50
+          minimum: -50
+          description: Meters to the front
+        turned:
+          type: integer
+          maximum: 359
+          minimum: 0
+          description: Degrees
     PatchedShopRequest:
       type: object
       properties:
@@ -5921,6 +6154,88 @@ components:
       - product
       - quantity
       - rent
+    Rack:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          maxLength: 40
+        rows:
+          type: integer
+          maximum: 6
+          minimum: 1
+        columns:
+          type: integer
+          maximum: 16
+          minimum: 1
+        x:
+          type: number
+          format: double
+          maximum: 50
+          minimum: -50
+          description: Meters to the right
+        z:
+          type: number
+          format: double
+          maximum: 50
+          minimum: -50
+          description: Meters to the front
+        turned:
+          type: integer
+          maximum: 359
+          minimum: 0
+          description: Degrees
+        spots:
+          type: array
+          items:
+            $ref: '#/components/schemas/Spot'
+          readOnly: true
+      required:
+      - columns
+      - id
+      - name
+      - rows
+      - spots
+      - turned
+      - x
+      - z
+    RackRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 40
+        rows:
+          type: integer
+          maximum: 6
+          minimum: 1
+        columns:
+          type: integer
+          maximum: 16
+          minimum: 1
+        x:
+          type: number
+          format: double
+          maximum: 50
+          minimum: -50
+          description: Meters to the right
+        z:
+          type: number
+          format: double
+          maximum: 50
+          minimum: -50
+          description: Meters to the front
+        turned:
+          type: integer
+          maximum: 359
+          minimum: 0
+          description: Degrees
+      required:
+      - name
     Ready:
       type: object
       properties:
@@ -6670,6 +6985,38 @@ components:
       - access
       - company
       - refresh
+    Spot:
+      type: object
+      properties:
+        asset_id:
+          type: integer
+          readOnly: true
+        row:
+          type: integer
+          maximum: 32767
+          minimum: 1
+        column:
+          type: integer
+          maximum: 32767
+          minimum: 1
+      required:
+      - asset_id
+      - column
+      - row
+    SpotRequest:
+      type: object
+      properties:
+        row:
+          type: integer
+          maximum: 32767
+          minimum: 1
+        column:
+          type: integer
+          maximum: 32767
+          minimum: 1
+      required:
+      - column
+      - row
     State:
       enum:
       - JK

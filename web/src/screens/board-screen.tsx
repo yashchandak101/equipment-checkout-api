@@ -10,7 +10,7 @@ import { ItemDialog } from "@/components/actions/item-dialog";
 import { ReturnDialog } from "@/components/actions/return-dialog";
 import { Board, Legend, stateOf } from "@/components/board/board";
 import { useHere, useNow } from "@/components/shell/context";
-import { Button } from "@/components/ui/button";
+import { Button, buttonClass } from "@/components/ui/button";
 import { DueText, ItemLink, PageHeader } from "@/components/ui/page";
 import { holderOf } from "@/lib/holders";
 import { dateTime } from "@/lib/time";
@@ -37,9 +37,14 @@ export function BoardScreen() {
       <PageHeader
         title={summaryOf(board, now)}
         actions={
-          <Button look="main" onClick={() => setIsCheckingOut(true)}>
-            Check out
-          </Button>
+          <>
+            <Link href="/board/storeroom" className={buttonClass()}>
+              Storeroom in 3D
+            </Link>
+            <Button look="main" onClick={() => setIsCheckingOut(true)}>
+              Check out
+            </Button>
+          </>
         }
       />
       <Board board={board} now={now} timeZone={timeZone} />

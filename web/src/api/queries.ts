@@ -131,6 +131,11 @@ export function queriesFor(client: Client<paths>) {
         queryFn: () =>
           unwrap(client.GET("/api/v1/rentals/{reference}/", { params: { path: { reference } } })),
       }),
+    racks: () =>
+      queryOptions({
+        queryKey: ["racks"],
+        queryFn: () => unwrap(client.GET("/api/v1/racks/")),
+      }),
     map: () =>
       queryOptions({
         queryKey: ["map"],

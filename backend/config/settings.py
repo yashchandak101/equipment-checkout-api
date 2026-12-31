@@ -52,6 +52,7 @@ INSTALLED_APPS = [
     "money",
     "search",
     "tracking",
+    "storeroom",
 ]
 
 MIDDLEWARE = [

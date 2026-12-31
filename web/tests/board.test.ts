@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describe as describeItem, type Item, stateOf } from "@/components/board/board";
+import { stateText as describeItem, type Item, stateOf } from "@/components/board/board";
 import { initials } from "@/components/shell/nav";
 import { sentenceFor } from "@/lib/events";
 import { summaryOf } from "@/screens/board-screen";

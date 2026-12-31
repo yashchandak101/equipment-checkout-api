@@ -125,6 +125,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/assets/{asset_id}/spot/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Says where an item belongs. If something else hangs there, the two swap places. */
+        put: operations["assets_spot_update"];
+        post?: never;
+        /** @description It doesn't belong anywhere any more. */
+        delete: operations["assets_spot_destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/assets/{id}/": {
         parameters: {
             query?: never;
@@ -931,6 +949,71 @@ export interface paths {
         /** @description Says which items are this product. They have to be interchangeable. */
         put: operations["products_items_update"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/racks/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description The racks in the storeroom, and what belongs on them. Everyone sees them. What an item is
+         *     called and who has it is on the board.
+         */
+        get: operations["racks_list"];
+        put?: never;
+        /**
+         * @description The racks in the storeroom, and what belongs on them. Everyone sees them. What an item is
+         *     called and who has it is on the board.
+         */
+        post: operations["racks_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/racks/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * @description The racks in the storeroom, and what belongs on them. Everyone sees them. What an item is
+         *     called and who has it is on the board.
+         */
+        delete: operations["racks_destroy"];
+        options?: never;
+        head?: never;
+        /**
+         * @description The racks in the storeroom, and what belongs on them. Everyone sees them. What an item is
+         *     called and who has it is on the board.
+         */
+        patch: operations["racks_partial_update"];
+        trace?: never;
+    };
+    "/api/v1/racks/set-up/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description One rack for every category, with everything in it. Only while there are none. */
+        post: operations["racks_set_up_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1934,6 +2017,13 @@ export interface components {
         HandOverInputRequest: {
             asset_tags: string[];
         };
+        HangInputRequest: {
+            /** @description From the left */
+            column: number;
+            rack: number;
+            /** @description From the top */
+            row: number;
+        };
         Hit: {
             code: string;
             details: string;
@@ -2364,6 +2454,23 @@ export interface components {
              */
             weekly_price?: number | null;
         };
+        PatchedRackRequest: {
+            columns?: number;
+            name?: string;
+            rows?: number;
+            /** @description Degrees */
+            turned?: number;
+            /**
+             * Format: double
+             * @description Meters to the right
+             */
+            x?: number;
+            /**
+             * Format: double
+             * @description Meters to the front
+             */
+            z?: number;
+        };
         PatchedShopRequest: {
             about?: string;
             /** @description Where to pick items up. */
@@ -2708,6 +2815,42 @@ export interface components {
              */
             state: components["schemas"]["State"];
         };
+        Rack: {
+            columns: number;
+            readonly id: number;
+            name: string;
+            rows: number;
+            readonly spots: components["schemas"]["Spot"][];
+            /** @description Degrees */
+            turned: number;
+            /**
+             * Format: double
+             * @description Meters to the right
+             */
+            x: number;
+            /**
+             * Format: double
+             * @description Meters to the front
+             */
+            z: number;
+        };
+        RackRequest: {
+            columns?: number;
+            name: string;
+            rows?: number;
+            /** @description Degrees */
+            turned?: number;
+            /**
+             * Format: double
+             * @description Meters to the right
+             */
+            x?: number;
+            /**
+             * Format: double
+             * @description Meters to the front
+             */
+            z?: number;
+        };
         Ready: {
             database: string;
             redis: string;
@@ -3033,6 +3176,15 @@ export interface components {
             email: string;
             full_name: string;
             password: string;
+        };
+        Spot: {
+            readonly asset_id: number;
+            column: number;
+            row: number;
+        };
+        SpotRequest: {
+            column: number;
+            row: number;
         };
         /**
          * @description * `JK` - Jammu and Kashmir
@@ -3461,6 +3613,60 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["PaginatedEventList"];
                 };
+            };
+        };
+    };
+    assets_spot_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HangInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Spot"];
+                };
+            };
+            /** @description A rule refused this. `code` says which one. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    assets_spot_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -4945,6 +5151,129 @@ export interface operations {
             };
             /** @description A rule refused this. `code` says which one. */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    racks_list: {
+        parameters: {
+            query?: {
+                /** @description A search term. */
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rack"][];
+                };
+            };
+        };
+    };
+    racks_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RackRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rack"];
+                };
+            };
+        };
+    };
+    racks_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this rack. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    racks_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this rack. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedRackRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rack"];
+                };
+            };
+        };
+    };
+    racks_set_up_create: {
+        parameters: {
+            query?: {
+                /** @description A search term. */
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rack"][];
+                };
+            };
+            /** @description A rule refused this. `code` says which one. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

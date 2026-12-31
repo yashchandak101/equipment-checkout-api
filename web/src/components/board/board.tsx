@@ -25,7 +25,7 @@ export function stateOf(item: Item, now: number): PegState {
   return item.is_mine ? "mine" : "out";
 }
 
-function tagText(item: Item, state: PegState): string {
+export function tagText(item: Item, state: PegState): string {
   if (state === "repair") {
     return "Fix";
   }
@@ -92,7 +92,7 @@ export function Board({ board, now, timeZone }: Props) {
                           data-peg
                           // One stop for the Tab key. The arrow keys do the rest, see Wall.
                           tabIndex={item === groups[0]?.items[0] ? 0 : -1}
-                          aria-label={`${item.asset_tag}, ${item.name}: ${describe(item, now)}`}
+                          aria-label={`${item.asset_tag}, ${item.name}: ${stateText(item, now)}`}
                         />
                       }
                     >
@@ -117,7 +117,7 @@ export function Board({ board, now, timeZone }: Props) {
                     <p className="font-semibold">{item.name}</p>
                     <p className="tag-text text-xs text-soft">{item.asset_tag}</p>
                     <p className={cx("mt-1", stateOf(item, now) === "late" && "text-late-ink")}>
-                      {describe(item, now)}
+                      {stateText(item, now)}
                     </p>
                     {item.due_at && (
                       <p className="text-xs text-soft">{dateTime(item.due_at, timeZone, now)}</p>
@@ -133,7 +133,7 @@ export function Board({ board, now, timeZone }: Props) {
   );
 }
 
-export function describe(item: Item, now: number): string {
+export function stateText(item: Item, now: number): string {
   if (item.status === "AVAILABLE") {
     return "Here";
   }

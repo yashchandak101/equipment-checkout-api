@@ -24,6 +24,7 @@ from money import books
 from money.models import Account, Entry, Mismatch, Payout
 from rentals.models import Customer, Product, Rental, RentalLine
 from search.models import Change
+from storeroom.models import Rack, Spot
 from tracking.models import Alert, Tracker, Whereabouts, Zone
 
 from .factories import (
@@ -122,7 +123,10 @@ def rival():
     alert = Alert.objects.create(
         company=company, tracker=tracker, asset=asset, kind=Alert.Kind.TAKEN, **where
     )
+    rack = Rack.objects.create(company=company, name="Secret rack")
+    Spot.objects.create(company=company, asset=asset, rack=rack, row=1, column=1)
     return {
+        "rack": rack,
         "tracker": tracker,
         "zone": zone,
         "alert": alert,
@@ -163,6 +167,7 @@ LISTS = [
     "trackers/",
     "zones/",
     "alerts/",
+    "racks/",
 ]
 
 
@@ -206,6 +211,10 @@ RECORDS = [
     ("patch", "zones/{zone}/"),
     ("delete", "zones/{zone}/"),
     ("post", "alerts/{alert}/seen/"),
+    ("patch", "racks/{rack}/"),
+    ("delete", "racks/{rack}/"),
+    ("put", "assets/{asset}/spot/"),
+    ("delete", "assets/{asset}/spot/"),
 ]
 NO_UUID = "00000000-0000-0000-0000-000000000000"
 
@@ -264,6 +273,7 @@ class TestTheApi:
             tracker=rival["tracker"].pk,
             zone=rival["zone"].pk,
             alert=rival["alert"].pk,
+            rack=rival["rack"].pk,
         )
         url = f"/api/v1/{path}"
 
@@ -299,6 +309,7 @@ class TestTheApi:
             "my-shop",
             "money",
             "payment-account",
+            "rack-set-up",
         }
         no_company_yet = {
             "sign-up",
