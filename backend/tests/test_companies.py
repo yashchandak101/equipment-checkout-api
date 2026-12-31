@@ -70,7 +70,7 @@ def rival():
         category=asset.category,
         daily_price=100_00,
     )
-    customer = Customer.objects.create(company=company, full_name="Secret customer", state="23")
+    customer = Customer.objects.create(company=company, full_name="Secret customer", state="MP")
     rental = Rental.objects.create(
         company=company,
         reference="SECRET7",

@@ -231,6 +231,36 @@ class TestRazorpay:
         assert (money["provider"], money["bank"], money["provider_cost"]) == (0, total - fee, fee)
         assert Payment.objects.get().payout is not None
 
+    def test_someone_who_pays_while_the_account_is_disconnected_is_told(self, bank):
+        token, _ = self.start()
+        PaymentAccount.objects.all().delete()
+        proof = {
+            "order_number": "order_1",
+            "payment_number": "pay_1",
+            "signature": razorpay.signature("order_1|pay_1", "key-secret"),
+        }
+        for answer in (
+            api(None).post(link(token, "pay/")),
+            api(None).post(link(token, "paid/"), proof),
+        ):
+            assert (answer.status_code, answer.json()["code"]) == (503, "provider_unavailable")
+        assert self.webhook(self.captured(rental_of(token).total)).status_code == 404
+        assert rental_of(token).status == "HELD"
+
+    def test_refunds_wait_for_the_account_to_come_back_and_then_ask_for_help(self, bank):
+        token, _ = self.start()
+        self.webhook(self.captured(rental_of(token).total))
+        api(None).post(link(token, "cancel/"))
+        PaymentAccount.objects.all().delete()
+        for attempt in range(1, 8):
+            assert Refund.objects.get().status == "PENDING"
+            Refund.objects.update(next_attempt_at=timezone.now())
+            send_due_refunds()
+            assert Refund.objects.get().attempts == attempt
+        refund = Refund.objects.get()
+        assert refund.status == "FAILED"
+        assert "disconnected" in refund.last_error
+
 
 class TestPayouts:
     def tomorrow(self):

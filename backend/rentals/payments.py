@@ -27,6 +27,8 @@ def accept_proof(payment: Payment, proof: Mapping[str, str]) -> None:
         number = provider_of(payment.company_id, payment.provider).check_proof(payment, proof)
     except InvalidSignature as error:
         raise exceptions.NotFromTheProvider() from error
+    except ProviderError as error:
+        raise exceptions.ProviderUnavailable() from error
     services.payment_arrived(payment, number)
 
 
@@ -37,6 +39,8 @@ def accept_webhook(company_id: int, provider: str, body: bytes, headers: Mapping
         paid = provider_of(company_id, provider).read_webhook(body, headers)
     except InvalidSignature as error:
         raise exceptions.NotFromTheProvider() from error
+    except ProviderError as error:
+        raise Http404 from error  # This company has no account there.
     if paid:
         note(company_id, provider, paid)
 

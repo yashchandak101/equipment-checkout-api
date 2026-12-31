@@ -17,14 +17,16 @@ from rest_framework.views import APIView
 
 from common.errors import REFUSAL
 from common.idempotency import IDEMPOTENCY_KEY, InvalidKey
+from common.throttling import ScopedThrottle
 from common.views import valid
 from companies.models import Company
 from companies.tenancy import enter_company, enter_company_of
 from money.models import PracticeOrder, Refund
-from money.providers import practice, provider_of
+from money.providers import practice
+from money.services import checkout_details
 
 from . import exceptions, payments, services
-from .calendar import free_per_day
+from .calendar import free_per_day, items_of
 from .models import Product, Rental, Shop, shop_of
 from .prices import rent_for
 from .search import find_products
@@ -51,8 +53,12 @@ CALENDAR_DAYS = 90
 
 
 class CustomerView(APIView):
+    """Looking around has a generous limit of its own. The usual one for people who aren't signed
+    in is there to stop guessing, and one page of the shop already needs a few requests."""
+
     permission_classes = [AllowAny]
     authentication_classes: list[Any] = []
+    throttle_classes = [ScopedThrottle]
     throttle_scope = "shop"
 
 
@@ -99,7 +105,8 @@ class ShopProductsView(ShopView):
         search.is_valid(raise_exception=True)
         data = search.validated_data
         products = find_products(self.shop.company_id, data.get("q", ""), data.get("category"))
-        offers = [Offer(product) for product in products]
+        items = items_of(product.pk for product in products)
+        offers = [Offer(product, total=len(items[product.pk])) for product in products]
         if "first_day" in data:
             services.check_days(self.shop, data["first_day"], data["last_day"])
             offers = offers_for(self.shop, products, data["first_day"], data["last_day"])
@@ -109,9 +116,11 @@ class ShopProductsView(ShopView):
 def offers_for(shop: Shop, products: list[Product], first: date, last: date) -> list[Offer]:
     days = (last - first).days + 1
     free = free_per_day(shop, products, first, days)
+    items = items_of(product.pk for product in products)
     return [
         Offer(
             product,
+            total=len(items[product.pk]),
             free=min(free[product.pk].values()),
             rent=rent_for(days, product.daily_price, product.weekly_price),
         )
@@ -131,7 +140,8 @@ class ShopProductView(ShopView):
         )
         free = free_per_day(self.shop, [found], services.today_at(self.shop), CALENDAR_DAYS)
         calendar = [{"day": day, "free": count} for day, count in free[found.pk].items()]
-        answer = {"offer": Offer(found), "calendar": calendar}
+        total = len(items_of([found.pk])[found.pk])
+        answer = {"offer": Offer(found, total=total), "calendar": calendar}
         return Response(ProductDetailSerializer(answer).data)
 
 
@@ -212,11 +222,10 @@ class PayView(RentalLinkView):
     def post(self, request: Request, token: str) -> Response:
         """Starts the payment, or continues the one that was started."""
         payment = services.next_payment(self.rental)
-        provider = provider_of(payment.company_id, payment.provider)
         answer = {
             "provider": payment.provider,
             "amount": payment.amount,
-            "details": provider.checkout_details(payment),
+            "details": checkout_details(payment),
         }
         return Response(PaymentStartSerializer(answer).data)
 

@@ -3,7 +3,6 @@
 from collections.abc import Iterable, Sequence
 from datetime import date, timedelta
 
-from django.db.models import Q
 from django.utils import timezone
 
 from core.models import Asset, CheckOut, Reservation
@@ -68,5 +67,3 @@ def free_per_day(shop: Shop, products: Sequence[Product], first: date, days: int
 
 
 type Free = dict[int, dict[date, int]]
-
-ACTIVE_RENTALS = Q(status__in=Rental.HOLDS_ITEMS)

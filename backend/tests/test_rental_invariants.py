@@ -112,7 +112,7 @@ class RentalDesk(RuleBasedStateMachine):
                 "phone": "12345678",
                 "address": "",
                 "gstin": "",
-                "state": "23" if state % 2 else "27",
+                "state": "MP" if state % 2 else "MH",
             },
             request_key=f"key-{next(self.keys)}",
         )

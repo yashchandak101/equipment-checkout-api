@@ -39,6 +39,9 @@ BEGIN
     SELECT count(*), COALESCE(sum(amount), 0) INTO parts, total
         FROM money_posting WHERE entry_id = checked;
     PERFORM set_config('app.all_companies', scope, true);
+    IF parts = 0 AND current_setting('app.erase_company', true) = NEW.company_id::text THEN
+        RETURN NULL;  -- The company was erased in the same transaction, with its books.
+    END IF;
     IF parts < 2 OR total <> 0 THEN
         RAISE EXCEPTION 'entry % has % postings that add up to %, not to zero', checked, parts, total
             USING ERRCODE = 'check_violation';

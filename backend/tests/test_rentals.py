@@ -80,7 +80,7 @@ def rent(product, first=1, last=2, quantity=1, key=None, **customer):
         "lines": [{"product": product.slug, "quantity": quantity}],
         "first_day": day(first),
         "last_day": day(last),
-        "state": customer.pop("state", "23"),
+        "state": customer.pop("state", "MP"),
         "customer": CUSTOMER | customer,
     }
     headers = {"Idempotency-Key": key or f"browser-key-{next(keys)}"}
@@ -179,7 +179,7 @@ class TestTheShop:
             }
             return api(None).post("/api/v1/shops/home/quote/", data).json()
 
-        here, elsewhere = quote("23"), quote("27")
+        here, elsewhere = quote("MP"), quote("MH")
         assert (here["rent"], here["cgst"], here["sgst"]) == (6000_00, 540_00, 540_00)
         assert (elsewhere["cgst"], elsewhere["igst"]) == (0, 1080_00)
         assert here["total"] == elsewhere["total"] == 6000_00 + 1080_00 + 2 * 5000_00
@@ -597,3 +597,10 @@ def test_amounts_are_written_as_in_india():
         "₹1,25,000",
         "₹1,23,45,678.90",
     ]
+
+
+def test_a_customer_can_look_around_for_a_while(shop):
+    """One page of the shop needs a few requests, and people open many pages."""
+    make_product()
+    answers = {api(None).get("/api/v1/shops/home/").status_code for _ in range(60)}
+    assert answers == {200}

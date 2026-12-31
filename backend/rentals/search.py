@@ -13,4 +13,4 @@ def find_products(company_id: int, words: str, category: str | None) -> list[Pro
         products = products.filter(category__slug=category)
     for word in words.split():
         products = products.filter(Q(name__icontains=word) | Q(description__icontains=word))
-    return list(products.order_by("name", "pk")[:200])
+    return list(products.order_by("category__name", "name", "pk")[:200])

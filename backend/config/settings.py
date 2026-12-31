@@ -281,7 +281,7 @@ REST_FRAMEWORK = {
         "sign-in": f"{os.environ.get('SIGN_INS_PER_MINUTE', '10')}/minute",
         "invite": "30/hour",
         "photo": "60/minute",
-        "shop": "120/minute",
+        "shop": "600/minute",
         "rent": f"{os.environ.get('RENTALS_PER_HOUR', '20')}/hour",
         "demo": f"{os.environ.get('DEMOS_PER_HOUR', '5')}/hour",
     },

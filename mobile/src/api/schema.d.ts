@@ -1820,6 +1820,8 @@ export interface components {
             rent: number | null;
             shape: components["schemas"]["Shape"];
             slug: string;
+            /** @description How many there are. */
+            total: number;
             weekly_price: number | null;
         };
         /**
@@ -2323,42 +2325,42 @@ export interface components {
             /**
              * @description Where the customer lives.
              *
-             *     * `01` - Jammu and Kashmir
-             *     * `02` - Himachal Pradesh
-             *     * `03` - Punjab
-             *     * `04` - Chandigarh
-             *     * `05` - Uttarakhand
-             *     * `06` - Haryana
-             *     * `07` - Delhi
-             *     * `08` - Rajasthan
-             *     * `09` - Uttar Pradesh
-             *     * `10` - Bihar
-             *     * `11` - Sikkim
-             *     * `12` - Arunachal Pradesh
-             *     * `13` - Nagaland
-             *     * `14` - Manipur
-             *     * `15` - Mizoram
-             *     * `16` - Tripura
-             *     * `17` - Meghalaya
-             *     * `18` - Assam
-             *     * `19` - West Bengal
-             *     * `20` - Jharkhand
-             *     * `21` - Odisha
-             *     * `22` - Chhattisgarh
-             *     * `23` - Madhya Pradesh
-             *     * `24` - Gujarat
-             *     * `26` - Dadra and Nagar Haveli and Daman and Diu
-             *     * `27` - Maharashtra
-             *     * `29` - Karnataka
-             *     * `30` - Goa
-             *     * `31` - Lakshadweep
-             *     * `32` - Kerala
-             *     * `33` - Tamil Nadu
-             *     * `34` - Puducherry
-             *     * `35` - Andaman and Nicobar Islands
-             *     * `36` - Telangana
-             *     * `37` - Andhra Pradesh
-             *     * `38` - Ladakh
+             *     * `JK` - Jammu and Kashmir
+             *     * `HP` - Himachal Pradesh
+             *     * `PB` - Punjab
+             *     * `CH` - Chandigarh
+             *     * `UK` - Uttarakhand
+             *     * `HR` - Haryana
+             *     * `DL` - Delhi
+             *     * `RJ` - Rajasthan
+             *     * `UP` - Uttar Pradesh
+             *     * `BR` - Bihar
+             *     * `SK` - Sikkim
+             *     * `AR` - Arunachal Pradesh
+             *     * `NL` - Nagaland
+             *     * `MN` - Manipur
+             *     * `MZ` - Mizoram
+             *     * `TR` - Tripura
+             *     * `ML` - Meghalaya
+             *     * `AS` - Assam
+             *     * `WB` - West Bengal
+             *     * `JH` - Jharkhand
+             *     * `OD` - Odisha
+             *     * `CG` - Chhattisgarh
+             *     * `MP` - Madhya Pradesh
+             *     * `GJ` - Gujarat
+             *     * `DH` - Dadra and Nagar Haveli and Daman and Diu
+             *     * `MH` - Maharashtra
+             *     * `KA` - Karnataka
+             *     * `GA` - Goa
+             *     * `LD` - Lakshadweep
+             *     * `KL` - Kerala
+             *     * `TN` - Tamil Nadu
+             *     * `PY` - Puducherry
+             *     * `AN` - Andaman and Nicobar Islands
+             *     * `TS` - Telangana
+             *     * `AP` - Andhra Pradesh
+             *     * `LA` - Ladakh
              */
             state: components["schemas"]["State"];
         };
@@ -2497,42 +2499,42 @@ export interface components {
             /**
              * @description Where the customer lives.
              *
-             *     * `01` - Jammu and Kashmir
-             *     * `02` - Himachal Pradesh
-             *     * `03` - Punjab
-             *     * `04` - Chandigarh
-             *     * `05` - Uttarakhand
-             *     * `06` - Haryana
-             *     * `07` - Delhi
-             *     * `08` - Rajasthan
-             *     * `09` - Uttar Pradesh
-             *     * `10` - Bihar
-             *     * `11` - Sikkim
-             *     * `12` - Arunachal Pradesh
-             *     * `13` - Nagaland
-             *     * `14` - Manipur
-             *     * `15` - Mizoram
-             *     * `16` - Tripura
-             *     * `17` - Meghalaya
-             *     * `18` - Assam
-             *     * `19` - West Bengal
-             *     * `20` - Jharkhand
-             *     * `21` - Odisha
-             *     * `22` - Chhattisgarh
-             *     * `23` - Madhya Pradesh
-             *     * `24` - Gujarat
-             *     * `26` - Dadra and Nagar Haveli and Daman and Diu
-             *     * `27` - Maharashtra
-             *     * `29` - Karnataka
-             *     * `30` - Goa
-             *     * `31` - Lakshadweep
-             *     * `32` - Kerala
-             *     * `33` - Tamil Nadu
-             *     * `34` - Puducherry
-             *     * `35` - Andaman and Nicobar Islands
-             *     * `36` - Telangana
-             *     * `37` - Andhra Pradesh
-             *     * `38` - Ladakh
+             *     * `JK` - Jammu and Kashmir
+             *     * `HP` - Himachal Pradesh
+             *     * `PB` - Punjab
+             *     * `CH` - Chandigarh
+             *     * `UK` - Uttarakhand
+             *     * `HR` - Haryana
+             *     * `DL` - Delhi
+             *     * `RJ` - Rajasthan
+             *     * `UP` - Uttar Pradesh
+             *     * `BR` - Bihar
+             *     * `SK` - Sikkim
+             *     * `AR` - Arunachal Pradesh
+             *     * `NL` - Nagaland
+             *     * `MN` - Manipur
+             *     * `MZ` - Mizoram
+             *     * `TR` - Tripura
+             *     * `ML` - Meghalaya
+             *     * `AS` - Assam
+             *     * `WB` - West Bengal
+             *     * `JH` - Jharkhand
+             *     * `OD` - Odisha
+             *     * `CG` - Chhattisgarh
+             *     * `MP` - Madhya Pradesh
+             *     * `GJ` - Gujarat
+             *     * `DH` - Dadra and Nagar Haveli and Daman and Diu
+             *     * `MH` - Maharashtra
+             *     * `KA` - Karnataka
+             *     * `GA` - Goa
+             *     * `LD` - Lakshadweep
+             *     * `KL` - Kerala
+             *     * `TN` - Tamil Nadu
+             *     * `PY` - Puducherry
+             *     * `AN` - Andaman and Nicobar Islands
+             *     * `TS` - Telangana
+             *     * `AP` - Andhra Pradesh
+             *     * `LA` - Ladakh
              */
             state: components["schemas"]["State"];
         };
@@ -2676,45 +2678,45 @@ export interface components {
             password: string;
         };
         /**
-         * @description * `01` - Jammu and Kashmir
-         *     * `02` - Himachal Pradesh
-         *     * `03` - Punjab
-         *     * `04` - Chandigarh
-         *     * `05` - Uttarakhand
-         *     * `06` - Haryana
-         *     * `07` - Delhi
-         *     * `08` - Rajasthan
-         *     * `09` - Uttar Pradesh
-         *     * `10` - Bihar
-         *     * `11` - Sikkim
-         *     * `12` - Arunachal Pradesh
-         *     * `13` - Nagaland
-         *     * `14` - Manipur
-         *     * `15` - Mizoram
-         *     * `16` - Tripura
-         *     * `17` - Meghalaya
-         *     * `18` - Assam
-         *     * `19` - West Bengal
-         *     * `20` - Jharkhand
-         *     * `21` - Odisha
-         *     * `22` - Chhattisgarh
-         *     * `23` - Madhya Pradesh
-         *     * `24` - Gujarat
-         *     * `26` - Dadra and Nagar Haveli and Daman and Diu
-         *     * `27` - Maharashtra
-         *     * `29` - Karnataka
-         *     * `30` - Goa
-         *     * `31` - Lakshadweep
-         *     * `32` - Kerala
-         *     * `33` - Tamil Nadu
-         *     * `34` - Puducherry
-         *     * `35` - Andaman and Nicobar Islands
-         *     * `36` - Telangana
-         *     * `37` - Andhra Pradesh
-         *     * `38` - Ladakh
+         * @description * `JK` - Jammu and Kashmir
+         *     * `HP` - Himachal Pradesh
+         *     * `PB` - Punjab
+         *     * `CH` - Chandigarh
+         *     * `UK` - Uttarakhand
+         *     * `HR` - Haryana
+         *     * `DL` - Delhi
+         *     * `RJ` - Rajasthan
+         *     * `UP` - Uttar Pradesh
+         *     * `BR` - Bihar
+         *     * `SK` - Sikkim
+         *     * `AR` - Arunachal Pradesh
+         *     * `NL` - Nagaland
+         *     * `MN` - Manipur
+         *     * `MZ` - Mizoram
+         *     * `TR` - Tripura
+         *     * `ML` - Meghalaya
+         *     * `AS` - Assam
+         *     * `WB` - West Bengal
+         *     * `JH` - Jharkhand
+         *     * `OD` - Odisha
+         *     * `CG` - Chhattisgarh
+         *     * `MP` - Madhya Pradesh
+         *     * `GJ` - Gujarat
+         *     * `DH` - Dadra and Nagar Haveli and Daman and Diu
+         *     * `MH` - Maharashtra
+         *     * `KA` - Karnataka
+         *     * `GA` - Goa
+         *     * `LD` - Lakshadweep
+         *     * `KL` - Kerala
+         *     * `TN` - Tamil Nadu
+         *     * `PY` - Puducherry
+         *     * `AN` - Andaman and Nicobar Islands
+         *     * `TS` - Telangana
+         *     * `AP` - Andhra Pradesh
+         *     * `LA` - Ladakh
          * @enum {string}
          */
-        State: "01" | "02" | "03" | "04" | "05" | "06" | "07" | 8 | 9 | "10" | "11" | "12" | "13" | "14" | "15" | "16" | "17" | "18" | "19" | "20" | "21" | "22" | "23" | "24" | "26" | "27" | "29" | "30" | "31" | "32" | "33" | "34" | "35" | "36" | "37" | "38";
+        State: "JK" | "HP" | "PB" | "CH" | "UK" | "HR" | "DL" | "RJ" | "UP" | "BR" | "SK" | "AR" | "NL" | "MN" | "MZ" | "TR" | "ML" | "AS" | "WB" | "JH" | "OD" | "CG" | "MP" | "GJ" | "DH" | "MH" | "KA" | "GA" | "LD" | "KL" | "TN" | "PY" | "AN" | "TS" | "AP" | "LA";
         StatusCounts: {
             AVAILABLE: number;
             CHECKED_OUT: number;

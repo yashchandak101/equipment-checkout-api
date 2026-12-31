@@ -21,4 +21,8 @@ def name_of(company: Company) -> Provider | None:
 def provider_of(company_id: int, name: str) -> ProviderApi:
     if name == Provider.PRACTICE:
         return PracticeBank(company_id)
-    return Razorpay(PaymentAccount.objects.get(company_id=company_id))
+    account = PaymentAccount.objects.filter(company_id=company_id).first()
+    if account is None:
+        # They may connect it again, so refunds that are on their way keep trying for a while.
+        raise ProviderError("The company disconnected its payment account.", can_retry=True)
+    return Razorpay(account)

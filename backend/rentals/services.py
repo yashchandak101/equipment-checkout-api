@@ -408,11 +408,16 @@ def cancel(rental_id: int, *, actor: Employee | None = None) -> Rental:
 
 
 @transaction.atomic
-def hand_over(rental_id: int, tags: Sequence[str], *, actor: Employee) -> Rental:
+def hand_over(
+    rental_id: int, tags: Sequence[str], *, actor: Employee, at: datetime | None = None
+) -> Rental:
     """The customer takes the items along. These are the ones that were really handed over,
-    which don't have to be the ones that were booked, as long as they're the same."""
+    which don't have to be the ones that were booked, as long as they're the same.
+
+    `at` is for demo companies, where some rentals are older than the company.
+    """
     rental = lock(rental_id)
-    now = timezone.now()
+    now = at or timezone.now()
     if rental.status != Status.CONFIRMED:
         raise exceptions.WrongStatus(f"This rental is {rental.get_status_display().lower()}.")
     if now >= rental.ends_at:

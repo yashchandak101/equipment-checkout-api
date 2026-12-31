@@ -18,6 +18,7 @@ from django.utils.text import slugify
 from core.models import Asset, Category, CheckOut, Employee, Location, Reservation
 from core.shapes import shape_for
 from events.models import Event
+from rentals.demo import FOR_CUSTOMERS, open_shop
 
 from .models import Company
 from .roles import Role
@@ -229,5 +230,7 @@ def fill(company: Company, password: str | None) -> Employee:
                 )
             )
     Asset.objects.bulk_create(assets)
-    Story(company, people, assets).tell()
+    lent = [asset for asset in assets if asset.asset_tag not in FOR_CUSTOMERS]
+    Story(company, people, lent).tell()
+    open_shop(company, assets, manager=people[1])
     return people[0]

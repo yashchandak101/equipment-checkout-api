@@ -6,6 +6,7 @@ rentals/services.py, which calls this.
 
 import logging
 from datetime import timedelta
+from typing import Any
 from uuid import UUID
 
 from celery import current_app
@@ -47,6 +48,15 @@ def start_payment(
         order_number=number,
         amount=amount,
     )
+
+
+def checkout_details(payment: Payment) -> dict[str, Any]:
+    """What the customer's browser needs to pay."""
+    try:
+        provider = providers.provider_of(payment.company_id, payment.provider)
+    except providers.ProviderError as error:
+        raise exceptions.ProviderUnavailable() from error
+    return provider.checkout_details(payment)
 
 
 def mark_paid(payment: Payment, payment_number: str) -> bool:
@@ -101,8 +111,8 @@ def send_refund(refund_id: UUID) -> None:
     refund = claim(refund_id)
     if refund is None:
         return
-    provider = providers.provider_of(refund.company_id, refund.payment.provider)
     try:
+        provider = providers.provider_of(refund.company_id, refund.payment.provider)
         number = provider.refund(refund)
     except providers.ProviderError as error:
         postpone(refund, error)

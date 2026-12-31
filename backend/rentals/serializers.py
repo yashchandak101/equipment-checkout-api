@@ -16,7 +16,7 @@ from core.shapes import Shape
 from money.models import Invoice, Payment, Refund
 
 from .models import GSTIN, Customer, Product, Rental, RentalLine, Shop
-from .states import State
+from .states import GST_CODES, State
 
 MOST_OF_ONE = 50
 
@@ -72,6 +72,7 @@ class Offer:
     """A product, and what the chosen days mean for it."""
 
     product: Product
+    total: int
     free: int | None = None
     rent: int | None = None
 
@@ -85,6 +86,7 @@ class OfferSerializer(serializers.Serializer):
     daily_price = serializers.IntegerField(source="product.daily_price")
     weekly_price = serializers.IntegerField(source="product.weekly_price", allow_null=True)
     deposit = serializers.IntegerField(source="product.deposit", help_text="For each item.")
+    total = serializers.IntegerField(help_text="How many there are.")
     free = serializers.IntegerField(
         allow_null=True, help_text="How many are free on all of the chosen days."
     )
@@ -304,7 +306,7 @@ class ShopSerializer(serializers.ModelSerializer):
         if data.get("closes_at", shop.closes_at) <= data.get("opens_at", shop.opens_at):
             raise serializers.ValidationError({"closes_at": "It has to close after it opens."})
         gstin = data.get("gstin", shop.gstin)
-        if gstin and gstin[:2] != data.get("state", shop.state):
+        if gstin and gstin[:2] != GST_CODES[data.get("state", shop.state)]:
             raise serializers.ValidationError({"gstin": "This number is from another state."})
         if data.get("is_open") and not self.get_can_be_paid(shop):
             raise serializers.ValidationError(
