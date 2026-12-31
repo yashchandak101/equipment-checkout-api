@@ -2,7 +2,7 @@
 # Starts Kitroom in a Kubernetes cluster on this computer. It needs Docker, kind, kubectl and Helm.
 #
 #   deploy/kind/up.sh
-#   python deploy/kind/check.py
+#   python deploy/check.py --domain kitroom.test
 #   kind delete cluster --name kitroom
 #
 # The web app is on https://kitroom.test then, if your hosts file has this line:
