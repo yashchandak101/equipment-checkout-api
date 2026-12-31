@@ -3,6 +3,11 @@
     docker compose --profile demo up --build --detach
     python scripts/smoke_test.py
 
+With everything that Kitroom can use:
+
+    docker compose --env-file full.env up --build --detach
+    python scripts/smoke_test.py --full
+
 It can also check that the API copes without Redis:
 
     docker compose pause redis
@@ -70,7 +75,7 @@ def sign_in(name: str, company: str = "northlight-studios") -> str:
     return answer["access"]
 
 
-def main(redis_down: bool) -> None:
+def main(redis_down: bool, is_full: bool) -> None:
     wait_for("the API is ready", lambda: call("GET", "/api/v1/health/ready/")[0] == 200)
     if redis_down:
         expect("Redis is down", call("GET", "/api/v1/health/ready/")[1]["redis"], "down")
@@ -99,6 +104,12 @@ def main(redis_down: bool) -> None:
     expect("another company can't even see it", (status, answer["code"]), (404, "not_found"))
     expect("it can be returned", call("POST", path, {}, asha)[0], 200)
     expect("metrics are served", "checkouts_open" in call("GET", "/metrics")[1], True)
+    if is_full:
+        search = "/api/v1/search/?q=cannon"
+        wait_for(
+            "Elasticsearch forgives a typing mistake",
+            lambda: call("GET", search, token=manager)[1]["is_guess"],
+        )
 
     deliveries = f"/api/v1/webhook-deliveries/?endpoint={endpoint['id']}&status="
     if redis_down:
@@ -119,4 +130,4 @@ def main(redis_down: bool) -> None:
 
 
 if __name__ == "__main__":
-    main(redis_down="--redis-down" in sys.argv)
+    main(redis_down="--redis-down" in sys.argv, is_full="--full" in sys.argv)

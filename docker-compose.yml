@@ -1,5 +1,8 @@
-# Everything on your own machine, with demo data: docker compose up --build
+# Kitroom on your own machine, with demo data: docker compose up --build
 # Then open http://localhost:3000
+#
+# That's what it needs. This also starts what makes it better, such as Elasticsearch:
+#   docker compose --env-file full.env up --build
 #
 # To use it from a phone on the same Wi-Fi, start it with this computer's address instead:
 #   KITROOM_HOST=192.168.1.20 docker compose up --build
@@ -22,6 +25,7 @@ x-api: &api
     # The API reaches the storage by its name in here, and browsers and phones by an address.
     S3_ENDPOINT_URL: http://storage:8333
     S3_PUBLIC_URL: http://${KITROOM_HOST:-localhost}:8333
+    SEARCH_URL: ${SEARCH_URL:-}
     AWS_ACCESS_KEY_ID: &storage-user kitroom
     AWS_SECRET_ACCESS_KEY: &storage-password kitroom-photos
 
@@ -127,6 +131,28 @@ services:
       timeout: 3s
       retries: 20
 
+  # Finds things in spite of typing mistakes, and knows that a UAV is a drone. Without it,
+  # PostgreSQL searches.
+  search:
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.5.9
+    profiles: [full]
+    environment:
+      discovery.type: single-node
+      # Only for local use. It isn't reachable from other computers.
+      xpack.security.enabled: "false"
+      ES_JAVA_OPTS: -Xms512m -Xmx512m
+      # Otherwise it stops writing when a laptop's disk is nearly full.
+      cluster.routing.allocation.disk.threshold_enabled: "false"
+    ports: ["127.0.0.1:9200:9200"]
+    volumes:
+      - kitroom-search:/usr/share/elasticsearch/data
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:9200/_cluster/health"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+
 volumes:
   kitroom-db:
   kitroom-photos:
+  kitroom-search:

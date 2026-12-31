@@ -12,6 +12,7 @@ os.environ.setdefault("POSTGRES_POOL_SIZE", "40")
 
 from .settings import *  # noqa: F403
 from .settings import CACHES, MIDDLEWARE, REDIS_URL
+from .settings import SEARCH_URL as SEARCH_URL_FOR_TESTS
 
 # Keep test data away from a Redis you might be using locally.
 CACHES["default"]["LOCATION"] = f"{REDIS_URL}/15"
@@ -20,3 +21,8 @@ CACHES["default"]["LOCATION"] = f"{REDIS_URL}/15"
 MIDDLEWARE = [m for m in MIDDLEWARE if "whitenoise" not in m]
 
 PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
+
+# Tests about searching turn the engine on. The others search in PostgreSQL.
+__all__ = ["SEARCH_URL_FOR_TESTS"]
+SEARCH_URL = ""
+SEARCH_INDEX = "kitroom-test"

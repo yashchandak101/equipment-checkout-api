@@ -116,6 +116,11 @@ export function queriesFor(client: Client<paths>) {
           client.GET("/api/v1/webhook-deliveries/", { params: { query: { ...query, cursor } } }),
         ),
       ),
+    search: (q: string) =>
+      queryOptions({
+        queryKey: ["search", q],
+        queryFn: () => unwrap(client.GET("/api/v1/search/", { params: { query: { q } } })),
+      }),
     rentals: (query: Filters<"rentals_list">) =>
       pages(["rentals", "list", query], (cursor) =>
         unwrap(client.GET("/api/v1/rentals/", { params: { query: { ...query, cursor } } })),

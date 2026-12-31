@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 import { useState, useTransition } from "react";
 import type { Schemas } from "@/api/queries";
 import { PhoneDialog } from "@/components/actions/phone-dialog";
@@ -12,21 +11,9 @@ import { cx } from "@/lib/cx";
 import { duration } from "@/lib/time";
 import { seeDemoAs, signOut, switchCompany } from "@/session/actions";
 import { useHere, useNow } from "./context";
+import { Find } from "./find";
+import { usePlaces } from "./places";
 
-type Place = { href: string; name: string; needs?: Schemas["Permission"] };
-
-const PLACES: Place[] = [
-  { href: "/board", name: "Board" },
-  { href: "/equipment", name: "Equipment" },
-  { href: "/check-outs", name: "Check-outs" },
-  { href: "/bookings", name: "Bookings" },
-  { href: "/rentals", name: "Rentals", needs: "manage_rentals" },
-  { href: "/shop", name: "Shop", needs: "manage_rentals" },
-  { href: "/money", name: "Money", needs: "manage_rentals" },
-  { href: "/people", name: "People", needs: "manage_people" },
-  { href: "/activity", name: "Activity", needs: "view_reports" },
-  { href: "/settings", name: "Settings", needs: "manage_assets" },
-];
 const ON_PHONES = 4;
 
 export const ROLE_NAMES: Record<Schemas["Role"], string> = {
@@ -34,15 +21,6 @@ export const ROLE_NAMES: Record<Schemas["Role"], string> = {
   MANAGER: "Manager",
   MEMBER: "Member",
 };
-
-function usePlaces() {
-  const { can } = useHere();
-  const pathname = usePathname();
-  return PLACES.filter(({ needs }) => !needs || can(needs)).map((place) => ({
-    ...place,
-    isHere: pathname === place.href || pathname.startsWith(`${place.href}/`),
-  }));
-}
 
 /** Runs something that changes who's signed in, and says so if it fails. */
 function useSessionChange() {
@@ -75,7 +53,10 @@ export function SideNav() {
       <div className="px-3">
         <CompanyMenu />
       </div>
-      <nav aria-label="Main" className="mt-4 flex flex-col gap-0.5 px-3">
+      <div className="mt-3 px-3">
+        <Find />
+      </div>
+      <nav aria-label="Main" className="mt-3 flex flex-col gap-0.5 px-3">
         {places.map(({ href, name, isHere }) => (
           <Link
             key={href}
@@ -110,6 +91,7 @@ export function PhoneNav() {
         <div className="min-w-0 grow">
           <CompanyMenu />
         </div>
+        <Find short />
         <PersonMenu short />
       </header>
       <nav

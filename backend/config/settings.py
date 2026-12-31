@@ -49,6 +49,7 @@ INSTALLED_APPS = [
     "photos",
     "rentals",
     "money",
+    "search",
 ]
 
 MIDDLEWARE = [
@@ -168,6 +169,12 @@ CELERY_BEAT_SCHEDULE = {
         "task": "events.tasks.dispatch_webhooks",
         "schedule": timedelta(seconds=15),
     },
+    "update-search-index": {
+        "task": "search.tasks.update_search_index",
+        "schedule": timedelta(seconds=5),
+        # A run that's late has nothing to add to the next one.
+        "options": {"expires": 5},
+    },
     "clean-up": {"task": "common.tasks.clean_up", "schedule": timedelta(days=1)},
     "check-payments": {
         "task": "rentals.tasks.check_payments",
@@ -205,6 +212,11 @@ if not WEBHOOK_SIGNING_KEY:
     WEBHOOK_SIGNING_KEY = "local-webhook-signing-key"
 # Allows http:// and private addresses, so you can try webhooks on your own machine.
 WEBHOOK_ALLOW_INTERNAL = flag("WEBHOOK_ALLOW_INTERNAL")
+
+# --- Search ---------------------------------------------------------------------
+# Elasticsearch or OpenSearch. Without one, PostgreSQL searches: no typing mistakes, no synonyms.
+SEARCH_URL = os.environ.get("SEARCH_URL", "").rstrip("/")
+SEARCH_INDEX = os.environ.get("SEARCH_INDEX", "kitroom")
 
 # --- Payments ---------------------------------------------------------------
 # Lets every company use the practice bank, which moves no real money. Demos always do.

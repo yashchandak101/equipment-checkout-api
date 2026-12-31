@@ -65,4 +65,9 @@ test("dialogs have no barriers", async ({ demo: page }) => {
   // The fade has to finish first, or the colors are measured halfway.
   await page.waitForTimeout(400);
   await expectNoBarriers(page);
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Find anything" }).click();
+  await page.getByRole("combobox").fill("drone");
+  await expect(page.getByRole("option").first()).toBeVisible();
+  await expectNoBarriers(page);
 });

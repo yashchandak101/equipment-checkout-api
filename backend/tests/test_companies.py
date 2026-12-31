@@ -23,6 +23,7 @@ from events.services import new_event, record
 from money import books
 from money.models import Account, Entry, Mismatch, Payout
 from rentals.models import Customer, Product, Rental, RentalLine
+from search.models import Change
 
 from .factories import (
     PASSWORD,
@@ -42,6 +43,8 @@ from .test_races import all_at_once
 pytestmark = pytest.mark.django_db
 
 OWNED = [m for m in apps.get_models() if issubclass(m, CompanyOwned)]
+# Knows companies only as a number, because its rows outlive an erased one.
+PROTECTED = [*OWNED, Change]
 
 
 @pytest.fixture
@@ -256,7 +259,7 @@ class TestTheApi:
 
     def test_every_address_is_covered(self):
         """A new address fails this until it's in a list above, or has a reason here."""
-        own_tests = {"asset-history", "board", "dashboard", "asset-export"}
+        own_tests = {"asset-history", "board", "dashboard", "asset-export", "search"}
         only_about_the_caller = {
             "me",
             "company",
@@ -356,7 +359,7 @@ class TestTheDatabase:
             make_checkout(rival["asset"], make_employee(), returned_at=in_days(0))
             connection.check_constraints()
 
-    @pytest.mark.parametrize("model", OWNED, ids=lambda m: m._meta.label)
+    @pytest.mark.parametrize("model", PROTECTED, ids=lambda m: m._meta.label)
     def test_every_table_is_protected(self, model):
         with connection.cursor() as cursor:
             cursor.execute(
@@ -382,7 +385,7 @@ class TestTheDatabase:
                 "SELECT table_name FROM information_schema.columns"
                 " WHERE column_name = 'company_id' AND table_schema = 'public'"
             )
-            assert {row[0] for row in cursor} == {m._meta.db_table for m in OWNED}
+            assert {row[0] for row in cursor} == {m._meta.db_table for m in PROTECTED}
 
     def test_a_new_connection_knows_its_company(self):
         mine = make_asset()

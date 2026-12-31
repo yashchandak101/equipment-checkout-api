@@ -14,9 +14,9 @@ import { cell, headCell, More, Nothing, PageHeader, Waiting } from "@/components
 
 type Person = Schemas["Employee"];
 
-export function PeopleScreen() {
+export function PeopleScreen({ initialSearch = "" }: { initialSearch?: string }) {
   const { can, isDemo } = useHere();
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(initialSearch);
   const [works, setWorks] = useState<"here" | "left">("here");
   const [editing, setEditing] = useState<Person | "new" | null>(null);
   const wanted = useDeferredValue(search) || undefined;

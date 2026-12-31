@@ -2270,6 +2270,32 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: A rule refused this. `code` says which one.
+  /api/v1/search/:
+    get:
+      operationId: search_retrieve
+      description: Items, and for managers also people and rentals. Forgives typing
+        mistakes.
+      parameters:
+      - in: query
+        name: q
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 80
+        description: A name, a tag, an email or a phone number.
+        required: true
+      tags:
+      - search
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchAnswer'
+          description: ''
   /api/v1/shop/:
     get:
       operationId: shop_retrieve
@@ -3769,6 +3795,38 @@ components:
           maxItems: 200
       required:
       - asset_tags
+    Hit:
+      type: object
+      properties:
+        kind:
+          $ref: '#/components/schemas/HitKindEnum'
+        key:
+          type: string
+          description: An item's or person's ID, or a rental's number.
+        code:
+          type: string
+        title:
+          type: string
+        details:
+          type: string
+      required:
+      - code
+      - details
+      - key
+      - kind
+      - title
+    HitKindEnum:
+      enum:
+      - item
+      - product
+      - person
+      - rental
+      type: string
+      description: |-
+        * `item` - Item
+        * `product` - Product
+        * `person` - Person
+        * `rental` - Rental
     ImportInputRequest:
       type: object
       properties:
@@ -5696,6 +5754,19 @@ components:
         * `OWNER` - Owner
         * `MANAGER` - Manager
         * `MEMBER` - Member
+    SearchAnswer:
+      type: object
+      properties:
+        hits:
+          type: array
+          items:
+            $ref: '#/components/schemas/Hit'
+        is_guess:
+          type: boolean
+          description: Nothing matched, so these only look similar to what was typed.
+      required:
+      - hits
+      - is_guess
     Shape:
       enum:
       - camera

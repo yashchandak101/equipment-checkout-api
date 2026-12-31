@@ -1084,6 +1084,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/search/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Items, and for managers also people and rentals. Forgives typing mistakes. */
+        get: operations["search_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/shop/": {
         parameters: {
             query?: never;
@@ -1696,6 +1713,22 @@ export interface components {
         HandOverInputRequest: {
             asset_tags: string[];
         };
+        Hit: {
+            code: string;
+            details: string;
+            /** @description An item's or person's ID, or a rental's number. */
+            key: string;
+            kind: components["schemas"]["HitKindEnum"];
+            title: string;
+        };
+        /**
+         * @description * `item` - Item
+         *     * `product` - Product
+         *     * `person` - Person
+         *     * `rental` - Rental
+         * @enum {string}
+         */
+        HitKindEnum: "item" | "product" | "person" | "rental";
         Imported: {
             added: number;
         };
@@ -2595,6 +2628,11 @@ export interface components {
          * @enum {string}
          */
         Role: "OWNER" | "MANAGER" | "MEMBER";
+        SearchAnswer: {
+            hits: components["schemas"]["Hit"][];
+            /** @description Nothing matched, so these only look similar to what was typed. */
+            is_guess: boolean;
+        };
         /**
          * @description * `camera` - Camera
          *     * `lens` - Lens
@@ -4894,6 +4932,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    search_retrieve: {
+        parameters: {
+            query: {
+                /** @description A name, a tag, an email or a phone number. */
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchAnswer"];
                 };
             };
         };

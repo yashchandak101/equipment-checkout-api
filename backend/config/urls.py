@@ -14,6 +14,7 @@ urlpatterns = [
     path("api/v1/", include("photos.urls")),
     path("api/v1/", include("rentals.urls")),
     path("api/v1/", include("money.urls")),
+    path("api/v1/", include("search.urls")),
 ]
 
 handler404 = "common.errors.not_found"
