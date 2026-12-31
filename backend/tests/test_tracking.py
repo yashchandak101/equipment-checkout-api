@@ -6,6 +6,7 @@ from datetime import timedelta
 
 import pytest
 from confluent_kafka import Consumer
+from django.core.management import CommandError, call_command
 from django.db import connection
 from django.utils import timezone
 
@@ -17,6 +18,7 @@ from tracking import kafka, watching
 from tracking.consumer import Worker
 from tracking.history import Fix
 from tracking.history.postgresql import InPostgresql
+from tracking.management.commands import prepare_tracking
 from tracking.models import Alert, Position, Tracker, Whereabouts, Zone
 from tracking.reports import Unreadable, read_report
 from tracking.services import add_tracker, replace_key, switch
@@ -433,6 +435,36 @@ class TestDays:
         assert (track.measured, len(track.points)) == (20_000, 500)
         assert (track.points[0], track.points[-1]) == (fixes[0], fixes[-1])
         assert track_of([]).points == []
+
+
+class TestPreparing:
+    def test_waits_for_a_kafka_that_is_still_starting(self, monkeypatch, capsys):
+        tries = []
+
+        def slow_start(copies):
+            tries.append(copies)
+            if len(tries) < 3:
+                raise OSError("nobody there")
+            return ["positions.v1"]
+
+        monkeypatch.setattr(prepare_tracking, "PAUSE", 0)
+        monkeypatch.setattr(kafka, "create_topics", slow_start)
+        call_command("prepare_tracking")
+        assert len(tries) == 3
+        assert "New topics: positions.v1" in capsys.readouterr().out
+
+    def test_gives_up_and_says_why(self, monkeypatch):
+        def fail(copies):
+            raise OSError("nobody there")
+
+        monkeypatch.setattr(kafka, "create_topics", fail)
+        with pytest.raises(CommandError, match="Kafka isn't ready: nobody there"):
+            call_command("prepare_tracking", wait=-1)
+
+    def test_has_nothing_to_do_without_kafka(self, settings, capsys):
+        settings.KAFKA_SERVERS = ""
+        call_command("prepare_tracking")
+        assert "nothing to prepare" in capsys.readouterr().out
 
 
 def message_of(tracker, place, ago=0, **more):

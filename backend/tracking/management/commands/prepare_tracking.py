@@ -1,21 +1,42 @@
+import time
+from collections.abc import Callable
 from typing import Any
 
 from django.conf import settings
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
 
 from companies.tenancy import for_all_companies
 from tracking import kafka
 from tracking.history import history
 
+PAUSE = 2
+
 
 class Command(BaseCommand):
     help = "Creates the Kafka topics and the table for positions. Run it after every migration."
 
-    def handle(self, *args: Any, **options: Any) -> None:
+    def add_arguments(self, parser: Any) -> None:
+        parser.add_argument("--wait", type=int, default=60, help="Seconds, for a slow start")
+
+    def handle(self, *args: Any, wait: int, **options: Any) -> None:
         if not kafka.is_configured():
             self.stdout.write("There's no Kafka, so there's nothing to prepare.")
             return
-        created = kafka.create_topics(copies=settings.KAFKA_COPIES)
+        deadline = time.monotonic() + wait
+        created = self.patiently(
+            "Kafka", lambda: kafka.create_topics(copies=settings.KAFKA_COPIES), deadline
+        )
         with for_all_companies():
-            history().prepare()
+            self.patiently("The history", lambda: history().prepare(), deadline)
         self.stdout.write(self.style.SUCCESS(f"Ready. New topics: {', '.join(created) or 'none'}"))
+
+    def patiently[Answer](self, name: str, action: Callable[[], Answer], deadline: float) -> Answer:
+        """When everything starts at once, these two take the longest."""
+        while True:
+            try:
+                return action()
+            except Exception as error:
+                if time.monotonic() > deadline:
+                    raise CommandError(f"{name} isn't ready: {error}") from error
+                self.stdout.write(f"{name} isn't ready yet.")
+                time.sleep(PAUSE)

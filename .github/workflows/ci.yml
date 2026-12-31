@@ -42,6 +42,8 @@ jobs:
       AWS_ACCESS_KEY_ID: kitroom
       AWS_SECRET_ACCESS_KEY: kitroom-photos
       SEARCH_URL: http://localhost:9200
+      KAFKA_SERVERS: localhost:29092
+      CASSANDRA_HOSTS: localhost
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -49,7 +51,7 @@ jobs:
           python-version: "3.14"
           cache: pip
           cache-dependency-path: backend/requirements-dev.txt
-      - run: docker compose --env-file full.env up --detach --wait storage search
+      - run: docker compose --env-file full.env up --detach --wait storage search kafka cassandra
         working-directory: .
       - run: pip install -r requirements-dev.txt
       - name: Style and types
@@ -153,7 +155,7 @@ jobs:
     name: Everything together, in Docker
     needs: phone
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - run: docker compose --env-file full.env up --build --detach
@@ -165,6 +167,12 @@ jobs:
           docker compose unpause redis
       - name: Everything catches up afterwards
         run: python3 backend/scripts/smoke_test.py
+      - name: The map stays live while Cassandra hangs, and no position is lost
+        run: |
+          docker compose --env-file full.env pause cassandra
+          python3 backend/scripts/smoke_test.py --cassandra-down
+          docker compose --env-file full.env unpause cassandra
+          python3 backend/scripts/smoke_test.py --cassandra-back
       - uses: actions/setup-node@v7
         with:
           node-version: 24

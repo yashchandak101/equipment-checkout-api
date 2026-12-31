@@ -8,12 +8,17 @@ With everything that Kitroom can use:
     docker compose --env-file full.env up --build --detach
     python scripts/smoke_test.py --full
 
-It can also check that the API copes without Redis:
+It can also check that the API copes without Redis, and that the map stays live while Cassandra
+is away:
 
     docker compose pause redis
     python scripts/smoke_test.py --redis-down
+    docker compose pause cassandra
+    python scripts/smoke_test.py --cassandra-down
+    docker compose unpause cassandra
+    python scripts/smoke_test.py --cassandra-back
 
-CI runs both on every push.
+CI runs all of them on every push.
 """
 
 import json
@@ -24,17 +29,19 @@ import urllib.error
 import urllib.request
 import uuid
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 SERVER = os.environ.get("SERVER", "http://localhost:8000")
 RECEIVER = os.environ.get("RECEIVER", "http://receiver:9000/")
+KEEP_KEY_IN = Path(os.environ.get("KEEP_KEY_IN", "/tmp/kitroom-smoke-test-tracker"))  # noqa: S108
 
 
 def call(
     method: str, path: str, body: Any = None, token: str = "", **headers: str
 ) -> tuple[int, Any]:
     request = urllib.request.Request(  # noqa: S310
-        SERVER + path,
+        path if path.startswith("http") else SERVER + path,
         method=method,
         data=None if body is None else json.dumps(body).encode(),
         headers={"Content-Type": "application/json"} | headers,
@@ -75,6 +82,61 @@ def sign_in(name: str, company: str = "northlight-studios") -> str:
     return answer["access"]
 
 
+def report(tracker: dict[str, Any], *places: tuple[float, float]) -> None:
+    """Says where something was in the last seconds, the way a tracker does."""
+    now = datetime.now(UTC)
+    positions = [
+        {"at": (now - timedelta(seconds=len(places) - n)).isoformat(), "lat": lat, "lon": lon}
+        for n, (lat, lon) in enumerate(places)
+    ]
+    wait_for(
+        "the gateway takes positions",
+        lambda: (
+            call("POST", tracker["address"], {"positions": positions}, tracker["key"])[0] == 202
+        ),
+        seconds=30,
+    )
+
+
+def pin_of(tracker: dict[str, Any], token: str) -> dict[str, Any]:
+    pins = call("GET", "/api/v1/map/", token=token)[1]["pins"]
+    return next((pin for pin in pins if pin["tracker_id"] == tracker["id"]), {})
+
+
+def follow_a_tracker(manager: str) -> None:
+    tag = f"TRK-{uuid.uuid4().hex[:8]}"
+    item = {"asset_tag": tag, "name": "Test van", "category": "vehicles"}
+    status, _ = call("POST", "/api/v1/assets/", item | {"purchase_date": "2026-01-05"}, manager)
+    expect("an item can be added", status, 201)
+    status, tracker = call("POST", "/api/v1/trackers/", {"asset_tag": tag}, manager)
+    expect("and it gets a tracker", status, 201)
+    refused = call("POST", tracker["address"], {"positions": []}, tracker["key"] + "x")
+    expect("nobody else can send its positions", refused[0], 401)
+    # Away from the storeroom, and nobody checked it out.
+    report(tracker, (22.70, 75.85), (22.71, 75.86))
+    wait_for("it's on the map", lambda: pin_of(tracker, manager).get("lat") == 22.71)
+    report(tracker, (22.72, 75.87))
+    wait_for("and there's an alert", lambda: pin_of(tracker, manager)["alerts"] == ["taken"])
+    way = f"/api/v1/trackers/{tracker['id']}/track/"
+    wait_for("its way is kept", lambda: call("GET", way, token=manager)[1]["measured"] == 3)
+    KEEP_KEY_IN.write_text(json.dumps(tracker))
+
+
+def without_cassandra(manager: str) -> None:
+    tracker = json.loads(KEEP_KEY_IN.read_text())
+    report(tracker, (22.80, 75.95))
+    wait_for("the map is still live", lambda: pin_of(tracker, manager).get("lat") == 22.80)
+
+
+def after_cassandra(manager: str) -> None:
+    tracker = json.loads(KEEP_KEY_IN.read_text())
+    way = f"/api/v1/trackers/{tracker['id']}/track/"
+    wait_for(
+        "the position from the outage is in the history",
+        lambda: call("GET", way, token=manager)[1]["points"][-1]["lat"] == 22.80,
+    )
+
+
 def main(redis_down: bool, is_full: bool) -> None:
     wait_for("the API is ready", lambda: call("GET", "/api/v1/health/ready/")[0] == 200)
     if redis_down:
@@ -110,17 +172,19 @@ def main(redis_down: bool, is_full: bool) -> None:
             "Elasticsearch forgives a typing mistake",
             lambda: call("GET", search, token=manager)[1]["is_guess"],
         )
+        follow_a_tracker(manager)
 
-    deliveries = f"/api/v1/webhook-deliveries/?endpoint={endpoint['id']}&status="
+    def webhooks(status: str) -> list[str]:
+        """The ones about our check-out. A tracker causes other ones."""
+        path = f"/api/v1/webhook-deliveries/?endpoint={endpoint['id']}&status={status}"
+        rows = call("GET", path, token=manager)[1]["results"]
+        types = [row["event_type"] for row in rows]
+        return [name for name in types if name.startswith("checkout.")]
+
     if redis_down:
-        waiting = call("GET", deliveries + "PENDING", token=manager)[1]["results"]
-        expect("both webhooks wait safely in PostgreSQL", len(waiting), 2)
+        expect("both webhooks wait safely in PostgreSQL", len(webhooks("PENDING")), 2)
         return
-    wait_for(
-        "both webhooks arrived",
-        lambda: len(call("GET", deliveries + "DELIVERED", token=manager)[1]["results"]) == 2,
-        seconds=60,
-    )
+    wait_for("both webhooks arrived", lambda: len(webhooks("DELIVERED")) == 2, seconds=60)
     pending = "/api/v1/webhook-deliveries/?status=PENDING"
     wait_for(
         "nothing is left waiting",
@@ -130,4 +194,9 @@ def main(redis_down: bool, is_full: bool) -> None:
 
 
 if __name__ == "__main__":
-    main(redis_down="--redis-down" in sys.argv, is_full="--full" in sys.argv)
+    if "--cassandra-down" in sys.argv:
+        without_cassandra(sign_in("arjun"))
+    elif "--cassandra-back" in sys.argv:
+        after_cassandra(sign_in("arjun"))
+    else:
+        main(redis_down="--redis-down" in sys.argv, is_full="--full" in sys.argv)

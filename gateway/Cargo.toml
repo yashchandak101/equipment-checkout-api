@@ -17,7 +17,8 @@ metrics-exporter-prometheus = { version = "0.18", default-features = false }
 opentelemetry = "0.33"
 opentelemetry-otlp = { version = "0.33", default-features = false, features = ["http-proto", "reqwest-blocking-client", "trace"] }
 opentelemetry_sdk = "0.33"
-rdkafka = { version = "0.40", features = ["tracing"] }
+# With zlib built in, the program runs in an image that has almost nothing in it.
+rdkafka = { version = "0.40", features = ["libz-static", "tracing"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"

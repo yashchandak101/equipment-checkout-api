@@ -1,5 +1,5 @@
 FROM rust:1.100-slim-bookworm AS build
-RUN apt-get update && apt-get install --yes --no-install-recommends g++ make zlib1g-dev
+RUN apt-get update && apt-get install --yes --no-install-recommends g++ make
 WORKDIR /gateway
 # The libraries rarely change, so they get a layer of their own.
 COPY Cargo.toml Cargo.lock ./

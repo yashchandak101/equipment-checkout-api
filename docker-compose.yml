@@ -1,7 +1,8 @@
 # Kitroom on your own machine, with demo data: docker compose up --build
 # Then open http://localhost:3000
 #
-# That's what it needs. This also starts what makes it better, such as Elasticsearch:
+# That's what it needs. This also starts what makes it better: tracking on a live map, a search
+# that forgives typing mistakes, and queues that survive a crash. Give Docker 6 GB of memory.
 #   docker compose --env-file full.env up --build
 #
 # To use it from a phone on the same Wi-Fi, start it with this computer's address instead:
@@ -17,15 +18,22 @@ x-api: &api
     DEMOS_PER_HOUR: "1000"
     SIGN_INS_PER_MINUTE: "200"
     RENTALS_PER_HOUR: "1000"
+    PRACTICE_PAYMENTS: "1"
     # The web app stands in front of the API and passes on the visitor's address.
     TRUSTED_PROXIES: "1"
     WEB_URL: http://${KITROOM_HOST:-localhost}:3000
     POSTGRES_HOST: db
     REDIS_URL: redis://redis:6379
+    # Empty ones aren't used, see full.env.
+    QUEUE_URL: ${QUEUE_URL:-}
+    SEARCH_URL: ${SEARCH_URL:-}
+    KAFKA_SERVERS: ${KAFKA_SERVERS:-}
+    CASSANDRA_HOSTS: ${CASSANDRA_HOSTS:-}
+    CASSANDRA_COPIES: "1"
+    GATEWAY_URL: http://${KITROOM_HOST:-localhost}:8080
     # The API reaches the storage by its name in here, and browsers and phones by an address.
     S3_ENDPOINT_URL: http://storage:8333
     S3_PUBLIC_URL: http://${KITROOM_HOST:-localhost}:8333
-    SEARCH_URL: ${SEARCH_URL:-}
     AWS_ACCESS_KEY_ID: &storage-user kitroom
     AWS_SECRET_ACCESS_KEY: &storage-password kitroom-photos
 
@@ -77,6 +85,7 @@ services:
     <<: *api
     command: >-
       sh -c "python manage.py migrate --noinput
+      && python manage.py prepare_tracking
       && python manage.py seed_demo_data
       && python manage.py create_photo_bucket"
     healthcheck:
@@ -86,6 +95,46 @@ services:
         condition: service_healthy
       storage:
         condition: service_healthy
+      # Only with full.env.
+      kafka:
+        condition: service_healthy
+        required: false
+      cassandra:
+        condition: service_healthy
+        required: false
+      rabbitmq:
+        condition: service_healthy
+        required: false
+
+  # Takes positions from trackers, and answers once Kafka has them.
+  gateway:
+    build: gateway
+    image: kitroom-gateway
+    profiles: [full]
+    environment:
+      KAFKA_SERVERS: ${KAFKA_SERVERS:-}
+    ports: ["8080:8080"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  # Moves the pins on the map, and raises alerts.
+  positions-map:
+    <<: *background
+    profiles: [full]
+    command: python manage.py consume_positions map
+
+  # Keeps every position. If it stops, the map goes on.
+  positions-history:
+    <<: *background
+    profiles: [full]
+    command: python manage.py consume_positions history
+
+  # Pretends to be the trackers of the demo companies.
+  demo-trackers:
+    <<: *background
+    profiles: [full]
+    command: python manage.py simulate_trackers --gateway http://gateway:8080
 
   # Prints the webhooks it receives. Start it with: docker compose --profile demo up
   receiver:
@@ -152,7 +201,71 @@ services:
       timeout: 3s
       retries: 40
 
+  # Positions wait here for the programs that need them.
+  kafka:
+    image: apache/kafka:4.3.2
+    profiles: [full]
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      # Programs in here find it as "kafka", and tests on your computer as "localhost".
+      KAFKA_LISTENERS: INSIDE://:9092,OUTSIDE://:29092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: INSIDE://kafka:9092,OUTSIDE://localhost:29092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INSIDE:PLAINTEXT,OUTSIDE:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INSIDE
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      # There's only one server, so there can only be one copy.
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_HEAP_OPTS: -Xms384m -Xmx384m
+    ports: ["127.0.0.1:29092:29092"]
+    volumes:
+      - kitroom-kafka:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD", "nc", "-z", "localhost", "9092"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  # Keeps old positions. A new one starts in about a minute.
+  cassandra:
+    image: cassandra:5.0
+    profiles: [full]
+    environment:
+      MAX_HEAP_SIZE: 768M
+      HEAP_NEWSIZE: 128M
+      # It's alone, so there's nobody to wait for.
+      JVM_EXTRA_OPTS: -Dcassandra.skip_wait_for_gossip_to_settle=0
+    ports: ["127.0.0.1:9042:9042"]
+    volumes:
+      - kitroom-cassandra:/var/lib/cassandra
+    healthcheck:
+      test: ["CMD-SHELL", "cqlsh -e 'SELECT release_version FROM system.local' > /dev/null"]
+      interval: 5s
+      timeout: 10s
+      retries: 40
+
+  # Jobs wait here for a worker. Its own page is on http://localhost:15672
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    profiles: [full]
+    environment:
+      RABBITMQ_DEFAULT_USER: kitroom
+      RABBITMQ_DEFAULT_PASS: kitroom
+    ports: ["127.0.0.1:5672:5672", "127.0.0.1:15672:15672"]
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "--quiet", "check_port_connectivity"]
+      interval: 5s
+      timeout: 10s
+      retries: 30
+
 volumes:
   kitroom-db:
   kitroom-photos:
   kitroom-search:
+  kitroom-kafka:
+  kitroom-cassandra:
