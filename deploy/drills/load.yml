@@ -1,0 +1,21 @@
+# For load tests: the same programs, with a database of its own that has years of data in it.
+#   docker compose --env-file full.env --file docker-compose.yml --file deploy/drills/load.yml up
+services:
+  api: &load
+    environment: &database
+      POSTGRES_DB: kitroom_load
+  live: *load
+  worker: *load
+  scheduler: *load
+  positions-map: *load
+  positions-history: *load
+  migrate:
+    environment: *database
+    command: >-
+      sh -c "python manage.py migrate --noinput
+      && python manage.py prepare_tracking
+      && python manage.py seed_load_data --checkouts 2000000 --trackers 20000
+      && python manage.py create_photo_bucket"
+  # The flood comes from somewhere else.
+  demo-trackers:
+    profiles: [never]

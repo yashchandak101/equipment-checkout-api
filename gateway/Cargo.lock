@@ -838,6 +838,7 @@ dependencies = [
  "opentelemetry-otlp",
  "opentelemetry_sdk",
  "rdkafka",
+ "reqwest",
  "serde",
  "serde_json",
  "sha2",

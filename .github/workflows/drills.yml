@@ -1,0 +1,88 @@
+name: Drills
+
+# Breaks things on purpose, and looks how much one machine can take. It takes an hour, so it only
+# runs when the drills themselves have changed. What came out is in docs/operations/drills.md and
+# docs/load-test.md.
+on:
+  push:
+    branches: [main, platform]
+    paths:
+      - deploy/drills/**
+      - gateway/examples/**
+      - .github/workflows/drills.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: drills-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  drill:
+    name: Without ${{ matrix.part }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [kafka, cassandra, worker]
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker compose --env-file full.env up --build --detach --wait --wait-timeout 900 --quiet-pull
+      # The alerts need to know what normal looks like.
+      - run: sleep 300
+      - run: python3 deploy/drills/drill.py ${{ matrix.part }}
+      - if: failure()
+        run: |
+          docker compose --env-file full.env ps --all
+          docker compose --env-file full.env logs --tail 30
+
+  load:
+    name: As much as it can take
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      COMPOSE_FILE: docker-compose.yml:deploy/drills/load.yml
+      COMPOSE_ENV_FILES: full.env
+    steps:
+      - uses: actions/checkout@v7
+      - run: lscpu | grep -E "Model name|^CPU\(s\)" && free -g | head -2
+      - run: docker compose build --quiet
+      - run: |
+          docker compose up --detach --wait --quiet-pull db
+          docker compose exec db createdb --username postgres --owner kitroom kitroom_load
+          docker compose up --detach --wait --wait-timeout 900 --quiet-pull
+      - run: cargo build --quiet --release --example flood
+        working-directory: gateway
+      - name: The gateway, while nobody reads the positions
+        working-directory: gateway
+        run: |
+          docker compose --file ../docker-compose.yml --file ../deploy/drills/load.yml --env-file ../full.env stop positions-map positions-history
+          target/release/examples/flood --trackers 1-20000 --at-once 64 --seconds 5
+          for people in 64 256 1024; do target/release/examples/flood --trackers 1-20000 --at-once $people --seconds 20; done
+      - name: How quickly the readers catch up
+        run: |
+          total() { docker compose exec kafka /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server kafka:9092 --topic positions.v1 | awk -F: '{sum += $3} END {print sum}'; }
+          behind() { docker compose exec kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server kafka:9092 --describe --group "kitroom-$1" 2> /dev/null | awk '$6 ~ /^[0-9]+$/ {sum += $6; n += 1} END {print n ? sum : -1}'; }
+          echo "$(total) reports are waiting"
+          for reader in map history; do
+            docker compose start "positions-$reader"
+            sleep 20
+            before=$(behind $reader); started=$(date +%s)
+            sleep 40
+            after=$(behind $reader); now=$(date +%s)
+            echo "$reader: $(( (before - after) / (now - started) )) reports a second, $after to go"
+            docker compose stop "positions-$reader"
+          done
+      - name: The API, with two million check-outs
+        run: |
+          pip install --quiet locust
+          for people in 100 200 400; do
+            locust --locustfile backend/loadtest/locustfile.py --host http://localhost:8000 --headless --users $people --spawn-rate 50 --run-time 60s --reset-stats --only-summary 2>&1 | grep -E "Aggregated|^ +50%|Type +Name" | cut -c1-200
+          done
+      - if: failure()
+        run: |
+          docker compose ps --all
+          docker compose logs --tail 30

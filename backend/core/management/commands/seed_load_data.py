@@ -91,11 +91,27 @@ FROM (SELECT min(id) AS first_asset FROM core_asset
 """
 
 
+# The key of tracker 7 is "ktr_7_load". gateway/examples/flood.rs sends with these.
+TRACKERS = """
+WITH numbered AS (
+    SELECT nextval('tracking_tracker_id_seq') AS id, company_id, asset_id
+    FROM (SELECT company_id, id AS asset_id FROM core_asset ORDER BY id LIMIT %s) items
+)
+INSERT INTO tracking_tracker
+    (id, company_id, asset_id, key_hash, is_active, is_announced, created_at)
+SELECT id, company_id, asset_id, encode(sha256(('ktr_' || id || '_load')::bytea), 'hex'),
+       true, false, now()
+FROM numbered
+RETURNING id;
+"""
+
+
 class Command(BaseCommand):
     help = __doc__
 
     def add_arguments(self, parser: CommandParser) -> None:
         parser.add_argument("--checkouts", type=int, default=2_000_000)
+        parser.add_argument("--trackers", type=int, default=0, help="How many items have one")
 
     def handle(self, *args: Any, **options: Any) -> None:
         if not settings.DEBUG:
@@ -113,6 +129,10 @@ class Command(BaseCommand):
                         if statement.strip():
                             cursor.execute(statement, numbers)
             with connection.cursor() as cursor:
+                if options["trackers"]:
+                    cursor.execute(TRACKERS, [options["trackers"]])
+                    ids = [row[0] for row in cursor.fetchall()]
+                    self.stdout.write(f"Trackers {min(ids)} to {max(ids)}.")
                 cursor.execute("ANALYZE")
         self.stdout.write(f"Done: {COMPANIES} companies, {options['checkouts']:,} check-outs.")
 
