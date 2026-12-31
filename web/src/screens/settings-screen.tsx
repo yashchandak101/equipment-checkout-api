@@ -271,6 +271,7 @@ const PERMISSION_NAMES: Record<Schemas["Permission"], string> = {
   manage_assets: "Add and change equipment",
   manage_people: "Add and change people",
   view_reports: "Read reports and history",
+  manage_rentals: "Rent to customers and see payments",
   manage_webhooks: "Change webhooks",
   manage_company: "Change the company, roles and API keys",
 };

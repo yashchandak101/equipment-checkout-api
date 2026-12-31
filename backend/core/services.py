@@ -19,6 +19,7 @@ from zoneinfo import ZoneInfo
 
 from django.db import IntegrityError, connection, transaction
 from django.db.models import Max, Q
+from django.dispatch import Signal
 from django.utils import timezone
 from psycopg.errors import ExclusionViolation
 
@@ -45,14 +46,27 @@ CLOCKS_DIFFER_BY = timedelta(minutes=1)
 BATCH_SIZE = 1000
 
 
+# For other parts of the product that care, such as rentals. It's sent in the transaction that
+# returns the item, so if they fail, nothing was returned.
+item_returned = Signal()
+
+
+def holder_of(record: CheckOut | Reservation) -> dict[str, str | None]:
+    """An employee, or the rental of a customer."""
+    return {
+        "employee_code": record.employee.employee_code if record.employee else None,
+        "employee_name": record.employee.full_name if record.employee else None,
+        "rental": record.rental.reference if record.rental else None,
+    }
+
+
 def checkout_event(
     event_type: Event.Type, checkout: CheckOut, actor: Employee | None = None
 ) -> Event:
     data = {
         "checkout_id": checkout.pk,
         "asset_tag": checkout.asset.asset_tag,
-        "employee_code": checkout.employee.employee_code,
-        "employee_name": checkout.employee.full_name,
+        **holder_of(checkout),
         "checked_out_at": checkout.checked_out_at,
         "due_at": checkout.due_at,
         "returned_at": checkout.returned_at,
@@ -73,8 +87,7 @@ def reservation_event(
     data = {
         "reservation_id": booking.pk,
         "asset_tag": booking.asset.asset_tag,
-        "employee_code": booking.employee.employee_code,
-        "employee_name": booking.employee.full_name,
+        **holder_of(booking),
         "starts_at": booking.starts_at,
         "ends_at": booking.ends_at,
     }
@@ -209,7 +222,7 @@ def return_checkout(
     photos: Sequence[UUID] = (),
     actor: Employee | None = None,
 ) -> CheckOut:
-    checkout = CheckOut.objects.select_related("employee").get(pk=checkout_id)
+    checkout = CheckOut.objects.select_related("employee", "rental").get(pk=checkout_id)
     asset = lock_asset(pk=checkout.asset_id)
     # Read it again now that we hold the lock. Someone may have just returned it.
     checkout.refresh_from_db(fields=["returned_at"])
@@ -224,6 +237,7 @@ def return_checkout(
     asset.status = Asset.Status.MAINTENANCE if needs_maintenance else Asset.Status.AVAILABLE
     asset.save(update_fields=["status", "updated_at"])
     record([checkout_event(Event.Type.RETURNED, checkout, actor)])
+    item_returned.send(sender=CheckOut, checkout=checkout)
     return checkout
 
 
@@ -294,6 +308,8 @@ def cancel_reservation(reservation_id: int, *, actor: Employee | None = None) ->
     )
     if booking.status != Reservation.Status.ACTIVE:
         raise exceptions.ReservationClosed()
+    if booking.rental_id:
+        raise exceptions.BelongsToRental()
     booking.status = Reservation.Status.CANCELLED
     booking.save(update_fields=["status"])
     record([reservation_event(Event.Type.RESERVATION_CANCELLED, booking, actor)])
@@ -328,7 +344,8 @@ def flag_overdue() -> int:
                 {"today": timezone.localdate(), "now": timezone.now(), "batch": BATCH_SIZE},
             )
             flagged = [row[0] for row in cursor.fetchall()]
-            late = CheckOut.objects.filter(pk__in=flagged).select_related("asset", "employee")
+            late = CheckOut.objects.filter(pk__in=flagged)
+            late = late.select_related("asset", "employee", "rental")
             record([checkout_event(Event.Type.OVERDUE, checkout) for checkout in late])
         total += len(flagged)
         if not flagged:
@@ -344,7 +361,8 @@ def release_uncollected_reservations() -> int:
             missed = list(
                 Reservation.objects.active()
                 .select_for_update(of=("self",), no_key=True, skip_locked=True)
-                .filter(Q(starts_at__lt=now - PICKUP_WINDOW) | Q(ends_at__lt=now))
+                # Customers have paid, so theirs wait until the last day. See rentals/.
+                .filter(Q(starts_at__lt=now - PICKUP_WINDOW) | Q(ends_at__lt=now), rental=None)
                 .select_related("asset", "employee")
                 .order_by("id")[:BATCH_SIZE]
             )

@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Choices } from "@/components/ui/choices";
 import { sayProblem } from "@/components/ui/messages";
 import { cell, headCell, ItemLink, More, Nothing, PageHeader, Waiting } from "@/components/ui/page";
+import { holderOf } from "@/lib/holders";
 import { dateTime } from "@/lib/time";
 
 type Status = Schemas["ReservationStatus"];
@@ -73,11 +74,9 @@ export function BookingsScreen() {
                 <td className={cell}>
                   <ItemLink item={row} />
                   <span className="block">{row.asset_name}</span>
-                  {seesAll && (
-                    <span className="block text-soft md:hidden">{row.employee_name}</span>
-                  )}
+                  {seesAll && <span className="block text-soft md:hidden">{holderOf(row)}</span>}
                 </td>
-                {seesAll && <td className={`${cell} max-md:hidden`}>{row.employee_name}</td>}
+                {seesAll && <td className={`${cell} max-md:hidden`}>{holderOf(row)}</td>}
                 <td className={`${cell} figures`}>
                   {dateTime(row.starts_at, timeZone, now)}
                   <span className="block text-soft sm:hidden">

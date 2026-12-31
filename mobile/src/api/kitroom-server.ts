@@ -80,6 +80,7 @@ export function kitroomServer(api: Api, me: { employee_code: string }, files: Ph
         due_at: current_holder?.due_at ?? null,
         holder: current_holder?.full_name ?? null,
         is_mine: current_holder?.employee_code === me.employee_code,
+        is_rented: current_holder?.is_customer ?? false,
       };
     },
   };

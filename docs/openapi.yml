@@ -48,6 +48,11 @@ paths:
           - person.changed
           - person.invited
           - person.joined
+          - rental.cancelled
+          - rental.closed
+          - rental.confirmed
+          - rental.handed_over
+          - rental.returned
           - reservation.cancelled
           - reservation.created
           - reservation.expired
@@ -62,6 +67,11 @@ paths:
           * `asset.added` - Added
           * `asset.changed` - Changed
           * `assets.imported` - Imported from a file
+          * `rental.confirmed` - Rental paid
+          * `rental.handed_over` - Rental picked up
+          * `rental.returned` - Rental back
+          * `rental.closed` - Rental closed
+          * `rental.cancelled` - Rental cancelled
           * `company.created` - Company created
           * `person.added` - Person added
           * `person.invited` - Person invited
@@ -1325,6 +1335,204 @@ paths:
               schema:
                 $ref: '#/components/schemas/Me'
           description: ''
+  /api/v1/money/:
+    get:
+      operationId: money_retrieve
+      description: Where the money is, and what needs someone to look at it.
+      tags:
+      - money
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Money'
+          description: ''
+  /api/v1/money/entries/:
+    get:
+      operationId: money_entries_list
+      description: 'The first wall between companies: a view only starts from its
+        own company''s records.'
+      parameters:
+      - name: cursor
+        required: false
+        in: query
+        description: The pagination cursor value.
+        schema:
+          type: string
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      tags:
+      - money
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedEntryList'
+          description: ''
+  /api/v1/money/mismatches/:
+    get:
+      operationId: money_mismatches_list
+      description: 'The first wall between companies: a view only starts from its
+        own company''s records.'
+      parameters:
+      - name: cursor
+        required: false
+        in: query
+        description: The pagination cursor value.
+        schema:
+          type: string
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      tags:
+      - money
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedMismatchList'
+          description: ''
+  /api/v1/money/mismatches/{id}/solve/:
+    post:
+      operationId: money_mismatches_solve_create
+      description: Someone looked at it, and it's in order now.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this mismatch.
+        required: true
+      tags:
+      - money
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Mismatch'
+          description: ''
+  /api/v1/money/payouts/:
+    get:
+      operationId: money_payouts_list
+      description: 'The first wall between companies: a view only starts from its
+        own company''s records.'
+      parameters:
+      - name: cursor
+        required: false
+        in: query
+        description: The pagination cursor value.
+        schema:
+          type: string
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      tags:
+      - money
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedPayoutList'
+          description: ''
+  /api/v1/payment-account/:
+    get:
+      operationId: payment_account_retrieve
+      description: The company's own account at the payment provider. Its secrets
+        are never shown again.
+      tags:
+      - payment-account
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentAccount'
+          description: ''
+    put:
+      operationId: payment_account_update
+      description: The company's own account at the payment provider. Its secrets
+        are never shown again.
+      tags:
+      - payment-account
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PaymentAccountInputRequest'
+        required: true
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentAccount'
+          description: ''
+    delete:
+      operationId: payment_account_destroy
+      description: The company's own account at the payment provider. Its secrets
+        are never shown again.
+      tags:
+      - payment-account
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '204':
+          description: No response body
   /api/v1/phone-link/:
     post:
       operationId: phone_link_create
@@ -1392,6 +1600,499 @@ paths:
               schema:
                 $ref: '#/components/schemas/PhotoUpload'
           description: ''
+  /api/v1/practice-bank/{order_number}/:
+    get:
+      operationId: practice_bank_retrieve
+      description: The practice bank's own page. A real provider has this on its own
+        server.
+      parameters:
+      - in: path
+        name: order_number
+        schema:
+          type: string
+        required: true
+      tags:
+      - practice-bank
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PracticeOrder'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A rule refused this. `code` says which one.
+    post:
+      operationId: practice_bank_create
+      description: Pays, or doesn't. Then the bank also sends a webhook, unless it
+        "forgets".
+      parameters:
+      - in: path
+        name: order_number
+        schema:
+          type: string
+        required: true
+      tags:
+      - practice-bank
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PracticeInputRequest'
+        required: true
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PracticeProof'
+          description: ''
+  /api/v1/products/:
+    get:
+      operationId: products_list
+      description: 'The first wall between companies: a view only starts from its
+        own company''s records.'
+      parameters:
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      tags:
+      - products
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Product'
+          description: ''
+    post:
+      operationId: products_create
+      description: 'The first wall between companies: a view only starts from its
+        own company''s records.'
+      tags:
+      - products
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductRequest'
+        required: true
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Product'
+          description: ''
+  /api/v1/products/{id}/:
+    get:
+      operationId: products_retrieve
+      description: 'The first wall between companies: a view only starts from its
+        own company''s records.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this product.
+        required: true
+      tags:
+      - products
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Product'
+          description: ''
+    patch:
+      operationId: products_partial_update
+      description: 'The first wall between companies: a view only starts from its
+        own company''s records.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this product.
+        required: true
+      tags:
+      - products
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedProductRequest'
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Product'
+          description: ''
+  /api/v1/products/{id}/items/:
+    put:
+      operationId: products_items_update
+      description: Says which items are this product. They have to be interchangeable.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this product.
+        required: true
+      tags:
+      - products
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductItemsInputRequest'
+        required: true
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Product'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A rule refused this. `code` says which one.
+  /api/v1/rental-links/{token}/:
+    get:
+      operationId: rental_links_retrieve
+      description: For everything below /rental-links/{token}/.
+      parameters:
+      - in: path
+        name: token
+        schema:
+          type: string
+        required: true
+      tags:
+      - rental-links
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CustomerRental'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A rule refused this. `code` says which one.
+  /api/v1/rental-links/{token}/cancel/:
+    post:
+      operationId: rental_links_cancel_create
+      description: For everything below /rental-links/{token}/.
+      parameters:
+      - in: path
+        name: token
+        schema:
+          type: string
+        required: true
+      tags:
+      - rental-links
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CustomerRental'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A rule refused this. `code` says which one.
+  /api/v1/rental-links/{token}/paid/:
+    post:
+      operationId: rental_links_paid_create
+      description: The customer's browser says that they paid, and proves it.
+      parameters:
+      - in: path
+        name: token
+        schema:
+          type: string
+        required: true
+      tags:
+      - rental-links
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProofInputRequest'
+        required: true
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CustomerRental'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A rule refused this. `code` says which one.
+  /api/v1/rental-links/{token}/pay/:
+    post:
+      operationId: rental_links_pay_create
+      description: Starts the payment, or continues the one that was started.
+      parameters:
+      - in: path
+        name: token
+        schema:
+          type: string
+        required: true
+      tags:
+      - rental-links
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentStart'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A rule refused this. `code` says which one.
+  /api/v1/rentals/:
+    get:
+      operationId: rentals_list
+      description: 'The first wall between companies: a view only starts from its
+        own company''s records.'
+      parameters:
+      - name: cursor
+        required: false
+        in: query
+        description: The pagination cursor value.
+        schema:
+          type: string
+      - in: query
+        name: ends_on
+        schema:
+          type: string
+          format: date
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      - in: query
+        name: starts_on
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: status
+        schema:
+          type: array
+          items:
+            type: string
+            enum:
+            - BACK
+            - CANCELLED
+            - CLOSED
+            - CONFIRMED
+            - EXPIRED
+            - HELD
+            - OUT
+        description: |-
+          * `HELD` - Waiting for payment
+          * `CONFIRMED` - Confirmed
+          * `OUT` - With the customer
+          * `BACK` - Everything is back
+          * `CLOSED` - Closed
+          * `CANCELLED` - Cancelled
+          * `EXPIRED` - Not paid in time
+        explode: true
+        style: form
+      tags:
+      - rentals
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedRentalRowList'
+          description: ''
+  /api/v1/rentals/{reference}/:
+    get:
+      operationId: rentals_retrieve
+      description: 'The first wall between companies: a view only starts from its
+        own company''s records.'
+      parameters:
+      - in: path
+        name: reference
+        schema:
+          type: string
+        required: true
+      tags:
+      - rentals
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RentalDetail'
+          description: ''
+  /api/v1/rentals/{reference}/cancel/:
+    post:
+      operationId: rentals_cancel_create
+      description: Pays everything back. Customers who cancel themselves may have
+        to pay a day.
+      parameters:
+      - in: path
+        name: reference
+        schema:
+          type: string
+        required: true
+      tags:
+      - rentals
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RentalDetail'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A rule refused this. `code` says which one.
+  /api/v1/rentals/{reference}/close/:
+    post:
+      operationId: rentals_close_create
+      description: Takes the fees out of the deposit, and pays the rest back.
+      parameters:
+      - in: path
+        name: reference
+        schema:
+          type: string
+        required: true
+      tags:
+      - rentals
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CloseInputRequest'
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RentalDetail'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A rule refused this. `code` says which one.
+  /api/v1/rentals/{reference}/hand-over/:
+    post:
+      operationId: rentals_hand_over_create
+      description: The customer picks up exactly these items.
+      parameters:
+      - in: path
+        name: reference
+        schema:
+          type: string
+        required: true
+      tags:
+      - rentals
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HandOverInputRequest'
+        required: true
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RentalDetail'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A rule refused this. `code` says which one.
   /api/v1/reports/overdue/:
     get:
       operationId: reports_overdue_list
@@ -1562,6 +2263,220 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Reservation'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A rule refused this. `code` says which one.
+  /api/v1/shop/:
+    get:
+      operationId: shop_retrieve
+      tags:
+      - shop
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Shop'
+          description: ''
+    patch:
+      operationId: shop_partial_update
+      description: Opens or closes the shop, and changes what customers and invoices
+        show.
+      tags:
+      - shop
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedShopRequest'
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Shop'
+          description: ''
+  /api/v1/shops/{shop}/:
+    get:
+      operationId: shops_retrieve
+      description: For everything below /shops/{slug}/. From here on, PostgreSQL only
+        shows this company.
+      parameters:
+      - in: path
+        name: shop
+        schema:
+          type: string
+        required: true
+      tags:
+      - shops
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShopFront'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A rule refused this. `code` says which one.
+  /api/v1/shops/{shop}/products/:
+    get:
+      operationId: shops_products_list
+      description: What there is to rent. With both days, also how many are free and
+        what it costs.
+      parameters:
+      - in: query
+        name: category
+        schema:
+          type: string
+          minLength: 1
+          pattern: ^[-a-zA-Z0-9_]+$
+      - in: query
+        name: first_day
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: last_day
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: q
+        schema:
+          type: string
+          maxLength: 100
+      - in: path
+        name: shop
+        schema:
+          type: string
+        required: true
+      tags:
+      - shops
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Offer'
+          description: ''
+  /api/v1/shops/{shop}/products/{product}/:
+    get:
+      operationId: shops_products_retrieve
+      description: One product, and how many are free on each of the next 90 days.
+      parameters:
+      - in: path
+        name: product
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: shop
+        schema:
+          type: string
+        required: true
+      tags:
+      - shops
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductDetail'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A rule refused this. `code` says which one.
+  /api/v1/shops/{shop}/quote/:
+    post:
+      operationId: shops_quote_create
+      description: What it would cost. This doesn't keep anything.
+      parameters:
+      - in: path
+        name: shop
+        schema:
+          type: string
+        required: true
+      tags:
+      - shops
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QuoteInputRequest'
+        required: true
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Quote'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A rule refused this. `code` says which one.
+  /api/v1/shops/{shop}/rentals/:
+    post:
+      operationId: shops_rentals_create
+      description: Keeps the items for 15 minutes, for the customer to pay.
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        description: 'A unique value, such as a UUID. Repeating a request with the
+          same key is safe for 4 days: you get the first answer again and nothing
+          happens twice.'
+      - in: path
+        name: shop
+        schema:
+          type: string
+        required: true
+      tags:
+      - shops
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RentInputRequest'
+        required: true
+      security:
+      - {}
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RentalLink'
           description: ''
         '409':
           content:
@@ -1865,6 +2780,36 @@ components:
       required:
       - password
       - token
+    Account:
+      enum:
+      - provider
+      - bank
+      - receivable
+      - advances
+      - deposits
+      - refunds
+      - cgst
+      - sgst
+      - igst
+      - rent
+      - fees
+      - damages
+      - provider_cost
+      type: string
+      description: |-
+        * `provider` - At the payment provider
+        * `bank` - In the bank
+        * `receivable` - Owed by customers
+        * `advances` - Paid ahead by customers
+        * `deposits` - Deposits
+        * `refunds` - Refunds on their way
+        * `cgst` - CGST to pay
+        * `sgst` - SGST to pay
+        * `igst` - IGST to pay
+        * `rent` - Rent
+        * `fees` - Late and cancellation fees
+        * `damages` - Paid for damage
+        * `provider_cost` - Payment provider's charges
     ApiKey:
       type: object
       properties:
@@ -2059,6 +3004,20 @@ components:
         * `AVAILABLE` - Available
         * `CHECKED_OUT` - Checked out
         * `MAINTENANCE` - Maintenance
+    Balance:
+      type: object
+      properties:
+        account:
+          $ref: '#/components/schemas/Account'
+        name:
+          type: string
+        amount:
+          type: integer
+          description: More than zero is a debit, less is a credit.
+      required:
+      - account
+      - amount
+      - name
     Board:
       type: object
       properties:
@@ -2103,6 +3062,9 @@ components:
         is_mine:
           type: boolean
           description: You have it.
+        is_rented:
+          type: boolean
+          description: A customer has it.
         holder:
           type: string
           nullable: true
@@ -2115,14 +3077,29 @@ components:
       - holder
       - id
       - is_mine
+      - is_rented
       - label_code
       - name
       - status
+    BookedItem:
+      type: object
+      properties:
+        asset_tag:
+          type: string
+        asset_id:
+          type: integer
+        product:
+          type: string
+          nullable: true
+      required:
+      - asset_id
+      - asset_tag
+      - product
     BusyPeriod:
       type: object
       properties:
         kind:
-          $ref: '#/components/schemas/KindEnum'
+          $ref: '#/components/schemas/BusyPeriodKindEnum'
         starts_at:
           type: string
           format: date-time
@@ -2133,6 +3110,14 @@ components:
       - ends_at
       - kind
       - starts_at
+    BusyPeriodKindEnum:
+      enum:
+      - checked_out
+      - reserved
+      type: string
+      description: |-
+        * `checked_out` - checked_out
+        * `reserved` - reserved
     Category:
       type: object
       properties:
@@ -2166,6 +3151,8 @@ components:
       - name
     CheckOut:
       type: object
+      description: 'Who has something, or who booked it: an employee, or a customer
+        who rents it.'
       properties:
         id:
           type: integer
@@ -2179,8 +3166,17 @@ components:
           type: string
         employee_code:
           type: string
+          nullable: true
         employee_name:
           type: string
+          nullable: true
+        rental:
+          type: string
+          nullable: true
+          description: Set when a customer rents it. Then the employee is empty.
+        customer_name:
+          type: string
+          nullable: true
         checked_out_at:
           type: string
           format: date-time
@@ -2208,11 +3204,13 @@ components:
       - asset_tag
       - checked_out_at
       - condition_note
+      - customer_name
       - due_at
       - employee_code
       - employee_name
       - id
       - photos
+      - rental
       - returned_at
     CheckOutInputRequest:
       type: object
@@ -2242,6 +3240,15 @@ components:
       required:
       - asset_tag
       - due_at
+    CloseInputRequest:
+      type: object
+      properties:
+        damage_fee:
+          type: integer
+          maximum: 10000000000
+          format: int64
+          default: 0
+          minimum: 0
     Company:
       type: object
       properties:
@@ -2295,8 +3302,14 @@ components:
           type: integer
         employee_code:
           type: string
+          nullable: true
         full_name:
           type: string
+          readOnly: true
+        is_customer:
+          type: boolean
+          readOnly: true
+          description: It's rented out.
         due_at:
           type: string
           format: date-time
@@ -2305,6 +3318,193 @@ components:
       - due_at
       - employee_code
       - full_name
+      - is_customer
+    Customer:
+      type: object
+      properties:
+        full_name:
+          type: string
+          maxLength: 120
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        phone:
+          type: string
+          maxLength: 20
+        address:
+          type: string
+          maxLength: 500
+        state:
+          $ref: '#/components/schemas/State'
+        gstin:
+          oneOf:
+          - type: string
+            pattern: ^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$
+            maxLength: 15
+          - type: string
+            maxLength: 0
+      required:
+      - address
+      - email
+      - full_name
+      - gstin
+      - phone
+      - state
+    CustomerInputRequest:
+      type: object
+      properties:
+        full_name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        email:
+          type: string
+          format: email
+          minLength: 1
+          maxLength: 150
+        phone:
+          type: string
+          minLength: 1
+          maxLength: 20
+          pattern: ^\+?[0-9 -]{8,20}$
+        address:
+          type: string
+          minLength: 1
+          maxLength: 500
+        gstin:
+          oneOf:
+          - type: string
+            default: ''
+            pattern: ^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$
+            maxLength: 15
+          - type: string
+            maxLength: 0
+      required:
+      - address
+      - email
+      - full_name
+      - phone
+    CustomerRental:
+      type: object
+      description: A rental, as the customer sees it.
+      properties:
+        reference:
+          type: string
+          readOnly: true
+        status:
+          $ref: '#/components/schemas/RentalStatus'
+        first_day:
+          type: string
+          format: date
+        last_day:
+          type: string
+          format: date
+        days:
+          type: integer
+          readOnly: true
+        starts_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
+        held_until:
+          type: string
+          format: date-time
+        shop:
+          $ref: '#/components/schemas/ShopFront'
+        customer_name:
+          type: string
+        email:
+          type: string
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/RentedLine'
+        rent:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        cgst:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        sgst:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        igst:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        deposit:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        total:
+          type: integer
+          readOnly: true
+        late_fee:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        damage_fee:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        fee_gst:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        to_pay:
+          type: integer
+          description: What's open right now.
+        cancellation_fee:
+          type: integer
+          description: If they cancelled now, without tax.
+        refunds:
+          type: array
+          items:
+            $ref: '#/components/schemas/Refund'
+        invoices:
+          type: array
+          items:
+            $ref: '#/components/schemas/Invoice'
+      required:
+      - cancellation_fee
+      - cgst
+      - customer_name
+      - damage_fee
+      - days
+      - deposit
+      - email
+      - ends_at
+      - fee_gst
+      - first_day
+      - held_until
+      - igst
+      - invoices
+      - last_day
+      - late_fee
+      - lines
+      - reference
+      - refunds
+      - rent
+      - sgst
+      - shop
+      - starts_at
+      - status
+      - to_pay
+      - total
     Dashboard:
       type: object
       properties:
@@ -2419,6 +3619,50 @@ components:
       - employee_code
       - lifetime_checkout_count
       - mean_hold_duration_days
+    Entry:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        kind:
+          $ref: '#/components/schemas/EntryKind'
+        rental:
+          type: string
+          readOnly: true
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        postings:
+          type: array
+          items:
+            $ref: '#/components/schemas/Posting'
+      required:
+      - created_at
+      - id
+      - kind
+      - postings
+      - rental
+    EntryKind:
+      enum:
+      - PAID
+      - HANDED_OVER
+      - SETTLED
+      - CANCELLED
+      - REFUND
+      - REFUNDED
+      - PAYOUT
+      type: string
+      description: |-
+        * `PAID` - Payment received
+        * `HANDED_OVER` - Rental started
+        * `SETTLED` - Fees at the end
+        * `CANCELLED` - Rental cancelled
+        * `REFUND` - Refund started
+        * `REFUNDED` - Refund done
+        * `PAYOUT` - Paid out to the bank
     Event:
       type: object
       properties:
@@ -2466,6 +3710,11 @@ components:
       - asset.added
       - asset.changed
       - assets.imported
+      - rental.confirmed
+      - rental.handed_over
+      - rental.returned
+      - rental.closed
+      - rental.cancelled
       - company.created
       - person.added
       - person.invited
@@ -2485,6 +3734,11 @@ components:
         * `asset.added` - Added
         * `asset.changed` - Changed
         * `assets.imported` - Imported from a file
+        * `rental.confirmed` - Rental paid
+        * `rental.handed_over` - Rental picked up
+        * `rental.returned` - Rental back
+        * `rental.closed` - Rental closed
+        * `rental.cancelled` - Rental cancelled
         * `company.created` - Company created
         * `person.added` - Person added
         * `person.invited` - Person invited
@@ -2492,6 +3746,29 @@ components:
         * `person.changed` - Person changed
         * `api_key.created` - API key created
         * `api_key.revoked` - API key revoked
+    FreeDay:
+      type: object
+      properties:
+        day:
+          type: string
+          format: date
+        free:
+          type: integer
+      required:
+      - day
+      - free
+    HandOverInputRequest:
+      type: object
+      properties:
+        asset_tags:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 32
+          maxItems: 200
+      required:
+      - asset_tags
     ImportInputRequest:
       type: object
       properties:
@@ -2546,14 +3823,24 @@ components:
           maxLength: 100
       required:
       - token
-    KindEnum:
-      enum:
-      - checked_out
-      - reserved
-      type: string
-      description: |-
-        * `checked_out` - checked_out
-        * `reserved` - reserved
+    Invoice:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        number:
+          type: string
+        content: {}
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - content
+      - created_at
+      - id
+      - number
     Live:
       type: object
       properties:
@@ -2630,6 +3917,74 @@ components:
       - full_name
       - permissions
       - role
+    Mismatch:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        kind:
+          $ref: '#/components/schemas/MismatchKind'
+        number:
+          type: string
+          maxLength: 64
+        ours:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          format: int64
+          nullable: true
+        theirs:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          format: int64
+          nullable: true
+        found_at:
+          type: string
+          format: date-time
+          readOnly: true
+        solved_at:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+      - found_at
+      - id
+      - kind
+      - number
+      - ours
+      - solved_at
+      - theirs
+    MismatchKind:
+      enum:
+      - UNKNOWN_HERE
+      - UNKNOWN_THERE
+      - OTHER_AMOUNT
+      type: string
+      description: |-
+        * `UNKNOWN_HERE` - The provider has it, and we don't
+        * `UNKNOWN_THERE` - We have it, and the provider doesn't
+        * `OTHER_AMOUNT` - The amounts are different
+    Money:
+      type: object
+      properties:
+        balances:
+          type: array
+          items:
+            $ref: '#/components/schemas/Balance'
+        refunds_waiting:
+          type: integer
+        refunds_failed:
+          type: integer
+        mismatches:
+          type: integer
+          description: Where the provider sees it differently.
+      required:
+      - balances
+      - mismatches
+      - refunds_failed
+      - refunds_waiting
     NewApiKey:
       type: object
       properties:
@@ -2702,9 +4057,74 @@ components:
       - is_active
       - secret
       - url
-    OverdueRow:
+    Offer:
       type: object
       properties:
+        slug:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        category:
+          type: string
+        shape:
+          $ref: '#/components/schemas/Shape'
+        daily_price:
+          type: integer
+        weekly_price:
+          type: integer
+          nullable: true
+        deposit:
+          type: integer
+          description: For each item.
+        free:
+          type: integer
+          nullable: true
+          description: How many are free on all of the chosen days.
+        rent:
+          type: integer
+          nullable: true
+          description: For one, on the chosen days.
+      required:
+      - category
+      - daily_price
+      - deposit
+      - description
+      - free
+      - name
+      - rent
+      - shape
+      - slug
+      - weekly_price
+    OutcomeEnum:
+      enum:
+      - pay
+      - pay_silently
+      - decline
+      type: string
+      description: |-
+        * `pay` - Pay
+        * `pay_silently` - Pay, but lose both messages about it
+        * `decline` - Decline
+    OverdueRow:
+      type: object
+      description: 'Who has something, or who booked it: an employee, or a customer
+        who rents it.'
+      properties:
+        employee_code:
+          type: string
+          nullable: true
+        employee_name:
+          type: string
+          nullable: true
+        rental:
+          type: string
+          nullable: true
+          description: Set when a customer rents it. Then the employee is empty.
+        customer_name:
+          type: string
+          nullable: true
         checkout_id:
           type: integer
         asset_id:
@@ -2712,10 +4132,6 @@ components:
         asset_tag:
           type: string
         asset_name:
-          type: string
-        employee_code:
-          type: string
-        employee_name:
           type: string
         due_at:
           type: string
@@ -2728,10 +4144,12 @@ components:
       - asset_name
       - asset_tag
       - checkout_id
+      - customer_name
       - days_overdue
       - due_at
       - employee_code
       - employee_name
+      - rental
     PaginatedApiKeyList:
       type: object
       required:
@@ -2816,6 +4234,27 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Employee'
+    PaginatedEntryList:
+      type: object
+      required:
+      - next
+      - previous
+      - results
+      properties:
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?cursor=cD00ODY%3D"
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?cursor=cj0xJnA9NDg3
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Entry'
     PaginatedEventList:
       type: object
       required:
@@ -2837,6 +4276,27 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Event'
+    PaginatedMismatchList:
+      type: object
+      required:
+      - next
+      - previous
+      - results
+      properties:
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?cursor=cD00ODY%3D"
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?cursor=cj0xJnA9NDg3
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Mismatch'
     PaginatedOverdueRowList:
       type: object
       required:
@@ -2858,6 +4318,48 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/OverdueRow'
+    PaginatedPayoutList:
+      type: object
+      required:
+      - next
+      - previous
+      - results
+      properties:
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?cursor=cD00ODY%3D"
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?cursor=cj0xJnA9NDg3
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Payout'
+    PaginatedRentalRowList:
+      type: object
+      required:
+      - next
+      - previous
+      - results
+      properties:
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?cursor=cD00ODY%3D"
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?cursor=cj0xJnA9NDg3
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/RentalRow'
     PaginatedReservationList:
       type: object
       required:
@@ -3005,6 +4507,79 @@ components:
         address:
           type: string
           maxLength: 300
+    PatchedProductRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        description:
+          type: string
+          maxLength: 4000
+        category:
+          type: string
+          minLength: 1
+        daily_price:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 100
+          format: int64
+        weekly_price:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          nullable: true
+          description: For seven days. Leave it out for no discount.
+        deposit:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          description: For each item. Paid back.
+        is_published:
+          type: boolean
+    PatchedShopRequest:
+      type: object
+      properties:
+        is_open:
+          type: boolean
+          description: Customers can see it and rent.
+        about:
+          type: string
+          maxLength: 2000
+        address:
+          type: string
+          description: Where to pick items up.
+          maxLength: 500
+        phone:
+          type: string
+          maxLength: 20
+        opens_at:
+          type: string
+          format: time
+        closes_at:
+          type: string
+          format: time
+        state:
+          $ref: '#/components/schemas/State'
+        gstin:
+          oneOf:
+          - type: string
+            pattern: ^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$
+            maxLength: 15
+          - type: string
+            maxLength: 0
+        legal_name:
+          type: string
+          description: For invoices.
+          maxLength: 120
+        free_cancellation_hours:
+          type: integer
+          maximum: 720
+          minimum: 0
+          description: Cancelling later than this before the pickup costs one day.
     PatchedWebhookEndpointRequest:
       type: object
       properties:
@@ -3019,12 +4594,176 @@ components:
           description: Leave this empty to receive every type.
         is_active:
           type: boolean
+    Payment:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        purpose:
+          $ref: '#/components/schemas/PaymentPurpose'
+        provider:
+          $ref: '#/components/schemas/PaymentProvider'
+        order_number:
+          type: string
+          maxLength: 64
+        payment_number:
+          type: string
+          default: ''
+          maxLength: 64
+        amount:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        refunded:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        status:
+          $ref: '#/components/schemas/PaymentStatus'
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        paid_at:
+          type: string
+          format: date-time
+          nullable: true
+        refunds:
+          type: array
+          items:
+            $ref: '#/components/schemas/Refund'
+      required:
+      - amount
+      - created_at
+      - id
+      - order_number
+      - paid_at
+      - payment_number
+      - provider
+      - purpose
+      - refunded
+      - refunds
+      - status
+    PaymentAccount:
+      type: object
+      properties:
+        is_connected:
+          type: boolean
+        key_id:
+          type: string
+        webhook_url:
+          type: string
+          description: Enter this at the provider.
+      required:
+      - is_connected
+      - key_id
+      - webhook_url
+    PaymentAccountInputRequest:
+      type: object
+      properties:
+        key_id:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: ^rzp_(test|live)_\w+$
+        key_secret:
+          type: string
+          writeOnly: true
+          minLength: 1
+          maxLength: 200
+        webhook_secret:
+          type: string
+          writeOnly: true
+          minLength: 1
+          maxLength: 200
+      required:
+      - key_id
+      - key_secret
+      - webhook_secret
+    PaymentProvider:
+      enum:
+      - practice
+      - razorpay
+      type: string
+      description: |-
+        * `practice` - Practice bank
+        * `razorpay` - Razorpay
+    PaymentPurpose:
+      enum:
+      - RENTAL
+      - REST
+      type: string
+      description: |-
+        * `RENTAL` - Rent and deposit
+        * `REST` - What the deposit didn't cover
+    PaymentStart:
+      type: object
+      properties:
+        provider:
+          type: string
+        amount:
+          type: integer
+        details:
+          type: object
+          additionalProperties: {}
+          description: For the provider's own page or script.
+      required:
+      - amount
+      - details
+      - provider
+    PaymentStatus:
+      enum:
+      - PENDING
+      - PAID
+      - FAILED
+      type: string
+      description: |-
+        * `PENDING` - Not paid yet
+        * `PAID` - Paid
+        * `FAILED` - Failed
+    Payout:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        provider:
+          $ref: '#/components/schemas/PaymentProvider'
+        payout_number:
+          type: string
+          maxLength: 64
+        amount:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          format: int64
+          description: What arrives in the bank.
+        charges:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        paid_on:
+          type: string
+          format: date
+      required:
+      - amount
+      - charges
+      - id
+      - paid_on
+      - payout_number
+      - provider
     Permission:
       enum:
       - act_for_others
       - manage_assets
       - manage_people
       - view_reports
+      - manage_rentals
       - manage_webhooks
       - manage_company
       type: string
@@ -3033,6 +4772,7 @@ components:
         * `manage_assets` - Add, change and import equipment
         * `manage_people` - Add people and invite them
         * `view_reports` - See reports and history for the whole company
+        * `manage_rentals` - Rent to customers, and see payments
         * `manage_webhooks` - Send events to other systems
         * `manage_company` - Change roles, API keys and company settings
     PhoneLink:
@@ -3140,6 +4880,49 @@ components:
       required:
       - id
       - upload_url
+    Posting:
+      type: object
+      properties:
+        account:
+          $ref: '#/components/schemas/Account'
+        amount:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          format: int64
+      required:
+      - account
+      - amount
+    PracticeInputRequest:
+      type: object
+      properties:
+        outcome:
+          $ref: '#/components/schemas/OutcomeEnum'
+      required:
+      - outcome
+    PracticeOrder:
+      type: object
+      properties:
+        order_number:
+          type: string
+        amount:
+          type: integer
+        status:
+          type: string
+      required:
+      - amount
+      - order_number
+      - status
+    PracticeProof:
+      type: object
+      properties:
+        payment_number:
+          type: string
+        signature:
+          type: string
+      required:
+      - payment_number
+      - signature
     Problem:
       type: object
       properties:
@@ -3158,6 +4941,253 @@ components:
       - detail
       - status
       - title
+    Product:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        slug:
+          type: string
+          readOnly: true
+          pattern: ^[-a-zA-Z0-9_]+$
+        name:
+          type: string
+          maxLength: 120
+        description:
+          type: string
+          maxLength: 4000
+        category:
+          type: string
+        daily_price:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 100
+          format: int64
+        weekly_price:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          nullable: true
+          description: For seven days. Leave it out for no discount.
+        deposit:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          description: For each item. Paid back.
+        is_published:
+          type: boolean
+        items:
+          type: array
+          items:
+            type: string
+          readOnly: true
+      required:
+      - category
+      - daily_price
+      - deposit
+      - description
+      - id
+      - is_published
+      - items
+      - name
+      - slug
+      - weekly_price
+    ProductDetail:
+      type: object
+      properties:
+        offer:
+          $ref: '#/components/schemas/Offer'
+        calendar:
+          type: array
+          items:
+            $ref: '#/components/schemas/FreeDay'
+          description: The next 90 days.
+      required:
+      - calendar
+      - offer
+    ProductItemsInputRequest:
+      type: object
+      properties:
+        asset_tags:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 32
+          maxItems: 500
+      required:
+      - asset_tags
+    ProductRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        description:
+          type: string
+          maxLength: 4000
+        category:
+          type: string
+          minLength: 1
+        daily_price:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 100
+          format: int64
+        weekly_price:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          nullable: true
+          description: For seven days. Leave it out for no discount.
+        deposit:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          description: For each item. Paid back.
+        is_published:
+          type: boolean
+      required:
+      - category
+      - daily_price
+      - name
+    ProofInputRequest:
+      type: object
+      description: What the provider gave the browser after paying.
+      properties:
+        order_number:
+          type: string
+          minLength: 1
+          maxLength: 64
+        payment_number:
+          type: string
+          minLength: 1
+          maxLength: 64
+        signature:
+          type: string
+          minLength: 1
+          maxLength: 200
+      required:
+      - order_number
+      - payment_number
+      - signature
+    Quote:
+      type: object
+      properties:
+        days:
+          type: integer
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/QuotedLine'
+        rent:
+          type: integer
+        cgst:
+          type: integer
+        sgst:
+          type: integer
+        igst:
+          type: integer
+        deposit:
+          type: integer
+        total:
+          type: integer
+      required:
+      - cgst
+      - days
+      - deposit
+      - igst
+      - lines
+      - rent
+      - sgst
+      - total
+    QuoteInputRequest:
+      type: object
+      properties:
+        first_day:
+          type: string
+          format: date
+        last_day:
+          type: string
+          format: date
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/WantedInputRequest'
+          maxItems: 20
+          minItems: 1
+        state:
+          allOf:
+          - $ref: '#/components/schemas/State'
+          description: |-
+            Where the customer lives.
+
+            * `01` - Jammu and Kashmir
+            * `02` - Himachal Pradesh
+            * `03` - Punjab
+            * `04` - Chandigarh
+            * `05` - Uttarakhand
+            * `06` - Haryana
+            * `07` - Delhi
+            * `08` - Rajasthan
+            * `09` - Uttar Pradesh
+            * `10` - Bihar
+            * `11` - Sikkim
+            * `12` - Arunachal Pradesh
+            * `13` - Nagaland
+            * `14` - Manipur
+            * `15` - Mizoram
+            * `16` - Tripura
+            * `17` - Meghalaya
+            * `18` - Assam
+            * `19` - West Bengal
+            * `20` - Jharkhand
+            * `21` - Odisha
+            * `22` - Chhattisgarh
+            * `23` - Madhya Pradesh
+            * `24` - Gujarat
+            * `26` - Dadra and Nagar Haveli and Daman and Diu
+            * `27` - Maharashtra
+            * `29` - Karnataka
+            * `30` - Goa
+            * `31` - Lakshadweep
+            * `32` - Kerala
+            * `33` - Tamil Nadu
+            * `34` - Puducherry
+            * `35` - Andaman and Nicobar Islands
+            * `36` - Telangana
+            * `37` - Andhra Pradesh
+            * `38` - Ladakh
+      required:
+      - first_day
+      - last_day
+      - lines
+      - state
+    QuotedLine:
+      type: object
+      properties:
+        product:
+          type: string
+        name:
+          type: string
+        quantity:
+          type: integer
+        rent:
+          type: integer
+        deposit:
+          type: integer
+      required:
+      - deposit
+      - name
+      - product
+      - quantity
+      - rent
     Ready:
       type: object
       properties:
@@ -3171,8 +5201,376 @@ components:
       - database
       - redis
       - status
+    Refund:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        amount:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        reason:
+          $ref: '#/components/schemas/RefundReason'
+        status:
+          $ref: '#/components/schemas/RefundStatus'
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - amount
+      - created_at
+      - id
+      - reason
+      - status
+    RefundReason:
+      enum:
+      - DEPOSIT
+      - CANCELLED
+      - NOT_NEEDED
+      type: string
+      description: |-
+        * `DEPOSIT` - Deposit
+        * `CANCELLED` - Cancelled
+        * `NOT_NEEDED` - Paid too late, or twice
+    RefundStatus:
+      enum:
+      - PENDING
+      - DONE
+      - FAILED
+      type: string
+      description: |-
+        * `PENDING` - On its way
+        * `DONE` - Paid back
+        * `FAILED` - Needs someone to look at it
+    RentInputRequest:
+      type: object
+      properties:
+        first_day:
+          type: string
+          format: date
+        last_day:
+          type: string
+          format: date
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/WantedInputRequest'
+          maxItems: 20
+          minItems: 1
+        state:
+          allOf:
+          - $ref: '#/components/schemas/State'
+          description: |-
+            Where the customer lives.
+
+            * `01` - Jammu and Kashmir
+            * `02` - Himachal Pradesh
+            * `03` - Punjab
+            * `04` - Chandigarh
+            * `05` - Uttarakhand
+            * `06` - Haryana
+            * `07` - Delhi
+            * `08` - Rajasthan
+            * `09` - Uttar Pradesh
+            * `10` - Bihar
+            * `11` - Sikkim
+            * `12` - Arunachal Pradesh
+            * `13` - Nagaland
+            * `14` - Manipur
+            * `15` - Mizoram
+            * `16` - Tripura
+            * `17` - Meghalaya
+            * `18` - Assam
+            * `19` - West Bengal
+            * `20` - Jharkhand
+            * `21` - Odisha
+            * `22` - Chhattisgarh
+            * `23` - Madhya Pradesh
+            * `24` - Gujarat
+            * `26` - Dadra and Nagar Haveli and Daman and Diu
+            * `27` - Maharashtra
+            * `29` - Karnataka
+            * `30` - Goa
+            * `31` - Lakshadweep
+            * `32` - Kerala
+            * `33` - Tamil Nadu
+            * `34` - Puducherry
+            * `35` - Andaman and Nicobar Islands
+            * `36` - Telangana
+            * `37` - Andhra Pradesh
+            * `38` - Ladakh
+        customer:
+          $ref: '#/components/schemas/CustomerInputRequest'
+      required:
+      - customer
+      - first_day
+      - last_day
+      - lines
+      - state
+    RentalDetail:
+      type: object
+      properties:
+        reference:
+          type: string
+          readOnly: true
+        status:
+          $ref: '#/components/schemas/RentalStatus'
+        customer_name:
+          type: string
+        first_day:
+          type: string
+          format: date
+        last_day:
+          type: string
+          format: date
+        summary:
+          type: string
+          readOnly: true
+          description: Such as '2 x Sony FX3, Tripod'.
+        total:
+          type: integer
+          readOnly: true
+        late_fee:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        days:
+          type: integer
+          readOnly: true
+        starts_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
+        held_until:
+          type: string
+          format: date-time
+        handed_over_at:
+          type: string
+          format: date-time
+          nullable: true
+        returned_at:
+          type: string
+          format: date-time
+          nullable: true
+        ended_at:
+          type: string
+          format: date-time
+          nullable: true
+        rent:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        cgst:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        sgst:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        igst:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        deposit:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        damage_fee:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        fee_gst:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        owed:
+          type: integer
+          description: What the deposit didn't cover.
+        customer:
+          $ref: '#/components/schemas/Customer'
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/RentedLine'
+        booked_items:
+          type: array
+          items:
+            $ref: '#/components/schemas/BookedItem'
+        checkouts:
+          type: array
+          items:
+            $ref: '#/components/schemas/CheckOut'
+        payments:
+          type: array
+          items:
+            $ref: '#/components/schemas/Payment'
+        invoices:
+          type: array
+          items:
+            $ref: '#/components/schemas/Invoice'
+        link_token:
+          type: string
+          description: Opens the customer's page.
+      required:
+      - booked_items
+      - cgst
+      - checkouts
+      - created_at
+      - customer
+      - customer_name
+      - damage_fee
+      - days
+      - deposit
+      - ended_at
+      - ends_at
+      - fee_gst
+      - first_day
+      - handed_over_at
+      - held_until
+      - igst
+      - invoices
+      - last_day
+      - late_fee
+      - lines
+      - link_token
+      - owed
+      - payments
+      - reference
+      - rent
+      - returned_at
+      - sgst
+      - starts_at
+      - status
+      - summary
+      - total
+    RentalLink:
+      type: object
+      properties:
+        token:
+          type: string
+          description: Opens this rental. Whoever has it is the customer.
+      required:
+      - token
+    RentalRow:
+      type: object
+      properties:
+        reference:
+          type: string
+          readOnly: true
+        status:
+          $ref: '#/components/schemas/RentalStatus'
+        customer_name:
+          type: string
+        first_day:
+          type: string
+          format: date
+        last_day:
+          type: string
+          format: date
+        summary:
+          type: string
+          readOnly: true
+          description: Such as '2 x Sony FX3, Tripod'.
+        total:
+          type: integer
+          readOnly: true
+        late_fee:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - customer_name
+      - first_day
+      - last_day
+      - late_fee
+      - reference
+      - status
+      - summary
+      - total
+    RentalStatus:
+      enum:
+      - HELD
+      - CONFIRMED
+      - OUT
+      - BACK
+      - CLOSED
+      - CANCELLED
+      - EXPIRED
+      type: string
+      description: |-
+        * `HELD` - Waiting for payment
+        * `CONFIRMED` - Confirmed
+        * `OUT` - With the customer
+        * `BACK` - Everything is back
+        * `CLOSED` - Closed
+        * `CANCELLED` - Cancelled
+        * `EXPIRED` - Not paid in time
+    RentedLine:
+      type: object
+      properties:
+        product:
+          type: string
+        name:
+          type: string
+        shape:
+          $ref: '#/components/schemas/Shape'
+        quantity:
+          type: integer
+          maximum: 32767
+          minimum: 1
+        daily_price:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        rent:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        deposit:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+      required:
+      - daily_price
+      - deposit
+      - name
+      - product
+      - quantity
+      - rent
+      - shape
     Reservation:
       type: object
+      description: 'Who has something, or who booked it: an employee, or a customer
+        who rents it.'
       properties:
         id:
           type: integer
@@ -3186,8 +5584,17 @@ components:
           type: string
         employee_code:
           type: string
+          nullable: true
         employee_name:
           type: string
+          nullable: true
+        rental:
+          type: string
+          nullable: true
+          description: Set when a customer rents it. Then the employee is empty.
+        customer_name:
+          type: string
+          nullable: true
         starts_at:
           type: string
           format: date-time
@@ -3214,10 +5621,12 @@ components:
       - asset_tag
       - checkout
       - created_at
+      - customer_name
       - employee_code
       - employee_name
       - ends_at
       - id
+      - rental
       - starts_at
       - status
     ReservationInputRequest:
@@ -3309,6 +5718,139 @@ components:
         * `sensor` - Sensor
         * `tripod` - Tripod
         * `case` - Case
+    Shop:
+      type: object
+      properties:
+        slug:
+          type: string
+          readOnly: true
+        is_open:
+          type: boolean
+          description: Customers can see it and rent.
+        about:
+          type: string
+          maxLength: 2000
+        address:
+          type: string
+          description: Where to pick items up.
+          maxLength: 500
+        phone:
+          type: string
+          maxLength: 20
+        opens_at:
+          type: string
+          format: time
+        closes_at:
+          type: string
+          format: time
+        state:
+          $ref: '#/components/schemas/State'
+        gstin:
+          oneOf:
+          - type: string
+            pattern: ^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$
+            maxLength: 15
+          - type: string
+            maxLength: 0
+        legal_name:
+          type: string
+          description: For invoices.
+          maxLength: 120
+        free_cancellation_hours:
+          type: integer
+          maximum: 720
+          minimum: 0
+          description: Cancelling later than this before the pickup costs one day.
+        can_be_paid:
+          type: boolean
+          readOnly: true
+          description: A payment provider is connected.
+      required:
+      - about
+      - address
+      - can_be_paid
+      - closes_at
+      - free_cancellation_hours
+      - gstin
+      - is_open
+      - legal_name
+      - opens_at
+      - phone
+      - slug
+      - state
+    ShopCategory:
+      type: object
+      properties:
+        slug:
+          type: string
+          maxLength: 60
+          pattern: ^[-a-zA-Z0-9_]+$
+        name:
+          type: string
+          maxLength: 60
+        shape:
+          $ref: '#/components/schemas/Shape'
+      required:
+      - name
+      - shape
+      - slug
+    ShopFront:
+      type: object
+      description: A shop, as customers see it.
+      properties:
+        name:
+          type: string
+        slug:
+          type: string
+        about:
+          type: string
+          maxLength: 2000
+        address:
+          type: string
+          description: Where to pick items up.
+          maxLength: 500
+        phone:
+          type: string
+          maxLength: 20
+        opens_at:
+          type: string
+          format: time
+        closes_at:
+          type: string
+          format: time
+        timezone:
+          type: string
+        state:
+          $ref: '#/components/schemas/State'
+        charges_gst:
+          type: boolean
+          readOnly: true
+        longest_rental_days:
+          type: integer
+        free_cancellation_hours:
+          type: integer
+          maximum: 720
+          minimum: 0
+          description: Cancelling later than this before the pickup costs one day.
+        categories:
+          type: array
+          items:
+            $ref: '#/components/schemas/ShopCategory'
+          readOnly: true
+      required:
+      - about
+      - address
+      - categories
+      - charges_gst
+      - closes_at
+      - free_cancellation_hours
+      - longest_rental_days
+      - name
+      - opens_at
+      - phone
+      - slug
+      - state
+      - timezone
     SignInInputRequest:
       type: object
       properties:
@@ -3370,6 +5912,82 @@ components:
       - access
       - company
       - refresh
+    State:
+      enum:
+      - '01'
+      - '02'
+      - '03'
+      - '04'
+      - '05'
+      - '06'
+      - '07'
+      - 08
+      - 09
+      - '10'
+      - '11'
+      - '12'
+      - '13'
+      - '14'
+      - '15'
+      - '16'
+      - '17'
+      - '18'
+      - '19'
+      - '20'
+      - '21'
+      - '22'
+      - '23'
+      - '24'
+      - '26'
+      - '27'
+      - '29'
+      - '30'
+      - '31'
+      - '32'
+      - '33'
+      - '34'
+      - '35'
+      - '36'
+      - '37'
+      - '38'
+      type: string
+      description: |-
+        * `01` - Jammu and Kashmir
+        * `02` - Himachal Pradesh
+        * `03` - Punjab
+        * `04` - Chandigarh
+        * `05` - Uttarakhand
+        * `06` - Haryana
+        * `07` - Delhi
+        * `08` - Rajasthan
+        * `09` - Uttar Pradesh
+        * `10` - Bihar
+        * `11` - Sikkim
+        * `12` - Arunachal Pradesh
+        * `13` - Nagaland
+        * `14` - Manipur
+        * `15` - Mizoram
+        * `16` - Tripura
+        * `17` - Meghalaya
+        * `18` - Assam
+        * `19` - West Bengal
+        * `20` - Jharkhand
+        * `21` - Odisha
+        * `22` - Chhattisgarh
+        * `23` - Madhya Pradesh
+        * `24` - Gujarat
+        * `26` - Dadra and Nagar Haveli and Daman and Diu
+        * `27` - Maharashtra
+        * `29` - Karnataka
+        * `30` - Goa
+        * `31` - Lakshadweep
+        * `32` - Kerala
+        * `33` - Tamil Nadu
+        * `34` - Puducherry
+        * `35` - Andaman and Nicobar Islands
+        * `36` - Telangana
+        * `37` - Andhra Pradesh
+        * `38` - Ladakh
     StatusCounts:
       type: object
       properties:
@@ -3411,6 +6029,21 @@ components:
           minLength: 1
       required:
       - refresh
+    WantedInputRequest:
+      type: object
+      properties:
+        product:
+          type: string
+          minLength: 1
+          description: Its slug.
+          pattern: ^[-a-zA-Z0-9_]+$
+        quantity:
+          type: integer
+          maximum: 50
+          minimum: 1
+      required:
+      - product
+      - quantity
     WebhookDelivery:
       type: object
       properties:

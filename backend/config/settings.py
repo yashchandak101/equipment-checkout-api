@@ -4,6 +4,7 @@ import os
 from datetime import timedelta
 from pathlib import Path
 
+from celery.schedules import crontab
 from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
 
@@ -46,6 +47,8 @@ INSTALLED_APPS = [
     "core",
     "events",
     "photos",
+    "rentals",
+    "money",
 ]
 
 MIDDLEWARE = [
@@ -166,6 +169,26 @@ CELERY_BEAT_SCHEDULE = {
         "schedule": timedelta(seconds=15),
     },
     "clean-up": {"task": "common.tasks.clean_up", "schedule": timedelta(days=1)},
+    "check-payments": {
+        "task": "rentals.tasks.check_payments",
+        "schedule": timedelta(minutes=5),
+    },
+    "release-unpaid-rentals": {
+        "task": "rentals.tasks.release_unpaid",
+        "schedule": timedelta(minutes=1),
+    },
+    "remind-customers": {
+        "task": "rentals.tasks.remind_customers",
+        "schedule": timedelta(hours=1),
+    },
+    "send-refunds": {
+        "task": "money.tasks.send_due_refunds",
+        "schedule": timedelta(minutes=1),
+    },
+    "check-payouts": {
+        "task": "money.tasks.check_payouts",
+        "schedule": crontab(hour=4, minute=10),
+    },
     "tidy-photos": {"task": "photos.tasks.tidy_photos", "schedule": timedelta(minutes=5)},
     "erase-old-demos": {
         "task": "companies.tasks.erase_old_demos",
@@ -182,6 +205,18 @@ if not WEBHOOK_SIGNING_KEY:
     WEBHOOK_SIGNING_KEY = "local-webhook-signing-key"
 # Allows http:// and private addresses, so you can try webhooks on your own machine.
 WEBHOOK_ALLOW_INTERNAL = flag("WEBHOOK_ALLOW_INTERNAL")
+
+# --- Payments ---------------------------------------------------------------
+# Lets every company use the practice bank, which moves no real money. Demos always do.
+PRACTICE_PAYMENTS = flag("PRACTICE_PAYMENTS")
+if PRACTICE_PAYMENTS and not DEBUG:
+    raise ImproperlyConfigured("The practice bank would hand out real items for no money.")
+# Seals companies' payment keys, see common/sealing.py.
+SECRETS_KEYS = [key for key in os.environ.get("SECRETS_KEYS", "").split(",") if key]
+if not SECRETS_KEYS:
+    if not DEBUG:
+        raise ImproperlyConfigured("Set SECRETS_KEYS to a key from Fernet.generate_key().")
+    SECRETS_KEYS = ["bG9jYWwtc2VhbGluZy1rZXktMzItYnl0ZXMtbG9uZyE="]
 
 # --- Photos ---------------------------------------------------------------
 # On AWS, leave S3_ENDPOINT_URL empty and give the server a role that may use the bucket.
@@ -246,6 +281,8 @@ REST_FRAMEWORK = {
         "sign-in": f"{os.environ.get('SIGN_INS_PER_MINUTE', '10')}/minute",
         "invite": "30/hour",
         "photo": "60/minute",
+        "shop": "120/minute",
+        "rent": f"{os.environ.get('RENTALS_PER_HOUR', '20')}/hour",
         "demo": f"{os.environ.get('DEMOS_PER_HOUR', '5')}/hour",
     },
 }
@@ -271,12 +308,24 @@ SPECTACULAR_SETTINGS = {
         "Shape": "core.shapes.Shape",
         "PhotoMoment": "photos.models.Photo.Moment",
         "PhotoStatus": "photos.models.Photo.Status",
+        "RentalStatus": "rentals.models.Rental.Status",
+        "PaymentStatus": "money.models.Payment.Status",
+        "PaymentPurpose": "money.models.Payment.Purpose",
+        "PaymentProvider": "money.models.Provider",
+        "RefundStatus": "money.models.Refund.Status",
+        "RefundReason": "money.models.Refund.Reason",
+        "Account": "money.models.Account",
+        "EntryKind": "money.models.Entry.Kind",
+        "MismatchKind": "money.models.Mismatch.Kind",
+        "State": "rentals.states.State",
     },
 }
 
 # --- Email and links -------------------------------------------------------
 # Where the web app is, for links in emails.
 WEB_URL = os.environ.get("WEB_URL", "http://localhost:3000").rstrip("/")
+# Where other systems reach this API, such as the payment provider with its messages.
+PUBLIC_API_URL = os.environ.get("PUBLIC_API_URL", "http://localhost:8000").rstrip("/")
 DEFAULT_FROM_EMAIL = os.environ.get("EMAIL_FROM", "Kitroom <hello@localhost>")
 MAILERS = {
     "default": {

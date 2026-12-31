@@ -71,6 +71,16 @@ class Asset(CompanyOwned):
         related_name="assets",
         db_constraint=False,
     )
+    # Customers can rent it as one of these. Staff can still use it on other days.
+    product = models.ForeignKey(
+        "rentals.Product",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="items",
+        db_index=False,
+        db_constraint=False,
+    )
     serial_number = models.CharField(max_length=64, blank=True)
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.AVAILABLE)
     purchase_date = models.DateField()
@@ -81,6 +91,11 @@ class Asset(CompanyOwned):
         ordering = ["asset_tag"]
         constraints = [
             models.UniqueConstraint(fields=["company", "asset_tag"], name="asset_tag_per_company")
+        ]
+        indexes = [
+            models.Index(
+                fields=["product"], condition=Q(product__isnull=False), name="asset_by_product"
+            )
         ]
 
     def __str__(self) -> str:
@@ -122,6 +137,17 @@ class Employee(CompanyOwned):
         return f"{self.employee_code} - {self.full_name}"
 
 
+def one_holder(name: str) -> models.CheckConstraint:
+    """An item is with, or kept for, either an employee or a customer who rents it.
+
+    Both use the same tables, so the rules that PostgreSQL enforces cover both. An item can't
+    be with an employee and a customer at the same time, whatever the code does.
+    """
+    staff = Q(employee__isnull=False, rental__isnull=True)
+    customer = Q(employee__isnull=True, rental__isnull=False)
+    return models.CheckConstraint(condition=staff | customer, name=name)
+
+
 class CheckOut(CompanyOwned):
     asset = models.ForeignKey(
         Asset, on_delete=models.PROTECT, related_name="checkouts", db_constraint=False
@@ -130,6 +156,15 @@ class CheckOut(CompanyOwned):
     employee = models.ForeignKey(
         Employee,
         on_delete=models.PROTECT,
+        null=True,
+        related_name="checkouts",
+        db_index=False,
+        db_constraint=False,
+    )
+    rental = models.ForeignKey(
+        "rentals.Rental",
+        on_delete=models.PROTECT,
+        null=True,
         related_name="checkouts",
         db_index=False,
         db_constraint=False,
@@ -154,6 +189,7 @@ class CheckOut(CompanyOwned):
                 condition=Q(returned_at__isnull=True) | Q(returned_at__gte=F("checked_out_at")),
                 name="checkout_returned_after_start",
             ),
+            one_holder("checkout_has_one_holder"),
         ]
         indexes = [
             models.Index(
@@ -173,10 +209,19 @@ class CheckOut(CompanyOwned):
                 condition=Q(returned_at__isnull=True),
                 name="checkout_open_by_employee",
             ),
+            models.Index(
+                fields=["rental"], condition=Q(rental__isnull=False), name="checkout_by_rental"
+            ),
         ]
 
     def __str__(self) -> str:
         return f"Check-out #{self.pk}"
+
+    @property
+    def holder_name(self) -> str:
+        if self.employee:
+            return self.employee.full_name
+        return self.rental.customer.full_name if self.rental else ""
 
 
 class ReservationQuerySet(models.QuerySet["Reservation"]):
@@ -205,6 +250,15 @@ class Reservation(CompanyOwned):
     employee = models.ForeignKey(
         Employee,
         on_delete=models.PROTECT,
+        null=True,
+        related_name="reservations",
+        db_index=False,
+        db_constraint=False,
+    )
+    rental = models.ForeignKey(
+        "rentals.Rental",
+        on_delete=models.PROTECT,
+        null=True,
         related_name="reservations",
         db_index=False,
         db_constraint=False,
@@ -238,16 +292,23 @@ class Reservation(CompanyOwned):
                     (TimeRange("starts_at", "ends_at", RangeBoundary()), RangeOperators.OVERLAPS),
                 ],
                 condition=Q(status="ACTIVE"),
+                # Checked at the end of each statement instead of after each row, so that one
+                # statement can swap the items of two bookings.
+                deferrable=models.Deferrable.IMMEDIATE,
             ),
             models.CheckConstraint(
                 condition=Q(ends_at__gt=F("starts_at")), name="reservation_ends_after_start"
             ),
+            one_holder("reservation_has_one_holder"),
         ]
         indexes = [
             models.Index(fields=["employee", "starts_at"], name="reservation_by_employee"),
             models.Index(fields=["company", "starts_at", "id"], name="reservation_by_company"),
             models.Index(
                 fields=["starts_at"], condition=Q(status="ACTIVE"), name="reservation_active"
+            ),
+            models.Index(
+                fields=["rental"], condition=Q(rental__isnull=False), name="reservation_by_rental"
             ),
         ]
 

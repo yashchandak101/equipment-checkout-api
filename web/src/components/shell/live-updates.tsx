@@ -57,7 +57,15 @@ export function apply(board: Schemas["Board"], messages: LiveMessage[]): Schemas
       return item;
     }
     // The message doesn't say who took it. That arrives with the reload.
-    return { ...item, status, checkout_id: null, holder: null, due_at: null, is_mine: false };
+    return {
+      ...item,
+      status,
+      checkout_id: null,
+      holder: null,
+      due_at: null,
+      is_mine: false,
+      is_rented: false,
+    };
   });
   return { ...board, items };
 }

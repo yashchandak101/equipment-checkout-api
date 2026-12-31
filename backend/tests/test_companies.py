@@ -20,6 +20,9 @@ from companies.tenancy import Scope, for_all_companies, for_company
 from core.models import Asset, CheckOut, Employee, Location
 from events.models import Event, WebhookDelivery, WebhookEndpoint
 from events.services import new_event, record
+from money import books
+from money.models import Account, Entry, Mismatch, Payout
+from rentals.models import Customer, Product, Rental, RentalLine
 
 from .factories import (
     PASSWORD,
@@ -60,7 +63,55 @@ def rival():
             "ends_at": in_days(6).isoformat(),
         },
     )
+    product = Product.objects.create(
+        company=company,
+        name="Secret camera",
+        slug="secret-camera",
+        category=asset.category,
+        daily_price=100_00,
+    )
+    customer = Customer.objects.create(company=company, full_name="Secret customer", state="23")
+    rental = Rental.objects.create(
+        company=company,
+        reference="SECRET7",
+        customer=customer,
+        first_day=in_days(1).date(),
+        last_day=in_days(2).date(),
+        starts_at=in_days(1),
+        ends_at=in_days(2),
+        rent=200_00,
+        deposit=0,
+        request_key="secret",
+        held_until=in_days(1),
+    )
+    RentalLine.objects.create(
+        company=company,
+        rental=rental,
+        product=product,
+        quantity=1,
+        daily_price=100_00,
+        rent=200_00,
+        deposit=0,
+    )
+    books.record(
+        company.pk,
+        Entry.Kind.PAID,
+        "secret",
+        {Account.BANK: 1, Account.RENT: -1},
+        rental_id=rental.pk,
+    )
+    Payout.objects.create(
+        company=company,
+        provider="razorpay",
+        payout_number="secret-payout",
+        amount=1,
+        charges=0,
+        paid_on=in_days(0).date(),
+    )
+    mismatch = Mismatch.objects.create(company=company, kind="UNKNOWN_HERE", number="secret")
     return {
+        "product": product,
+        "mismatch": mismatch,
         "company": company,
         "owner": owner,
         "asset": asset,
@@ -87,6 +138,12 @@ LISTS = [
     "webhooks/",
     "webhook-deliveries/",
     "api-keys/",
+    "products/",
+    "rentals/",
+    "rentals/?search=secret",
+    "money/entries/",
+    "money/payouts/",
+    "money/mismatches/",
 ]
 
 
@@ -115,6 +172,14 @@ RECORDS = [
     ("get", "webhook-deliveries/{delivery}/"),
     ("post", "webhook-deliveries/{delivery}/retry/"),
     ("delete", "api-keys/{api_key}/"),
+    ("get", "products/{product}/"),
+    ("patch", "products/{product}/"),
+    ("put", "products/{product}/items/"),
+    ("get", "rentals/SECRET7/"),
+    ("post", "rentals/SECRET7/hand-over/"),
+    ("post", "rentals/SECRET7/cancel/"),
+    ("post", "rentals/SECRET7/close/"),
+    ("post", "money/mismatches/{mismatch}/solve/"),
 ]
 NO_UUID = "00000000-0000-0000-0000-000000000000"
 
@@ -168,6 +233,8 @@ class TestTheApi:
             endpoint=rival["endpoint"].pk,
             delivery=rival["delivery"].pk,
             api_key=rival["api_key"].pk,
+            product=rival["product"].pk,
+            mismatch=rival["mismatch"].pk,
         )
         url = f"/api/v1/{path}"
 
@@ -199,6 +266,9 @@ class TestTheApi:
             "asset-import",
             "photo-upload",
             "phone-link",
+            "my-shop",
+            "money",
+            "payment-account",
         }
         no_company_yet = {
             "sign-up",
@@ -209,6 +279,20 @@ class TestTheApi:
             "invitation-accept",
             "phone-link-claim",
         }
+        # These are for customers. The address says which company, or a secret link does.
+        open_to_everyone = {
+            "shop",
+            "shop-products",
+            "shop-product",
+            "shop-quote",
+            "shop-rent",
+            "rental-link",
+            "rental-link-pay",
+            "rental-link-paid",
+            "rental-link-cancel",
+            "payment-webhook",
+            "practice-bank",
+        }
         not_about_data = {"health-live", "health-ready", "schema", "docs"}
         listed = [path.partition("?")[0] for path in LISTS]
         records = [
@@ -218,6 +302,7 @@ class TestTheApi:
         covered = {resolve(f"/api/v1/{path}").view_name for path in listed + records}
 
         reasons = own_tests | only_about_the_caller | no_company_yet | not_about_data
+        reasons |= open_to_everyone
         assert covered.isdisjoint(reasons)
         assert covered | reasons == set(api_addresses(get_resolver().url_patterns))
 

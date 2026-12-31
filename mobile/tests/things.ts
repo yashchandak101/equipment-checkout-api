@@ -14,6 +14,7 @@ export function item(changes: Partial<Item> = {}): Item {
     checkout_id: null,
     due_at: null,
     is_mine: false,
+    is_rented: false,
     holder: null,
     ...changes,
   };

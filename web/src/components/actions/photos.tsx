@@ -5,6 +5,7 @@ import { useState } from "react";
 import { queries, rowsOf, type Schemas } from "@/api/queries";
 import { useHere, useNow } from "@/components/shell/context";
 import { Dialog } from "@/components/ui/dialog";
+import { holderOf } from "@/lib/holders";
 import { dateTime } from "@/lib/time";
 
 type Shown = { photo: Schemas["Photo"]; checkOut: Schemas["CheckOut"] };
@@ -27,8 +28,8 @@ export function ItemPhotos({ tag }: { tag: string }) {
   }
   const caption = ({ photo, checkOut }: Shown) =>
     photo.moment === "TAKEN"
-      ? `Taken by ${checkOut.employee_name}, ${dateTime(checkOut.checked_out_at, timeZone, now)}`
-      : `Returned by ${checkOut.employee_name}, ${dateTime(checkOut.returned_at ?? now, timeZone, now)}`;
+      ? `Taken by ${holderOf(checkOut)}, ${dateTime(checkOut.checked_out_at, timeZone, now)}`
+      : `Returned by ${holderOf(checkOut)}, ${dateTime(checkOut.returned_at ?? now, timeZone, now)}`;
 
   return (
     <section>

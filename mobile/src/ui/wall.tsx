@@ -91,6 +91,9 @@ function tagFor(item: Item, place: Place): string {
   if (item.is_mine) {
     return "You";
   }
+  if (item.is_rented) {
+    return "Rent";
+  }
   const names = (item.holder ?? "Out").split(" ");
   return names.length > 1 ? `${names[0]?.[0]}${names.at(-1)?.[0]}` : (names[0] ?? "Out");
 }

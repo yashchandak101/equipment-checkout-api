@@ -2,6 +2,7 @@ from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from companies.access import access_of
+from companies.roles import Can
 from photos.serializers import PhotoIds, PhotoSerializer
 
 from .models import Asset, Category, CheckOut, Location, Reservation
@@ -31,11 +32,45 @@ class LocationSerializer(serializers.ModelSerializer):
         fields = ["id", "name", "address"]
 
 
+# Colleagues are no secret. A customer's name is only for those who deal with customers.
+A_CUSTOMER = "A customer"
+
+
 class CurrentHolderSerializer(serializers.Serializer):
     checkout_id = serializers.IntegerField(source="id")
-    employee_code = serializers.CharField(source="employee.employee_code")
-    full_name = serializers.CharField(source="employee.full_name")
+    employee_code = serializers.CharField(
+        source="employee.employee_code", default=None, allow_null=True
+    )
+    full_name = serializers.SerializerMethodField()
+    is_customer = serializers.SerializerMethodField(help_text="It's rented out.")
     due_at = serializers.DateTimeField()
+
+    def get_full_name(self, checkout: CheckOut) -> str:
+        may_know = checkout.employee or self.context["access"].can(Can.MANAGE_RENTALS)
+        return checkout.holder_name if may_know else A_CUSTOMER
+
+    def get_is_customer(self, checkout: CheckOut) -> bool:
+        return checkout.rental_id is not None
+
+
+class HolderFields(serializers.Serializer):
+    """Who has something, or who booked it: an employee, or a customer who rents it."""
+
+    employee_code = serializers.CharField(
+        source="employee.employee_code", default=None, allow_null=True
+    )
+    employee_name = serializers.CharField(
+        source="employee.full_name", default=None, allow_null=True
+    )
+    rental = serializers.CharField(
+        source="rental.reference",
+        default=None,
+        allow_null=True,
+        help_text="Set when a customer rents it. Then the employee is empty.",
+    )
+    customer_name = serializers.CharField(
+        source="rental.customer.full_name", default=None, allow_null=True
+    )
 
 
 class AssetSerializer(serializers.ModelSerializer):
@@ -72,8 +107,10 @@ class AssetDetailSerializer(AssetSerializer):
     def get_current_holder(self, asset: Asset) -> dict[str, object] | None:
         if asset.status != Asset.Status.CHECKED_OUT:
             return None
-        checkout = asset.checkouts.filter(returned_at=None).select_related("employee").first()
-        return CurrentHolderSerializer(checkout).data if checkout else None
+        checkouts = asset.checkouts.select_related("employee", "rental__customer")
+        checkout = checkouts.filter(returned_at=None).first()
+        context = {"access": access_of(self.context["request"])}
+        return CurrentHolderSerializer(checkout, context=context).data if checkout else None
 
 
 class BusyPeriodSerializer(serializers.Serializer):
@@ -105,11 +142,9 @@ class ReturnInput(serializers.Serializer):
     photos = PhotoIds()
 
 
-class CheckOutSerializer(serializers.ModelSerializer):
+class CheckOutSerializer(HolderFields, serializers.ModelSerializer):
     asset_tag = serializers.CharField(source="asset.asset_tag")
     asset_name = serializers.CharField(source="asset.name")
-    employee_code = serializers.CharField(source="employee.employee_code")
-    employee_name = serializers.CharField(source="employee.full_name")
     photos = PhotoSerializer(many=True, read_only=True)
 
     class Meta:
@@ -121,6 +156,8 @@ class CheckOutSerializer(serializers.ModelSerializer):
             "asset_name",
             "employee_code",
             "employee_name",
+            "rental",
+            "customer_name",
             "checked_out_at",
             "due_at",
             "returned_at",
@@ -139,11 +176,9 @@ class ReservationInput(serializers.Serializer):
     ends_at = serializers.DateTimeField()
 
 
-class ReservationSerializer(serializers.ModelSerializer):
+class ReservationSerializer(HolderFields, serializers.ModelSerializer):
     asset_tag = serializers.CharField(source="asset.asset_tag")
     asset_name = serializers.CharField(source="asset.name")
-    employee_code = serializers.CharField(source="employee.employee_code")
-    employee_name = serializers.CharField(source="employee.full_name")
 
     class Meta:
         model = Reservation
@@ -154,6 +189,8 @@ class ReservationSerializer(serializers.ModelSerializer):
             "asset_name",
             "employee_code",
             "employee_name",
+            "rental",
+            "customer_name",
             "starts_at",
             "ends_at",
             "status",
@@ -187,6 +224,7 @@ class BoardItemSerializer(serializers.Serializer):
     due_at = serializers.DateTimeField(allow_null=True)
     checkout_id = serializers.IntegerField(allow_null=True, help_text="For returning it.")
     is_mine = serializers.BooleanField(help_text="You have it.")
+    is_rented = serializers.BooleanField(help_text="A customer has it.")
     holder = serializers.CharField(allow_null=True, help_text="Who has it.")
 
 
@@ -204,13 +242,11 @@ class EmployeeSummarySerializer(serializers.Serializer):
     mean_hold_duration_days = serializers.FloatField(allow_null=True)
 
 
-class OverdueRowSerializer(serializers.Serializer):
+class OverdueRowSerializer(HolderFields):
     checkout_id = serializers.IntegerField(source="id")
     asset_id = serializers.IntegerField()
     asset_tag = serializers.CharField(source="asset.asset_tag")
     asset_name = serializers.CharField(source="asset.name")
-    employee_code = serializers.CharField(source="employee.employee_code")
-    employee_name = serializers.CharField(source="employee.full_name")
     due_at = serializers.DateTimeField()
     days_overdue = serializers.SerializerMethodField()
 

@@ -3,6 +3,7 @@
 boto3
 celery[redis]
 channels
+cryptography
 Django
 django-filter
 djangorestframework

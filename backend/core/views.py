@@ -26,6 +26,7 @@ from .access import employee_code_for, visible_to
 from .exceptions import NotFound, StillInUse
 from .models import Asset, Category, CheckOut, Employee, Location, Reservation
 from .serializers import (
+    A_CUSTOMER,
     AssetDetailSerializer,
     AssetSerializer,
     BoardSerializer,
@@ -191,7 +192,7 @@ class CheckOutFilter(django_filters.FilterSet):
 class CheckOutViewSet(CompanyScoped, viewsets.ReadOnlyModelViewSet[CheckOut]):
     # The lists here load a page first, and then its items and people. With a join, PostgreSQL
     # can misjudge how many rows match, and then it reads all of them to show twenty.
-    queryset = CheckOut.objects.prefetch_related("asset", "employee", "photos")
+    queryset = CheckOut.objects.prefetch_related("asset", "employee", "rental__customer", "photos")
     serializer_class = CheckOutSerializer
     filterset_class = CheckOutFilter
     pagination_class = CursorPages
@@ -254,7 +255,7 @@ class ReservationFilter(django_filters.FilterSet):
 
 
 class ReservationViewSet(CompanyScoped, viewsets.ReadOnlyModelViewSet[Reservation]):
-    queryset = Reservation.objects.prefetch_related("asset", "employee")
+    queryset = Reservation.objects.prefetch_related("asset", "employee", "rental__customer")
     serializer_class = ReservationSerializer
     filterset_class = ReservationFilter
     pagination_class = CursorPages
@@ -337,12 +338,17 @@ class BoardView(APIView):
             # it before, and who booked it, is only for managers.
             holder_id=Subquery(still_out.values("employee")[:1]),
             holder=Subquery(still_out.values("employee__full_name")[:1]),
+            renter=Subquery(still_out.values("rental__customer__full_name")[:1]),
         ).order_by("category__name", "asset_tag")
         fields = ["id", "asset_tag", "label_code", "name", "category__slug", "status"]
-        out = ["checkout_id", "due_at", "holder", "holder_id"]
+        out = ["checkout_id", "due_at", "holder", "holder_id", "renter"]
         found = list(items.values(*fields, *out)[: self.MOST_ITEMS])
+        knows_customers = access.can(Can.MANAGE_RENTALS)
         for item in found:
             item["is_mine"] = item["holder_id"] == access.person.pk
+            item["is_rented"] = item["renter"] is not None
+            if item["is_rented"]:
+                item["holder"] = item["renter"] if knows_customers else A_CUSTOMER
         board = {
             "categories": Category.objects.filter(company_id=access.company_id),
             "items": found,
@@ -388,7 +394,7 @@ class EmployeeSummaryView(APIView):
 class OverdueReportView(CompanyScoped, generics.ListAPIView[CheckOut]):
     """Open check-outs past their due date, longest overdue first. Managers only."""
 
-    queryset = CheckOut.objects.prefetch_related("asset", "employee")
+    queryset = CheckOut.objects.prefetch_related("asset", "employee", "rental__customer")
     permission_classes = [requires(Can.VIEW_REPORTS)]
     serializer_class = OverdueRowSerializer
     pagination_class = CursorPages

@@ -116,6 +116,7 @@ it("moves an item on the board as soon as the message arrives", () => {
     due_at: "2026-06-10T12:00:00Z",
     holder: "Asha Mehta",
     is_mine: true,
+    is_rented: false,
   } as const;
   const board: Schemas["Board"] = { categories: [], items: [item, { ...item, id: 8 }], total: 2 };
 

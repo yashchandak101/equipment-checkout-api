@@ -22,6 +22,8 @@ botocore==1.45.11
     #   s3transfer
 celery==5.7.0
     # via -r requirements.in
+cffi==2.1.1
+    # via cryptography
 channels==4.3.2
     # via -r requirements.in
 click==8.5.1
@@ -37,6 +39,8 @@ click-plugins==1.1.1.2
     # via celery
 click-repl==0.4.1
     # via celery
+cryptography==51.0.1
+    # via -r requirements.in
 django==6.1.4
     # via
     #   -r requirements.in
@@ -98,6 +102,8 @@ psycopg-binary==3.3.11
     # via psycopg
 psycopg-pool==3.3.4
     # via psycopg
+pycparser==3.12
+    # via cffi
 pyjwt==2.15.1
     # via djangorestframework-simplejwt
 python-dateutil==2.9.0.post0

@@ -16,7 +16,7 @@ export function sentenceFor(
   const data = (event.data ?? {}) as Record<string, unknown>;
   const person = text(data.full_name) || text(data.employee_code);
   // Managers act for other people. Then it matters who has the item, not only who clicked.
-  const holder = text(data.employee_name);
+  const holder = text(data.employee_name) || (data.rental ? "a customer" : "");
   const forWhom = holder && holder !== event.actor ? holder : "";
   switch (event.type) {
     case "checkout.created":
@@ -26,7 +26,7 @@ export function sentenceFor(
       return data.asset_status === "MAINTENANCE" ? `${returned}, and it needs repair` : returned;
     }
     case "checkout.overdue":
-      return `${capital(item)} is late${holder && `. ${holder} has it`}`;
+      return `${capital(item)} is late${holder && `. ${capital(holder)} has it`}`;
     case "reservation.created":
       return `booked ${item}${forWhom && ` for ${forWhom}`}`;
     case "reservation.cancelled":
@@ -42,6 +42,18 @@ export function sentenceFor(
     case "assets.imported": {
       const count = Number(data.assets ?? 0);
       return `imported ${count} ${count === 1 ? "item" : "items"} from a file`;
+    }
+    case "rental.confirmed":
+      return `${text(data.customer_name)} paid for rental ${text(data.reference)}`;
+    case "rental.handed_over":
+      return `handed rental ${text(data.reference)} over to ${text(data.customer_name)}`;
+    case "rental.returned":
+      return `Everything from rental ${text(data.reference)} is back`;
+    case "rental.closed":
+      return `closed rental ${text(data.reference)}`;
+    case "rental.cancelled": {
+      const which = `rental ${text(data.reference)}`;
+      return event.actor ? `cancelled ${which}` : `${text(data.customer_name)} cancelled ${which}`;
     }
     case "company.created":
       return "created the company";
@@ -71,6 +83,11 @@ export const EVENT_NAMES: Record<Event["type"], string> = {
   "asset.added": "Item added",
   "asset.changed": "Item changed",
   "assets.imported": "Items imported",
+  "rental.confirmed": "Rental paid",
+  "rental.handed_over": "Rental picked up",
+  "rental.returned": "Rental back",
+  "rental.closed": "Rental closed",
+  "rental.cancelled": "Rental cancelled",
   "company.created": "Company created",
   "person.added": "Person added",
   "person.invited": "Person invited",

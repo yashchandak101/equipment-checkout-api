@@ -45,7 +45,7 @@ export function ItemScreen({ id }: { id: number }) {
           style={{ "--peg": "5.5rem" } as React.CSSProperties}
         >
           <Peg shape={category?.shape ?? "case"} state={pegState(item, now)}>
-            {item.current_holder ? initials(item.current_holder.full_name) : "Fix"}
+            {tagFor(item)}
           </Peg>
         </div>
         <div className="min-w-0 grow">
@@ -139,6 +139,13 @@ function Whereabouts({ item }: { item: Asset }) {
 }
 
 /** The one button that fits what's going on with the item. */
+function tagFor({ current_holder }: Asset): string {
+  if (!current_holder) {
+    return "Fix";
+  }
+  return current_holder.is_customer ? "Rent" : initials(current_holder.full_name);
+}
+
 function NextStep({ item, onCheckOut }: { item: Asset; onCheckOut: () => void }) {
   const { me, can } = useHere();
   const [isReturning, setIsReturning] = useState(false);

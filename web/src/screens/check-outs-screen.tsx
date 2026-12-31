@@ -19,6 +19,7 @@ import {
   PageHeader,
   Waiting,
 } from "@/components/ui/page";
+import { holderOf } from "@/lib/holders";
 import { dateTime } from "@/lib/time";
 import { filtersFor, isView, VIEWS, type View } from "./check-out-views";
 
@@ -73,14 +74,12 @@ export function CheckOutsScreen() {
                 <td className={cell}>
                   <ItemLink item={row} />
                   <span className="block">{row.asset_name}</span>
-                  {seesAll && (
-                    <span className="block text-soft md:hidden">{row.employee_name}</span>
-                  )}
+                  {seesAll && <span className="block text-soft md:hidden">{holderOf(row)}</span>}
                   {row.condition_note && (
                     <span className="block text-xs text-soft">{row.condition_note}</span>
                   )}
                 </td>
-                {seesAll && <td className={`${cell} max-md:hidden`}>{row.employee_name}</td>}
+                {seesAll && <td className={`${cell} max-md:hidden`}>{holderOf(row)}</td>}
                 <td className={`${cell} figures max-lg:hidden`}>
                   {dateTime(row.checked_out_at, timeZone, now)}
                 </td>

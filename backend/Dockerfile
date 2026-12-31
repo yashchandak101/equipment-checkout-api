@@ -8,7 +8,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
 # These keys are only used to start Django for this one command.
-RUN DJANGO_SECRET_KEY=build WEBHOOK_SIGNING_KEY=build EMAIL_HOST=build PHOTOS_BUCKET=build \
+RUN DJANGO_SECRET_KEY=build WEBHOOK_SIGNING_KEY=build EMAIL_HOST=build PHOTOS_BUCKET=build SECRETS_KEYS=build \
     python manage.py collectstatic --noinput
 
 RUN useradd --create-home --uid 1000 app

@@ -32,6 +32,9 @@ function tagText(item: Item, state: PegState): string {
   if (item.is_mine) {
     return "You";
   }
+  if (item.is_rented) {
+    return "Rent";
+  }
   return item.holder ? initials(item.holder) : "Out";
 }
 

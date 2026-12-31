@@ -12,6 +12,7 @@ import { Board, Legend, stateOf } from "@/components/board/board";
 import { useHere, useNow } from "@/components/shell/context";
 import { Button } from "@/components/ui/button";
 import { DueText, ItemLink, PageHeader } from "@/components/ui/page";
+import { holderOf } from "@/lib/holders";
 import { dateTime } from "@/lib/time";
 
 export function BoardScreen() {
@@ -155,7 +156,7 @@ function Outstanding({ showsWho, more, ...list }: OutstandingProps) {
           <>
             <div className="min-w-0">
               <ItemLink item={row} />{" "}
-              <span className="text-soft">{showsWho ? row.employee_name : row.asset_name}</span>
+              <span className="text-soft">{showsWho ? holderOf(row) : row.asset_name}</span>
               <DueText dueAt={row.due_at} now={now} />
             </div>
             <Button size="small" onClick={() => setReturning(row)}>
@@ -178,7 +179,7 @@ function NextBookings() {
       {(row) => (
         <>
           <div className="min-w-0">
-            <ItemLink item={row} /> <span className="text-soft">{row.employee_name}</span>
+            <ItemLink item={row} /> <span className="text-soft">{holderOf(row)}</span>
           </div>
           <span className="figures shrink-0 text-soft">
             {dateTime(row.starts_at, timeZone, now)}

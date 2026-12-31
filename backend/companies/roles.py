@@ -20,6 +20,7 @@ class Can(models.TextChoices):
     MANAGE_ASSETS = "manage_assets", "Add, change and import equipment"
     MANAGE_PEOPLE = "manage_people", "Add people and invite them"
     VIEW_REPORTS = "view_reports", "See reports and history for the whole company"
+    MANAGE_RENTALS = "manage_rentals", "Rent to customers, and see payments"
     MANAGE_WEBHOOKS = "manage_webhooks", "Send events to other systems"
     MANAGE_COMPANY = "manage_company", "Change roles, API keys and company settings"
 

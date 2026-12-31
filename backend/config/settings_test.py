@@ -6,6 +6,7 @@ os.environ.setdefault("DJANGO_SECRET_KEY", "test-key-that-is-only-used-by-the-te
 os.environ.setdefault("WEBHOOK_SIGNING_KEY", "test-webhook-signing-key")
 os.environ.setdefault("EMAIL_HOST", "mail.invalid")  # Tests never send real emails.
 os.environ.setdefault("PHOTOS_BUCKET", "kitroom-tests")
+os.environ.setdefault("SECRETS_KEYS", "b25seS1mb3ItdGVzdHMtMzItYnl0ZXMtbG9uZy0tLS0=")
 # The race tests open one connection per thread.
 os.environ.setdefault("POSTGRES_POOL_SIZE", "40")
 

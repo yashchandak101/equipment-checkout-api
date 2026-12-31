@@ -22,6 +22,7 @@ function item(changes: Partial<Item>): Item {
     due_at: null,
     holder: null,
     is_mine: false,
+    is_rented: false,
   } as const;
   return { ...base, ...here, ...changes };
 }

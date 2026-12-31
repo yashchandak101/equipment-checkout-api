@@ -23,6 +23,11 @@ class InvalidPeriod(DomainError):
     code = "invalid_period"
 
 
+class BelongsToRental(DomainError):
+    code = "belongs_to_rental"
+    message = "A customer has rented this item. Cancel the rental instead."
+
+
 class TooLongAgo(DomainError):
     status = HTTPStatus.BAD_REQUEST
     code = "too_long_ago"

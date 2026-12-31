@@ -8,6 +8,7 @@ import random
 import threading
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 
 import pytest
 from django.db import IntegrityError, connections
@@ -16,6 +17,9 @@ from common.errors import DomainError
 from companies.tenancy import for_all_companies
 from core import services
 from core.models import Asset, CheckOut, Reservation
+from money.models import Entry, Payment, Refund
+from rentals import services as rentals
+from rentals.models import Rental, shop_of
 
 from .factories import (
     ITEMS_PER_PERSON,
@@ -26,6 +30,15 @@ from .factories import (
     make_checkout,
     make_employee,
     make_member,
+)
+from .test_rentals import (
+    hold,
+    link,
+    make_product,
+    paid_rental,
+    rent,
+    rental_of,
+    tags_of,
 )
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -186,3 +199,89 @@ def test_a_storm_of_random_actions_leaves_consistent_data():
     for employee in employees:
         still_out = CheckOut.objects.filter(employee=employee, returned_at=None).count()
         assert still_out <= ITEMS_PER_PERSON
+
+
+class TestRenting:
+    """Customers who press the button in the same second."""
+
+    @pytest.fixture
+    def camera(self, settings):
+        settings.PRACTICE_PAYMENTS = True
+        shop = shop_of(home())
+        shop.is_open = True
+        shop.save()
+        product = make_product(items=3)
+        # Sixteen customers behind one address is a lot, but this isn't about that limit.
+        settings.REST_FRAMEWORK = settings.REST_FRAMEWORK | {"DEFAULT_THROTTLE_CLASSES": []}
+        return product
+
+    def test_three_cameras_go_to_three_customers(self, camera):
+        answers = all_at_once(
+            [partial(rent, camera, email=f"{number}@example.com") for number in range(16)]
+        )
+        codes = Counter(a.status_code for a in answers)
+        assert codes == {201: 3, 409: 13}
+        assert Reservation.objects.active().count() == 3
+
+    def test_two_tabs_with_the_same_key_make_one_rental(self, camera):
+        answers = all_at_once([partial(rent, camera, key="the-same-key")] * 8)
+        assert {a.status_code for a in answers} == {201}
+        assert len({a.json()["token"] for a in answers}) == 1
+
+    def test_a_payment_counts_once_however_many_say_so(self, camera):
+        token = hold(camera)
+        api(None).post(link(token, "pay/"))
+        payment = Payment.objects.get()
+        all_at_once([partial(rentals.payment_arrived, payment, "pay_1")] * 12)
+        assert Entry.objects.filter(kind="PAID").count() == 1
+        assert rental_of(token).status == "CONFIRMED"
+        assert not Refund.objects.exists()
+
+    def test_cancelling_and_paying_at_once_never_keeps_the_money(self, camera):
+        for number in range(6):
+            token = hold(camera, email=f"{number}@example.com")
+            api(None).post(link(token, "pay/"))
+            rental = rental_of(token)
+            payment = rental.payments.get()
+            all_at_once(
+                [
+                    partial(rentals.payment_arrived, payment, f"pay_{number}"),
+                    partial(rentals.cancel, rental.pk),
+                ]
+            )
+            payment.refresh_from_db()
+            assert rental_of(token).status == "CANCELLED"
+            assert payment.refunded == payment.amount
+
+    def test_two_people_at_the_counter(self, camera):
+        """They hand each other's cameras over, at the same moment."""
+        pair = [paid_rental(camera, email=f"{n}@example.com") for n in range(2)]
+        [[one], [other]] = [tags_of(rental) for rental in pair]
+        actor = make_employee()
+        all_at_once(
+            [
+                partial(rentals.hand_over, pair[0].pk, [other], actor=actor),
+                partial(rentals.hand_over, pair[1].pk, [one], actor=actor),
+            ]
+        )
+        assert Rental.objects.filter(status="OUT").count() == 2
+        assert CheckOut.objects.filter(returned_at=None).count() == 2
+
+    def test_an_employee_and_a_customer_want_the_last_one(self, camera):
+        hold(camera, quantity=2)
+        [left] = camera.items.exclude(
+            pk__in=Reservation.objects.active().values_list("asset", flat=True)
+        )
+        member = make_member()
+        booking = {
+            "asset_tag": left.asset_tag,
+            "starts_at": in_days(1).isoformat(),
+            "ends_at": in_days(2).isoformat(),
+        }
+        answers = all_at_once(
+            [
+                partial(rent, camera, email="b@example.com"),
+                lambda: api(member).post("/api/v1/reservations/", booking),
+            ]
+        )
+        assert sorted(a.status_code for a in answers) == [201, 409]

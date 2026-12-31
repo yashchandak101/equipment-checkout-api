@@ -48,6 +48,10 @@ certifi==2026.11.20
     #   geventhttpclient
     #   locust
     #   requests
+cffi==2.1.1
+    # via
+    #   -r requirements.txt
+    #   cryptography
 channels==4.3.2
     # via -r requirements.txt
 charset-normalizer==3.5.3
@@ -77,6 +81,8 @@ configargparse==1.10.2
     # via locust
 coverage==7.18.1
     # via pytest-cov
+cryptography==51.0.1
+    # via -r requirements.txt
 django==6.1.4
     # via
     #   -r requirements.txt
@@ -225,6 +231,10 @@ psycopg-binary==3.3.11
     # via -r requirements.txt
 psycopg-pool==3.3.4
     # via -r requirements.txt
+pycparser==3.12
+    # via
+    #   -r requirements.txt
+    #   cffi
 pygments==2.21.1
     # via pytest
 pyjwt==2.15.1
