@@ -35,23 +35,7 @@ jobs:
       - run: sleep 300
       - name: How much memory it takes
         run: docker stats --no-stream --format '{{.MemUsage}} {{.Name}}' | sort --human-numeric-sort --reverse
-      - name: Pictures for the README
-        if: matrix.part == 'kafka'
-        working-directory: web
-        run: |
-          npm ci --silent
-          for minutes in 2 5 12; do
-            (
-              sleep $((minutes * 60 + 10)); mkdir -p /tmp/at-$minutes; node dashboards.mjs /tmp/at-$minutes
-              for picture in promises tracking; do
-                mv /tmp/at-$minutes/dashboard-$picture.jpg /tmp/$picture-$minutes.jpg
-                echo "PICTURE /tmp/$picture-$minutes.jpg"; base64 -w 4000 /tmp/$picture-$minutes.jpg
-              done
-            ) > /tmp/pictures-$minutes.txt 2>&1 &
-          done
       - run: python3 deploy/drills/drill.py ${{ matrix.part }}
-      - if: always() && matrix.part == 'kafka'
-        run: cat /tmp/pictures-*.txt
       - if: failure()
         run: |
           docker compose --env-file full.env ps --all
@@ -83,7 +67,7 @@ jobs:
       - name: How quickly the readers catch up
         run: |
           total() { docker compose exec kafka /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server kafka:9092 --topic positions.v1 | awk -F: '{sum += $3} END {print sum}'; }
-          behind() { docker compose exec kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server kafka:9092 --describe --group "kitroom-$1" 2> /dev/null | awk '$6 ~ /^[0-9]+$/ {sum += $6; n += 1} END {print n ? sum : -1}'; }
+          behind() { docker compose exec kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server kafka:9092 --describe --group "kitroom-$1" 2> /dev/null | awk '$5 ~ /^[0-9]+$/ {sum += $5 - ($4 == "-" ? 0 : $4)} END {print sum}'; }
           echo "$(total) reports are waiting"
           for reader in map history; do
             docker compose up --detach --no-deps "positions-$reader"

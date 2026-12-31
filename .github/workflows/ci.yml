@@ -240,11 +240,6 @@ jobs:
         run: python3 deploy/monitoring/check_dashboards.py
       - name: One request can be followed through all programs
         run: python3 deploy/monitoring/check_traces.py
-      - name: What the dashboards look like
-        run: |
-          mkdir -p test-results && node dashboards.mjs test-results
-          for picture in test-results/dashboard-*.jpg; do echo "PICTURE $picture"; base64 -w 4000 "$picture"; done
-        working-directory: web
       - uses: actions/download-artifact@v8
         with:
           name: phone-app-for-browsers

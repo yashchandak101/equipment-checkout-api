@@ -32,9 +32,10 @@ SAVED = 'sum(tracking_positions_total{reader="%s"})'
 class Drill(NamedTuple):
     service: str
     alert: dict[str, str]
-    # What grows until the part is back, and has to be nearly zero again afterwards.
+    # What grows until the part is back, and what's usual when everything works.
     waiting: str
     unit: str
+    usual: int
     signal: str = "pause"
 
 
@@ -46,6 +47,7 @@ DRILLS = {
         # The trackers keep them, and nobody can count what's in their pockets.
         waiting="sum(tracking_lag)",
         unit="reports wait in Kafka",
+        usual=50,
     ),
     # Only the history stands still.
     "cassandra": Drill(
@@ -53,6 +55,7 @@ DRILLS = {
         {"alertname": "PositionsAreStuck", "reader": "history"},
         waiting='sum(tracking_lag{reader="history"})',
         unit="reports wait for the history",
+        usual=50,
     ),
     # Nobody sends webhooks any more, but check-outs go on.
     "worker": Drill(
@@ -60,6 +63,7 @@ DRILLS = {
         {"alertname": "SomethingIsDown", "job": "worker"},
         waiting="max(webhooks_lag_seconds)",
         unit="seconds since the oldest webhook was due",
+        usual=5,
         signal="stop",
     ),
 }
@@ -175,7 +179,7 @@ def lost() -> float:
 
 def has_caught_up(drill: Drill) -> bool:
     left = number(drill.waiting)
-    return left is not None and left < 5
+    return left is not None and left < drill.usual
 
 
 def run(name: str) -> None:

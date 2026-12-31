@@ -45,6 +45,20 @@ With one company and without row-level security, the limit was about 200. So kee
 
 Afterwards, a check of the whole database found every item's status right, and no check-out that mixed two companies.
 
+## Reports from trackers
+
+[A flood](../gateway/examples/flood.rs) of small reports from 20,000 trackers, with one position in each, against one gateway and a real Kafka. All of it ran on one GitHub machine with 4 cores, together with the other 22 programs. These machines aren't all alike: the first number of each pair is from the slower one, and the second from the faster one.
+
+| At the same time | Accepted per second | Half within | 99% within |
+|---:|---:|---:|---:|
+| 64 | 8,600 to 10,400 | 6 to 7 ms | 13 to 21 ms |
+| 256 | 12,300 to 20,100 | 12 to 19 ms | 32 to 52 ms |
+| 1,024 | 10,900 to 17,700 | 54 to 87 ms | 144 to 238 ms |
+
+"Accepted" means that Kafka has it. With 1,024 at the same time, the gateway also told one in seven to try again later, right away, instead of letting everyone wait. The trackers keep these positions and send them again. It used 7 MB of memory.
+
+Ten thousand trackers that report every ten seconds are 1,000 reports a second.
+
 ## Changing a table while it's in use
 
 A script kept writing to the check-out table while a migration added indexes and rules to 2 million rows. Three runs each.

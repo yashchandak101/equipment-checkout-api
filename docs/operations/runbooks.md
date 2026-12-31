@@ -154,6 +154,27 @@ FROM pg_stat_activity WHERE xact_start < now() - interval '5 minutes';
 Our own programs end theirs within seconds. So it's probably a person with a database tool, or a
 backup. Ask before you end it with `pg_terminate_backend(pid)`.
 
+## nobody-gets-in
+
+This one comes from CloudWatch, which asks from outside. So it also rings when the whole cluster is
+away, and Prometheus with it.
+
+**Who notices:** everyone. Nothing opens.
+
+**Where to look:** from the outside in. The first step that fails is the one to repair.
+
+1. `dig +short api.kitroom.example.com`: no answer means that the address is gone. Did someone pay
+   for the domain?
+2. `curl -v https://api.kitroom.example.com/api/v1/health/live/`: an error about the certificate
+   means that AWS couldn't renew it. For that, the record that it asked for has to stay in Route 53.
+3. An error 502 or 503 comes from the load balancer: it has nobody to ask. `kubectl get pods` says
+   why. If a new version can't start, the old one should have gone on. Undo it anyway.
+4. `/health/ready/` says 503, and `/health/live/` says 200: the API runs, but PostgreSQL doesn't
+   answer. Look at the database in RDS. With `size = "large"`, a second copy takes over by itself
+   within a minute or two. Without one, wait until AWS has started it again.
+5. All of that works: then it's between AWS and the people. Ask someone in another network, and look
+   at the [state of AWS](https://health.aws.amazon.com/health/status).
+
 ## the-alarm-works
 
 This one always rings. It goes to a service outside of our own servers that expects it every minute,

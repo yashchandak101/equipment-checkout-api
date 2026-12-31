@@ -9,6 +9,9 @@ Each one gives the problem, the choice and what it costs.
 - **The phone:** [offline first](#12-a-phone-does-things-first-and-tells-the-server-later), [photos](#13-photos-never-pass-through-the-api)
 - **Renting:** [identical items](#14-customers-rent-a-camera-not-camera-3), [the books](#15-every-rupee-is-written-down-twice), [payments](#16-there-are-three-ways-to-hear-about-a-payment), [links](#17-customers-get-a-link-not-an-account)
 - **Searching:** [an index that can't leak](#18-the-search-engine-only-knows-the-order)
+- **Tracking:** [the gateway](#19-the-gateway-has-no-database), [two readers](#20-the-map-and-the-history-read-on-their-own), [old positions](#21-old-positions-are-kept-where-theyre-cheap)
+- **Running it:** [queues](#22-a-refund-doesnt-wait-behind-a-hundred-photos), [who gets called](#23-someone-is-called-for-a-broken-promise-not-for-a-busy-server), [new versions](#24-a-new-version-replaces-the-old-one-without-a-gap), [one server](#25-a-small-company-gets-one-server-and-not-a-small-cluster)
+- **The storeroom:** [a picture that nobody needs](#26-nobody-needs-the-3d-picture)
 
 ## 1. Locks explain, constraints protect
 
@@ -187,11 +190,104 @@ Triggers in PostgreSQL note what changed, in the same transaction. So no code ca
 
 **Cost:** one more server to run, so it's optional. Without it, or while it's down, PostgreSQL searches: no typing mistakes, but no gap either. The same happens when nothing was found and the index is behind, so you always find what you've just added.
 
+## 19. The gateway has no database
+
+**Problem:** ten thousand trackers that report every ten seconds are a thousand requests a second, day and night. The API manages about 185 on two cores, and it would look up a key in PostgreSQL for each of them. A slow database would then also stop the trackers, and they can't wait for long.
+
+**Choice:** a small program of its own, written in Rust, takes positions and does nothing else. The API writes every tracker into a Kafka topic that keeps the newest version of each one. The gateway reads that topic when it starts and then follows it, so it knows all trackers without asking anyone. A tracker that's switched off in the web app is refused a moment later.
+
+It answers "I have it" only once every copy of Kafka has the position. If Kafka doesn't answer, or too many requests wait already, it says "try again later" at once, and the tracker keeps its positions. So the only place where a position can be lost is a tracker with a full memory.
+
+**Cost:** another language, and another program to run. It takes [more than 12,000 reports a second](load-test.md) and 7 MB of memory, so one of them goes a long way. Two run anyway, so that one can be replaced.
+
+## 20. The map and the history read on their own
+
+**Problem:** the map has to follow within seconds. The history only has to be complete. If one program did both, a slow history would hold up the map.
+
+**Choice:** both read the same topic, each at its own pace, as two consumer groups. All positions of one tracker are in the same partition, so they stay in order. A reader says how far it got only after its work is saved. If it dies in between, the next one does the last few again. That's harmless: a pin only moves if the position is newer, and the history has one row for each moment.
+
+An alert needs two positions in a row. Once can be a bad signal between tall buildings.
+
+**Cost:** the positions are read twice. Twelve partitions mean that at most twelve programs can share the work, and changing that number later moves trackers to other partitions.
+
+## 21. Old positions are kept where they're cheap
+
+**Problem:** a thousand rows a second are 31 billion a year, and hardly anyone ever looks at them. In PostgreSQL they'd push everything else out of its memory.
+
+**Choice:** for a few hundred trackers, PostgreSQL is fine. The table has one part for each day. After 90 days, that part is dropped, which takes a moment instead of deleting millions of rows. For thousands, the same positions go to Cassandra. Its table answers exactly one question, "where was this tracker on this day?", and old data disappears by itself. Both have the same interface, and the same tests run on both.
+
+**Cost:** Cassandra can't answer other questions, such as "who was near this place yesterday?". That would need another table, made for that question.
+
+## 22. A refund doesn't wait behind a hundred photos
+
+**Problem:** drawing a photo takes seconds. When someone uploads a hundred of them, everything else in the same queue waits.
+
+**Choice:** there are two queues, one for jobs that people wait for and one for heavy ones. In a cluster, each has workers of its own. Redis can hold the queues, or RabbitMQ, which keeps every job on several disks. But neither is where the truth is. A refund, a webhook or a photo to draw is a row in PostgreSQL, and a schedule looks for forgotten ones every few seconds or minutes. The queue only makes it quicker.
+
+**Cost:** that schedule asks PostgreSQL all the time, mostly for nothing. It uses small indexes that only hold what's due.
+
+## 23. Someone is called for a broken promise, not for a busy server
+
+**Problem:** alerts for "the processor is at 90 percent" ring when nobody notices anything, and stay quiet while every request fails quickly. After a few weeks, nobody listens any more.
+
+**Choice:** there are [five promises](operations/promises.md) about what people notice, such as "the API answers within half a second, 99 percent of the time". What's left to 100 percent is a budget for mistakes. An alert rings when the budget disappears too quickly, measured over a long and a short time together. The rules are tested like code: one test plays an outage, another one a slow week, and a third one a single mistake at three in the morning, which wakes nobody.
+
+**Cost:** thresholds that nobody can explain at first sight, so there's [a page about them](operations/promises.md). And with few visitors, one failed request is a lot of percent, so it takes at least five.
+
+## 24. A new version replaces the old one without a gap
+
+**Problem:** for some minutes, old and new programs work side by side. Kubernetes also takes a pod off the list and stops it in the same moment, while others still send requests to it.
+
+**Choice:** a stopped program keeps answering for eight more seconds, and then finishes what it's doing. A new one only gets requests once it says that it's ready. Migrations run first and may [only add things](../backend/tests/test_migrations.py), because the old programs still use the tables. If the new version doesn't start, the old one simply stays.
+
+Whoever stands in front of a program must also be the first to close an unused connection. Gunicorn closed them after 2 seconds, and the web app used them for 4. So about once in ten test runs, a request went into a connection that had just been closed, and a page broke. Now the programs wait for 75 seconds, which is longer than anyone in front of them.
+
+[A test](../.github/workflows/kubernetes.yml) replaces every pod in a real cluster while people work: 1,187 requests, and none failed.
+
+**Cost:** renaming a column takes three versions instead of one.
+
+## 25. A small company gets one server, and not a small cluster
+
+**Problem:** a cluster on AWS costs 250 dollars a month before anyone uses it. Most companies with 60 cameras don't need one.
+
+**Choice:** [Ansible](operations/deploy.md#one-server) sets up a single server with the same programs, for less than ten dollars. A new version is built and tried before anyone depends on it. While the programs are replaced, Caddy lets requests wait for up to a minute, so a visitor sees a slow page and no error. In the test, 1,547 requests came during an update, and none failed.
+
+Every night, the database, the photos and the keys are saved somewhere else. And every week, the last backup is restored next to the real database and compared with it, because a backup that nobody has ever restored is only a hope.
+
+**Cost:** if the server burns down, everything since last night is gone, and someone has to run one command to make a new one. [The test](../.github/workflows/server.yml) does exactly that.
+
+## 26. Nobody needs the 3D picture
+
+**Problem:** a storeroom in 3D shows at once where something hangs. But it's useless for someone who can't see it, slow on an old phone, and as large as the rest of the web app.
+
+**Choice:** it's an extra. Everything in it also works without it: moving an item is a form with three fields, and a list below the picture says the same in words. The code for it is only loaded on that page. It draws only when something has changed, so a page that's just open costs no battery. All items with the same shape are drawn in one go, so a thousand cameras cost about as much as one.
+
+Two items swap their places in one transaction. The first version locked only the two racks that it needed. A test with many swaps at once found that this can get stuck, when someone else moves the same item to a third rack in that moment. Now every change locks all racks of the company, for a few milliseconds.
+
+**Cost:** two ways to do the same thing, and both need tests.
+
+## 27. Reports are counted when someone asks
+
+**Problem:** "What do we use, and what earns?" needs every check-out of a whole year. Usually, a table is filled every night for that. Then the numbers are wrong until tomorrow, and wrong forever when someone corrects old data and forgets the table.
+
+**Choice:** PostgreSQL counts when someone opens the page. For a company with a million check-outs, a year takes less than half a second on two cores. The answer is remembered for ten minutes. Pandas does what SQL is bad at, such as months in which nothing happened, or the days on which every camera was out at the same time. The Excel file is written by a worker, so nobody waits for a page to load.
+
+**Cost:** a company ten times as large would wait for five seconds. That's when a table with one row for each item and day starts to pay off.
+
+## 28. A guess has to say why, and beat a simple rule
+
+**Problem:** a warning that someone will be late is about a person. A wrong one is unfair, and one that nobody can explain is worse.
+
+**Choice:** a small model with eight clues that can say why, instead of a large one that can't. [We compared them](predictions.md): with a lot of data, the large one is better by one thousandth. Every company learns from its own check-outs only, and has to switch it on. The model is used only if it beats "as often as this person was late before", on check-outs that it hasn't seen.
+
+What was learned is saved as a dozen numbers. So the API doesn't need scikit-learn, which takes 80 MB in every process, and nobody has to open a file that could run code.
+
+**Cost:** with fewer than 200 check-outs there's only the simple rule. And so far, it has only seen made-up people.
+
 ## What it doesn't do
 
 - **The dates in the shop are whole days.** Renting something for an afternoon costs a day.
 - **One currency and one country.** Prices are in rupees, and the taxes are India's GST, at 18% for everything.
-
 - **Webhook receivers share workers.** One that's slow to answer can delay the others. Separate queues per receiver would fix that.
-- **Workers don't have metrics of their own.** `/metrics` reads the webhook backlog from the database instead, which is what an alert would need.
+- **AWS is only tested on paper.** Terraform's tests check what it would build, but it has never built anything. That costs money every hour.
 - **The board stops at 2,000 items.** A larger company gets the first 2,000 and a link to the full list.

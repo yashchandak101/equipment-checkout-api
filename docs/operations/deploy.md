@@ -3,7 +3,76 @@
 | | For | Costs about |
 | --- | --- | --- |
 | Docker Compose on your computer | Trying it out, and working on it | Nothing |
-| Kubernetes on AWS | Many companies, and work that can't wait | From 250 dollars a month, and about 350 with the map |
+| [One server](#one-server) | A small company, or a demo that others can visit | 5 to 15 dollars a month |
+| [Kubernetes on AWS](#kubernetes-on-aws) | Many companies, and work that can't wait | From 250 dollars a month, and about 350 with the map |
+
+## One server
+
+Any server with Ubuntu 24.04 and 4 GB of memory will do, or 8 GB with Grafana. It also runs on ARM.
+[Ansible](../../deploy/ansible) does the rest: a firewall, updates every night, certificates,
+passwords that it makes up, and backups.
+
+[A test](../../.github/workflows/server.yml) does all of this on a real machine: it sets one up,
+updates it while people work, installs a broken version, burns everything down, and makes a new one
+from the last backup.
+
+### The first time
+
+1. Rent a server, and make sure that you can sign in with a key: `ssh ubuntu@203.0.113.7`. If your
+   provider has a firewall of its own, open ports 80 and 443 there.
+
+2. Where you bought your domain, enter two records that lead to it:
+
+   | Type | Name | Value |
+   | --- | --- | --- |
+   | A | `kitroom.example.com` | `203.0.113.7` |
+   | A | `*.kitroom.example.com` | `203.0.113.7` |
+
+3. On your own computer:
+
+   ```sh
+   pipx install --include-deps ansible
+   cd deploy/ansible
+   ansible-galaxy collection install --requirements-file requirements.yml
+   cp inventory.example.yml inventory.yml   # Enter your domain and your address.
+   ansible-playbook site.yml
+   ```
+
+   The first time takes a quarter of an hour, because the server builds everything itself.
+
+4. Copy the password of the backups to a safe place. Without it, nobody can read them:
+
+   ```sh
+   ssh ubuntu@203.0.113.7 sudo cat /opt/kitroom/backups.password
+   ```
+
+### Every day
+
+`ansible-playbook site.yml` again installs the newest version. It's built and tried before anyone
+depends on it, and visitors only notice that a page takes a few seconds longer. If the new version
+doesn't work, the old one goes on. To stay on one version, set `kitroom_version` to a commit.
+
+On the server, `sudo kitroom` is Docker Compose with the right files:
+
+```sh
+sudo kitroom ps
+sudo kitroom logs --follow api
+sudo kitroom exec db psql --username postgres kitroom
+```
+
+### Backups
+
+Every night at 02:30 UTC, [restic](https://restic.net) saves the database, the photos, and the keys.
+It keeps two weeks of days, two months of weeks and a year of months. Every Sunday, the last backup
+is restored into a second database and compared with the real one.
+
+By default they stay on the server, and burn with it. So give them
+[another place](../../deploy/ansible/inventory.example.yml), such as a bucket.
+
+| What happened | What to do |
+| --- | --- |
+| Someone deleted something important | On the server: `sudo kitroom-restore everything`. That also undoes everything since then |
+| The server is gone | Rent a new one, change its address in `inventory.yml` and at your domain, and run `ansible-playbook restore.yml` |
 
 ## Kubernetes on AWS
 

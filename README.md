@@ -8,6 +8,10 @@ Kitroom looks after the equipment that a company shares: cameras, laptops, surve
 
 The board works like a tool wall in a workshop. What's here hangs in its place. What isn't leaves its painted shadow behind, with a tag that says who has it. When someone takes something, every open screen changes at once.
 
+![The storeroom in 3D: six racks, and one camera with a yellow frame around it](docs/images/storeroom.webp)
+
+The storeroom shows the same in 3D. Search for something, and you walk up to its hook. Managers rearrange it with two clicks.
+
 On a phone, you scan an item's label to take it or bring it back. That also works in a basement without internet: the phone remembers what you did, and tells everyone else once it's back.
 
 ![The Android app: the scanner, the items, and a camera being taken without a connection](docs/images/phone.webp)
@@ -15,6 +19,10 @@ On a phone, you scan an item's label to take it or bring it back. That also work
 ![The shop: customers pick their days and see what's free, what it costs, and what's gone](docs/images/shop.webp)
 
 In the shop, customers pick their days, pay a deposit, and pick things up. Kitroom works out the price, the GST and the late fees, writes the invoices, and pays the deposit back.
+
+![The map: a van, the way that it took today, and a camera that left without a check-out](docs/images/map.webp)
+
+Expensive things can have a tracker. The map shows where they are, where they've been, and warns you when something leaves that nobody has checked out.
 
 Storing all that is easy. The hard part is staying right when two people ask for the same item in the same second, when a payment arrives twice or not at all, when a phone loses its connection halfway, or when a hundred companies share one database.
 
@@ -37,7 +45,11 @@ docker compose pause redis      # Redis stops answering. Check-outs still work.
 docker compose unpause redis    # Webhooks that waited go out within 15 seconds.
 ```
 
-That starts what Kitroom needs. `docker compose --env-file full.env up --build` also starts what makes it better, such as Elasticsearch for searches with typing mistakes. It needs more memory.
+That starts what Kitroom needs. This also starts what makes it better: the live map with its Rust gateway, Kafka and Cassandra, Elasticsearch for typing mistakes, RabbitMQ, and [Grafana](http://localhost:3001) to see how all of them are doing. Give Docker 8 GB of memory.
+
+```bash
+docker compose --env-file full.env up --build
+```
 
 The API has [its own pages](http://localhost:8000/api/v1/docs/), where you can try every request.
 
@@ -64,6 +76,10 @@ Open the web app at that address, press your name and choose "Use it on your pho
 | A worker dies while sending a webhook | Another worker sends it | A [transactional outbox](backend/events/deliveries.py) in PostgreSQL |
 | Redis hangs | Check-outs that still work, and webhooks that wait | Short timeouts and a [circuit breaker](backend/common/breaker.py) |
 | Elasticsearch is down, or behind | Searches in PostgreSQL | [Triggers that note every change](backend/search/migrations/0001_initial.py), and a fallback |
+| Kafka is down | Trackers that keep their positions and send them later | A [gateway](gateway/src/queue.rs) that only says "I have it" once Kafka does |
+| Cassandra hangs | A map that goes on, and a history that catches up | [Two readers](backend/tracking/consumer.py) that don't know each other |
+| A new version replaces the old one | Nothing that anyone notices | [Programs that finish first](deploy/helm/kitroom/templates/_program.tpl), and [migrations that only add](backend/tests/test_migrations.py) |
+| The server burns down | A new one from last night's backup, with one command | [Backups that get restored every week](deploy/ansible/roles/backups) to see whether they're any good |
 | A live connection drops | A screen that reconnects and catches up | [One hub per process](backend/live/hub.py), and a reload after every gap |
 | A script gets into the page | No tokens to steal | [Cookies that scripts can't read](web/src/proxy.ts), and a strict content policy |
 
@@ -93,6 +109,21 @@ flowchart TD
 
 Dotted lines are only shortcuts. If Redis is down, screens stop updating by themselves and webhooks wait in PostgreSQL, but nothing is lost. If Elasticsearch is down, PostgreSQL searches.
 
+Trackers have a way of their own, because there can be thousands of them, and they never sleep:
+
+```mermaid
+flowchart LR
+    trackers([Trackers]) -->|"positions,<br/>saved up without a signal"| gateway["Gateway<br/>Rust, Axum"]
+    api["API"] -->|"who may send"| kafka[("Kafka")]
+    kafka -->|"who may send"| gateway
+    gateway -->|"answers once<br/>every copy has it"| kafka
+    kafka --> map["Reader for the map"]
+    kafka --> history["Reader for the history"]
+    map -->|"moves pins,<br/>raises alerts"| db[("PostgreSQL")]
+    map -.->|"something moved"| redis[(Redis)]
+    history --> old[("PostgreSQL, or Cassandra<br/>for thousands of trackers")]
+```
+
 | Folder | What's in it |
 |---|---|
 | [`backend/core`](backend/core) | Equipment, check-outs and bookings. The rules are in `services.py` |
@@ -100,13 +131,27 @@ Dotted lines are only shortcuts. If Redis is down, screens stop updating by them
 | [`backend/rentals`](backend/rentals) | The shop, prices, and a rental from the first click to the returned deposit |
 | [`backend/money`](backend/money) | Payments, refunds, invoices, and books where both sides add up |
 | [`backend/search`](backend/search) | One search for everything, and how the index follows the database |
+| [`backend/tracking`](backend/tracking) | The map: positions from Kafka, alerts, and where old ones are kept |
+| [`backend/storeroom`](backend/storeroom) | Racks, hooks, and what belongs on them |
 | [`backend/photos`](backend/photos) | Photos of an item's condition: uploads, smaller copies, clean-up |
 | [`backend/events`](backend/events) | The history of everything, and webhooks |
 | [`backend/live`](backend/live) | Tells open screens what changed |
-| [`backend/common`](backend/common) | Idempotency keys, errors, rate limits, logs and health checks |
-| [`web`](web) | The web app: Next.js, TypeScript, TanStack Query and Tailwind |
+| [`backend/common`](backend/common) | Idempotency keys, errors, rate limits, logs, traces and health checks |
+| [`gateway`](gateway) | Takes positions from trackers: Rust, Axum, Tokio and Tower |
+| [`web`](web) | The web app: Next.js, TypeScript, TanStack Query and Tailwind. The storeroom is React Three Fiber |
 | [`mobile`](mobile) | The phone app: React Native with Expo. The queue for offline work is in `src/offline` |
-| [`deploy`](deploy) | What a server needs |
+| [`deploy`](deploy) | [One server](deploy/ansible) with Ansible, [a cluster](deploy/helm/kitroom) with Helm and Argo CD, [AWS](deploy/terraform) with Terraform, and [what watches over it](deploy/monitoring) |
+
+## Running it
+
+| | For | Costs about |
+|---|---|---:|
+| [One server](docs/operations/deploy.md#one-server), set up by Ansible | A small company, or a demo | 5 to 15 dollars a month |
+| [Kubernetes on AWS](docs/operations/deploy.md#kubernetes-on-aws), with Terraform, Helm and Argo CD | Many companies | 250 dollars a month and up |
+
+![Grafana: what's left of this month's budget for mistakes, and how quickly it's used up](docs/images/promises.webp)
+
+There are [five promises](docs/operations/promises.md) about what people notice, such as "the API answers within half a second". Someone is called when one of them is about to break, and not when a server is busy. For every alert there's [a page that says what to do](docs/operations/runbooks.md), and we [break things on purpose](docs/operations/drills.md) to see whether it's right.
 
 ## How fast it is
 
@@ -119,8 +164,9 @@ With 20 companies and 2 million check-outs, on one 2-core machine that also ran 
 | Everything on the board, for 2,000 items | 54 ms |
 | 100 people at once, typical response | 21 ms |
 | 100 people at once, 95% answered within | 75 ms |
+| Reports from trackers, through one gateway | over 12,000 a second |
 
-The [load test](docs/load-test.md) has the method, the limits and how to run it yourself.
+The gateway shared 4 cores with Kafka and everything else. The [load test](docs/load-test.md) has the method, the limits and how to run it yourself.
 
 ## Tests
 
@@ -135,6 +181,7 @@ cd mobile && npm ci && npm test && npm run export && npm run e2e
 - **Walls between companies:** every address in the API is asked for another company's records, and has to answer "not found".
 - **In a real browser:** Chrome does what people do, on a desktop and a phone, checks that another screen follows, and looks for barriers for people with disabilities.
 - **On a phone:** the same Chrome plays a phone with a camera that sees QR codes. It takes and returns things without a connection, gets closed, and comes back. On an [emulated Android phone](mobile/e2e/android/run.sh), the real app does that too.
-- **From the outside:** CI starts everything in Docker, uses it like a client would, freezes Redis, and does that again.
+- **From the outside:** CI starts everything in Docker, uses it like a client would, freezes Redis, RabbitMQ and Cassandra one after the other, and does that again.
+- **While it changes:** [one test](.github/workflows/kubernetes.yml) replaces every program in a real cluster while people work, and [another one](.github/workflows/server.yml) does that on a single server, burns it down, and restores it from a backup. No request may fail.
 
 CI also checks style, types, missing migrations, production settings, and that the web app's types match the API. It needs 90% coverage. When it passes on `main`, Docker images tagged with the commit go to GitHub's registry.
