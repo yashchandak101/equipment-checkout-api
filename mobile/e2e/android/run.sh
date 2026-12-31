@@ -22,8 +22,15 @@ online() {
 offline() {
   adb reverse --remove-all
 }
-trap 'adb logcat -d "*:E" ReactNativeJS:V ReactNative:V SoLoader:W > results/logcat.txt || true' EXIT
+# Only what's about our app. The phone itself writes hundreds of lines a second.
+keep_log() {
+  adb logcat -d -b main,system,crash ReactNativeJS:V ReactNative:V SoLoader:W AndroidRuntime:E \
+    ActivityManager:W ActivityTaskManager:W "*:S" > results/logcat.txt
+}
+trap 'keep_log || true' EXIT
 
+# On a slow computer, "System UI isn't responding" can cover the app.
+adb shell settings put global hide_error_dialogs 1
 adb install -r "$APK"
 read -r ID CODE < <(python3 server.py new-item)
 

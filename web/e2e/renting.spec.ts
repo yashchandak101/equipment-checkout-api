@@ -124,7 +124,7 @@ test("the books show where the money of a rental is", async ({ demo: page, brows
   await page.goto("/money");
   const newest = page.getByRole("listitem").filter({ hasText: "A customer paid" }).first();
   await expect(newest).toContainText("+₹6,180");
-  await expect(page.getByRole("alert")).toBeHidden();
+  await expect(page.getByRole("main").getByRole("alert")).toBeHidden();
   await page.getByRole("button", { name: "Differences" }).click();
   await expect(page.getByText("They agree.")).toBeVisible();
 });

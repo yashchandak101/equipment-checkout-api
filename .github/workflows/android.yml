@@ -84,6 +84,7 @@ jobs:
           name: phone-test
           path: mobile/e2e/android/results
       - name: The phone's pictures as text, for whoever only has the log
+        if: always()
         run: |
           pip install --quiet pillow
           python mobile/e2e/android/pictures.py | base64 --wrap 1000 | sed 's/^/PICTURE /'
