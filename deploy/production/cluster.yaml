@@ -1,0 +1,61 @@
+# What a new cluster on AWS needs once, before Kitroom. See docs/operations/deploy.md.
+#
+# --- The way in: AWS makes a load balancer for every Ingress of this class.
+apiVersion: eks.amazonaws.com/v1
+kind: IngressClassParams
+metadata:
+  name: alb
+spec:
+  scheme: internet-facing
+  targetType: ip
+  # terraform output certificate
+  certificateARNs: ["arn:aws:acm:ap-south-1:123456789012:certificate/example"]
+---
+apiVersion: networking.k8s.io/v1
+kind: IngressClass
+metadata:
+  name: alb
+spec:
+  controller: eks.amazonaws.com/alb
+  parameters:
+    apiGroup: eks.amazonaws.com
+    kind: IngressClassParams
+    name: alb
+---
+# Without this, EKS accepts network policies and then ignores them.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: amazon-vpc-cni
+  namespace: kube-system
+data:
+  enable-network-policy-controller: "true"
+---
+# --- Passwords and keys: External Secrets copies them from Secrets Manager, and looks for new ones
+# every hour. Terraform gave it the right to read ours, and nothing else.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: kitroom
+---
+apiVersion: external-secrets.io/v1
+kind: SecretStore
+metadata:
+  name: aws
+  namespace: kitroom
+spec:
+  provider:
+    aws: { service: SecretsManager, region: ap-south-1 }
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: kitroom
+  namespace: kitroom
+spec:
+  refreshInterval: 1h
+  secretStoreRef: { name: aws, kind: SecretStore }
+  target: { name: kitroom }
+  dataFrom:
+    - extract: { key: kitroom/keys }
+    - extract: { key: kitroom/redis }

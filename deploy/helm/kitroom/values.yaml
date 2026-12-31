@@ -28,6 +28,7 @@ settings:
   SEARCH_URL: ""
   # Without Kafka there's no map, no gateway, and nobody who reads positions.
   KAFKA_SERVERS: ""
+  KAFKA_TLS: "0"
   KAFKA_COPIES: "3"
   CASSANDRA_HOSTS: ""
   OTEL_EXPORTER_OTLP_ENDPOINT: ""
@@ -57,9 +58,9 @@ programs:
   # Pretends to be the trackers of demo companies. 0 switches it off.
   demo-trackers: { min: 0, requests: { cpu: 20m, memory: 192Mi }, limits: { memory: 384Mi } }
 
+# The pods run as this one, with the name of the release. On AWS, Terraform gives it the right to
+# use the bucket for photos.
 serviceAccount:
-  # On AWS, this gives the pods a role that may use the bucket for photos:
-  #   eks.amazonaws.com/role-arn: arn:aws:iam::123456789012:role/kitroom
   annotations: {}
 
 ingress:
@@ -72,7 +73,10 @@ ingress:
 # Only what's listed may talk to the pods. Your network plugin has to support this.
 networkPolicy:
   enabled: true
+  # Where visitors come from: a namespace with something like Traefik, or the addresses of a load
+  # balancer outside of the cluster.
   ingressNamespace: ingress
+  ingressNetworks: []
   monitoringNamespace: monitoring
 
 # For the Prometheus operator and Grafana's sidecar. Both need to be there already.

@@ -1,0 +1,47 @@
+# Creates the role and the database for the programs. Nobody has to see a password for that:
+#
+#   kubectl create configmap roles --namespace kitroom --from-file deploy/postgres/roles.sql
+#   kubectl apply --filename deploy/production/database.yaml
+#   kubectl wait --namespace kitroom --for=condition=complete --timeout 5m job/database
+#
+# Once is enough. Then the administrator's password should leave the cluster again:
+#
+#   kubectl delete --filename deploy/production/database.yaml
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: administrator
+  namespace: kitroom
+spec:
+  secretStoreRef: { name: aws, kind: SecretStore }
+  target: { name: administrator }
+  dataFrom:
+    # terraform output administrator
+    - extract: { key: "arn:aws:secretsmanager:ap-south-1:123456789012:secret:example" }
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: database
+  namespace: kitroom
+spec:
+  backoffLimit: 5
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext: { runAsNonRoot: true, runAsUser: 999, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: psql
+          image: postgres:16
+          command: [psql, --set, ON_ERROR_STOP=1, --file, /roles/roles.sql]
+          env:
+            - { name: PGHOST, value: kitroom.example.ap-south-1.rds.amazonaws.com }
+            - { name: PGDATABASE, value: postgres }
+            - { name: PGSSLMODE, value: require }
+            - { name: PGUSER, valueFrom: { secretKeyRef: { name: administrator, key: username } } }
+            - { name: PGPASSWORD, valueFrom: { secretKeyRef: { name: administrator, key: password } } }
+            - { name: KITROOM_PASSWORD, valueFrom: { secretKeyRef: { name: kitroom, key: POSTGRES_PASSWORD } } }
+          securityContext: { allowPrivilegeEscalation: false, capabilities: { drop: [ALL] } }
+          volumeMounts: [{ name: roles, mountPath: /roles }]
+      volumes: [{ name: roles, configMap: { name: roles } }]

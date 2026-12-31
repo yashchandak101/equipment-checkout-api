@@ -1,37 +1,41 @@
-# What's different on the real servers. Addresses come from deploy/terraform:
-#   terraform -chdir=deploy/terraform output
+# What's different on AWS. Most of it comes from Terraform:
+#   terraform -chdir=deploy/terraform output values
 domain: kitroom.example.com
 
 image:
-  # The commit that's installed. Changing this line is a deployment.
-  tag: main
+  # A commit. CI publishes one image for each on main. To install another version, change this line.
+  tag: "0000000000000000000000000000000000000000"
 
 settings:
+  AWS_REGION: ap-south-1
   POSTGRES_HOST: kitroom.example.ap-south-1.rds.amazonaws.com
+  POSTGRES_SSLMODE: require
   PHOTOS_BUCKET: kitroom-photos-example
+  # Empty if you left them out in Terraform. Then there's no map, and PostgreSQL searches.
+  KAFKA_SERVERS: ""
+  KAFKA_TLS: "1"
+  KAFKA_COPIES: "2"
+  SEARCH_URL: ""
   EMAIL_HOST: email-smtp.ap-south-1.amazonaws.com
   EMAIL_FROM: Kitroom <hello@kitroom.example.com>
-  KAFKA_SERVERS: boot-example.kafka-serverless.ap-south-1.amazonaws.com:9098
-  SEARCH_URL: https://search-example.ap-south-1.es.amazonaws.com
-  OTEL_EXPORTER_OTLP_ENDPOINT: http://alloy.monitoring:4318
-  # One request in ten is enough to see what's slow.
-  OTEL_TRACES_SAMPLER: parentbased_traceidratio
-  OTEL_TRACES_SAMPLER_ARG: "0.1"
   # Every visitor can open a demo company.
   DEMO_COMPANIES: "1"
-
-programs:
-  demo-trackers: { min: 1 }
+  # One request in ten is enough to see what's slow.
+  OTEL_EXPORTER_OTLP_ENDPOINT: ""
+  OTEL_TRACES_SAMPLER: parentbased_traceidratio
+  OTEL_TRACES_SAMPLER_ARG: "0.1"
 
 ingress:
+  # From cluster.yaml. It has the certificate, so the pods don't need one.
   className: alb
-  annotations:
-    alb.ingress.kubernetes.io/scheme: internet-facing
-    alb.ingress.kubernetes.io/target-type: ip
-    alb.ingress.kubernetes.io/listen-ports: '[{"HTTPS":443}]'
-    alb.ingress.kubernetes.io/healthcheck-path: /
-  # The load balancer has the certificate, from AWS Certificate Manager.
   tlsSecretName: ""
+  annotations:
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}, {"HTTPS": 443}]'
+    alb.ingress.kubernetes.io/ssl-redirect: "443"
 
+networkPolicy:
+  ingressNetworks: [10.20.0.0/20]
+
+# Set this to true once the Prometheus operator and Grafana are there.
 monitoring:
-  enabled: true
+  enabled: false

@@ -175,6 +175,32 @@ jobs:
           docker run --rm --volume "$PWD/loki:/it" grafana/loki:3.7.3 -config.file=/it/loki.yml -verify-config
           docker run --rm --volume "$PWD/alloy:/it" --env PROJECT=kitroom grafana/alloy:v1.21.0 validate /it/config.alloy
 
+  cloud:
+    name: Cloud
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: deploy/terraform
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v4
+      - run: terraform fmt -check -recursive -diff
+      - run: terraform init -backend=false
+      - run: terraform validate
+      - name: Print the lock file (only once, to commit it)
+        run: |
+          terraform providers lock -platform linux_amd64 -platform linux_arm64 -platform darwin_arm64 -platform windows_amd64
+          cat .terraform.lock.hcl
+      - name: What it would build is private, encrypted and affordable
+        run: terraform test
+      - uses: terraform-linters/setup-tflint@v6
+      - run: tflint --init && tflint
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - name: A scanner has nothing new to say
+        run: pipx run checkov==3.4.20 --directory . --config-file .checkov.yaml
+
   stack:
     name: Everything together, in Docker
     needs: phone

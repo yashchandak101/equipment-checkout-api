@@ -20,3 +20,8 @@ celerybeat-schedule*
 .idea/
 .vscode/
 .DS_Store
+
+# Terraform. What exists is written down in a bucket, see deploy/terraform/versions.tf.
+.terraform/
+*.tfstate*
+*.tfvars

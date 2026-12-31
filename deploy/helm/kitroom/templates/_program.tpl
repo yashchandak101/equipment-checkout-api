@@ -157,6 +157,9 @@ metadata:
   labels:
     {{- include "kitroom.labels" .root | nindent 4 }}
     app.kubernetes.io/component: {{ .name }}
+  annotations:
+    # The load balancer of AWS asks here before it sends anyone. Others ignore this.
+    alb.ingress.kubernetes.io/healthcheck-path: {{ .ready }}
 spec:
   selector:
     {{- $labels | nindent 4 }}

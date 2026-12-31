@@ -32,6 +32,7 @@
 
 {{- if .Values.settings.KAFKA_SERVERS }}
 {{- $gateway := list (printf "- { name: KAFKA_SERVERS, value: %q }" .Values.settings.KAFKA_SERVERS)
+  (printf "- { name: KAFKA_TLS, value: %q }" .Values.settings.KAFKA_TLS)
   (printf "- { name: OTEL_EXPORTER_OTLP_ENDPOINT, value: %q }" .Values.settings.OTEL_EXPORTER_OTLP_ENDPOINT) | join "\n" }}
 {{- include "kitroom.program" (dict "root" . "name" "gateway" "image" "gateway" "settings" $gateway
   "port" 8080 "ready" "/health/ready" "alive" "/health/live") }}

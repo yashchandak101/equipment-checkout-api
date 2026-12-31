@@ -1,0 +1,40 @@
+# What a scanner recommends and we don't do, and why. Everything else has to pass:
+#   checkov --directory deploy/terraform --config-file deploy/terraform/.checkov.yaml
+framework: [terraform]
+compact: true
+quiet: true
+skip-check:
+  # It can't see what's really there.
+  - CKV_AWS_31 # Redis has a password, but a write-only one.
+  - CKV_AWS_133 # PostgreSQL has backups. How many days depends on the size.
+  - CKV2_AWS_69 # PostgreSQL refuses connections without TLS, see rds.force_ssl.
+  - CKV_AWS_339 # Its list of Kubernetes versions is older than ours.
+  - CKV_AWS_394 # A new building could only change ours if its name came before them.
+
+  # On purpose.
+  - CKV_AWS_39 # Admins reach Kubernetes from the internet, but only from var.admin_networks.
+  - CKV_AWS_109 # The policy of a key always says "*". It means this one key.
+  - CKV_AWS_111
+  - CKV_AWS_356
+  - CKV_AWS_161 # The programs sign in to PostgreSQL with a password, as everywhere else.
+  - CKV2_AWS_52 # Only the network decides who can search. The index has nothing that isn't in PostgreSQL.
+  - CKV2_AWS_57 # Changing passwords is done by hand, see secrets.tf.
+  - CKV2_AWS_62 # Nobody needs to know about every new photo.
+  - CKV_AWS_26 # That topic only ever says that the site is down.
+
+  # AWS's own keys are good enough. One of your own costs money, and is one more thing to lose.
+  - CKV_AWS_145
+  - CKV_AWS_149
+  - CKV_AWS_191
+  - CKV_AWS_354
+  - CKV2_AWS_64
+
+  # They cost more than they'd tell us. Turn them on if you have to prove who did what.
+  - CKV_AWS_18
+  - CKV_AWS_37
+  - CKV_AWS_118
+  - CKV_AWS_144
+  - CKV2_AWS_11
+  - CKV2_AWS_38
+  - CKV2_AWS_39
+  - CKV2_AWS_59

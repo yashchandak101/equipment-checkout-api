@@ -15,8 +15,7 @@ spec:
     targetRevision: main
     helm:
       releaseName: kitroom
-      # What's different here from the chart's own values. CI changes the tag in there once an
-      # image is published.
+      # What's different on AWS from the chart's own values. The version is in there too.
       valueFiles: [../../production/values.yaml]
   destination:
     server: https://kubernetes.default.svc
