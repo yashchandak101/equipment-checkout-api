@@ -167,7 +167,7 @@ jobs:
       - name: Every alert rings when it should, and only then
         run: >-
           docker run --rm --volume "$PWD/prometheus:/rules" --workdir /rules --entrypoint sh
-          prom/prometheus:v3.17.0
+          --volume /dev/null:/run/secrets/metrics-token prom/prometheus:v3.17.0
           -c "promtool check config prometheus.yml && promtool test rules tests/*.yml"
       - name: The other settings are valid
         run: |
