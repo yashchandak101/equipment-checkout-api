@@ -9,7 +9,7 @@ from .breaker import CircuitBreaker
 
 logger = logging.getLogger(__name__)
 
-queue_breaker = CircuitBreaker(pause_seconds=10)
+queue_breaker = CircuitBreaker("queue", pause_seconds=10)
 
 
 def wake(task: str, *arguments: str) -> None:

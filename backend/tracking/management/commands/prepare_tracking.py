@@ -8,6 +8,7 @@ from django.core.management.base import BaseCommand, CommandError
 from companies.tenancy import for_all_companies
 from tracking import kafka
 from tracking.history import history
+from tracking.models import Tracker
 
 PAUSE = 2
 
@@ -27,6 +28,10 @@ class Command(BaseCommand):
             "Kafka", lambda: kafka.create_topics(copies=settings.KAFKA_COPIES), deadline
         )
         with for_all_companies():
+            if kafka.TRACKERS in created:
+                # This Kafka is new, and maybe it replaces another one. The gateways only know
+                # what's in there, so they'd refuse every tracker that we announced before.
+                Tracker.objects.update(is_announced=False)
             self.patiently("The history", lambda: history().prepare(), deadline)
         self.stdout.write(self.style.SUCCESS(f"Ready. New topics: {', '.join(created) or 'none'}"))
 

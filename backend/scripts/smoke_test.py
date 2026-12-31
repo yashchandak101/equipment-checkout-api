@@ -8,11 +8,13 @@ With everything that Kitroom can use:
     docker compose --env-file full.env up --build --detach
     python scripts/smoke_test.py --full
 
-It can also check that the API copes without Redis, and that the map stays live while Cassandra
-is away:
+It can also check what happens while something is away. Check-outs need PostgreSQL and nothing
+else, and the map stays live without its history:
 
     docker compose pause redis
     python scripts/smoke_test.py --redis-down
+    docker compose pause rabbitmq
+    python scripts/smoke_test.py --queue-down
     docker compose pause cassandra
     python scripts/smoke_test.py --cassandra-down
     docker compose unpause cassandra
@@ -137,7 +139,7 @@ def after_cassandra(manager: str) -> None:
     )
 
 
-def main(redis_down: bool, is_full: bool) -> None:
+def main(redis_down: bool, queue_down: bool, is_full: bool) -> None:
     wait_for("the API is ready", lambda: call("GET", "/api/v1/health/ready/")[0] == 200)
     if redis_down:
         expect("Redis is down", call("GET", "/api/v1/health/ready/")[1]["redis"], "down")
@@ -181,10 +183,12 @@ def main(redis_down: bool, is_full: bool) -> None:
         types = [row["event_type"] for row in rows]
         return [name for name in types if name.startswith("checkout.")]
 
-    if redis_down:
+    if queue_down:
         expect("both webhooks wait safely in PostgreSQL", len(webhooks("PENDING")), 2)
         return
     wait_for("both webhooks arrived", lambda: len(webhooks("DELIVERED")) == 2, seconds=60)
+    if redis_down:
+        return
     pending = "/api/v1/webhook-deliveries/?status=PENDING"
     wait_for(
         "nothing is left waiting",
@@ -199,4 +203,8 @@ if __name__ == "__main__":
     elif "--cassandra-back" in sys.argv:
         after_cassandra(sign_in("arjun"))
     else:
-        main(redis_down="--redis-down" in sys.argv, is_full="--full" in sys.argv)
+        main(
+            redis_down="--redis-down" in sys.argv,
+            queue_down="--queue-down" in sys.argv,
+            is_full="--full" in sys.argv,
+        )

@@ -372,7 +372,8 @@ class TestHistory:
     def test_a_trip_becomes_a_line(self, store, tracker):
         store.save(
             [fix(tracker, (22.70 + n / 1000, 75.85), ago=3000 - 30 * n) for n in range(100)]
-            + [fix(tracker, (25.0, 80.0), ago=1500, accuracy=5000.0)]
+            # Not in the same millisecond as another one. Cassandra would only keep the last.
+            + [fix(tracker, (25.0, 80.0), ago=1515, accuracy=5000.0)]
         )
         track = api(make_manager()).get(f"/api/v1/trackers/{tracker.pk}/track/").json()
         assert track["measured"] == 101
@@ -453,6 +454,18 @@ class TestPreparing:
         assert len(tries) == 3
         assert "New topics: positions.v1" in capsys.readouterr().out
 
+    def test_a_new_kafka_hears_about_every_tracker_again(self, tracker, monkeypatch, quiet_kafka):
+        tell_gateways()
+        quiet_kafka.clear()
+        monkeypatch.setattr(kafka, "create_topics", lambda copies: [])
+        call_command("prepare_tracking")
+        tell_gateways()
+        assert quiet_kafka == []
+        monkeypatch.setattr(kafka, "create_topics", lambda copies: [kafka.TRACKERS])
+        call_command("prepare_tracking")
+        tell_gateways()
+        assert [key for key, _ in quiet_kafka] == [str(tracker.pk)]
+
     def test_gives_up_and_says_why(self, monkeypatch):
         def fail(copies):
             raise OSError("nobody there")
@@ -526,6 +539,9 @@ class FakeMessage:
 
     def key(self):
         return self._key
+
+    def headers(self):
+        return [("traceparent", b"00-" + b"1" * 32 + b"-" + b"1" * 16 + b"-01"), ("empty", None)]
 
 
 class TestTheConsumer:

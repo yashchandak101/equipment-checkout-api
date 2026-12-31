@@ -5,6 +5,7 @@ import os
 from collections.abc import Iterator
 
 from django.conf import settings
+from django.db import connection
 from django.db.models import Count, Min, Q
 from django.http import HttpRequest, HttpResponse
 from django.utils import timezone
@@ -38,11 +39,37 @@ class DatabaseNumbers(Collector):
         oldest = pending["oldest_due"]
         lag = (now - oldest).total_seconds() if oldest else 0
 
+        yield from postgresql()
         yield GaugeMetricFamily("checkouts_open", "Assets checked out now", still_out["total"])
         yield GaugeMetricFamily("checkouts_overdue", "Open and past due", still_out["overdue"])
         yield GaugeMetricFamily("webhooks_pending", "Webhooks waiting to be sent", pending["total"])
         yield GaugeMetricFamily("webhooks_lag_seconds", "How late the oldest due webhook is", lag)
         yield GaugeMetricFamily("webhooks_dead", "Webhooks that ran out of attempts", dead)
+
+
+ABOUT_POSTGRESQL = """
+SELECT (SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()),
+       current_setting('max_connections')::int,
+       (SELECT coalesce(extract(epoch FROM max(now() - xact_start)), 0)::float
+        FROM pg_stat_activity WHERE datname = current_database()),
+       pg_database_size(current_database()), deadlocks
+FROM pg_stat_database WHERE datname = current_database()
+"""
+
+
+def postgresql() -> Iterator[GaugeMetricFamily]:
+    with connection.cursor() as cursor:
+        cursor.execute(ABOUT_POSTGRESQL)
+        used, allowed, oldest, size, deadlocks = cursor.fetchone()
+    yield GaugeMetricFamily("postgresql_connections", "Connections to our database", used)
+    yield GaugeMetricFamily("postgresql_connections_allowed", "At most, in total", allowed)
+    yield GaugeMetricFamily(
+        "postgresql_oldest_transaction_seconds",
+        "Old rows can't be cleaned up until it ends",
+        oldest,
+    )
+    yield GaugeMetricFamily("postgresql_size_bytes", "Size of our database", size)
+    yield GaugeMetricFamily("postgresql_deadlocks", "Since its numbers were last reset", deadlocks)
 
 
 database_registry = CollectorRegistry()

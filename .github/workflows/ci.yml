@@ -162,9 +162,14 @@ jobs:
       - run: python3 backend/scripts/smoke_test.py --full
       - name: Check-outs still work while Redis hangs
         run: |
-          docker compose pause redis
+          docker compose --env-file full.env pause redis
           python3 backend/scripts/smoke_test.py --redis-down
-          docker compose unpause redis
+          docker compose --env-file full.env unpause redis
+      - name: And while RabbitMQ hangs
+        run: |
+          docker compose --env-file full.env pause rabbitmq
+          python3 backend/scripts/smoke_test.py --queue-down
+          docker compose --env-file full.env unpause rabbitmq
       - name: Everything catches up afterwards
         run: python3 backend/scripts/smoke_test.py
       - name: The map stays live while Cassandra hangs, and no position is lost

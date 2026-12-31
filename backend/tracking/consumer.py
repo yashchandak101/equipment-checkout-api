@@ -6,16 +6,19 @@ history falls behind. The map stays live, and nothing is lost, because Kafka kee
 for a week.
 """
 
+import json
 import logging
 import threading
 from collections.abc import Callable, Sequence
+from contextlib import suppress
 from typing import Any
 
-from confluent_kafka import Consumer, KafkaException, Message
+from confluent_kafka import Consumer, KafkaException, Message, TopicPartition
 from django.conf import settings
 from django.db import connection
 from django.utils import timezone
 
+from common.tracing import span_for_messages
 from companies.tenancy import for_all_companies
 
 from . import kafka, metrics
@@ -59,9 +62,11 @@ class Worker:
                 "max.poll.interval.ms": 600_000,
                 # When a worker comes or goes, the others keep the partitions that they have.
                 "partition.assignment.strategy": "cooperative-sticky",
+                "statistics.interval.ms": 5000,
+                "stats_cb": self.note_lag,
             }
         )
-        consumer.subscribe([kafka.POSITIONS])
+        consumer.subscribe([kafka.POSITIONS], on_revoke=self.forget_lag)
         logger.info("waiting for positions", extra={"job": self.name})
         try:
             while not self.stop.is_set():
@@ -71,8 +76,26 @@ class Worker:
         finally:
             consumer.close()
 
+    def note_lag(self, statistics: str) -> None:
+        topic = json.loads(statistics)["topics"].get(kafka.POSITIONS, {})
+        for number, partition in topic.get("partitions", {}).items():
+            if partition["consumer_lag"] >= 0:  # It's -1 for partitions of someone else.
+                metrics.LAG.labels(self.name, number).set(partition["consumer_lag"])
+
+    def forget_lag(self, consumer: Consumer, partitions: Sequence[TopicPartition]) -> None:
+        """Whoever has these now counts them. Our numbers would stay the same forever."""
+        for partition in partitions:
+            with suppress(KeyError):
+                metrics.LAG.remove(self.name, str(partition.partition))
+
     def handle(self, messages: Sequence[Message]) -> bool:
         """False when it was stopped before the work was done. Then someone has to do it again."""
+        headers = [trace_headers(message) for message in messages]
+        with span_for_messages(f"positions {self.name}", headers) as span:
+            span.set_attribute("messaging.batch.message_count", len(messages))
+            return self.handle_all(messages)
+
+    def handle_all(self, messages: Sequence[Message]) -> bool:
         reports, unreadable = sort_messages(messages)
         if unreadable:
             logger.error("reports that nobody can read", extra={"count": len(unreadable)})
@@ -120,6 +143,11 @@ class Worker:
             # Someone else has these partitions now, and does the same positions again. That
             # does no harm, so there's nothing to repair.
             logger.warning("couldn't remember the place", extra={"error": str(error)})
+
+
+def trace_headers(message: Message) -> dict[str, str]:
+    pairs: Any = message.headers() or []
+    return {key: value.decode() for key, value in pairs if value}
 
 
 def sort_messages(messages: Sequence[Message]) -> tuple[list[Report], list[tuple[str, Any]]]:

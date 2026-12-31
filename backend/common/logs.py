@@ -3,6 +3,7 @@ import logging
 from datetime import UTC, datetime
 
 from .request_context import current_request_id
+from .tracing import current_trace_id
 
 # Attributes that every log record has. Anything else came from `extra=`.
 STANDARD_FIELDS = set(vars(logging.makeLogRecord({}))) | {"message", "asctime", "taskName"}
@@ -24,6 +25,8 @@ class JsonFormatter(logging.Formatter):
             "request_id": current_request_id.get(),
             **extra_fields(record),
         }
+        if trace_id := current_trace_id():
+            entry["trace_id"] = trace_id
         if record.exc_info:
             entry["exception"] = self.formatException(record.exc_info)
         return json.dumps(entry, default=str)

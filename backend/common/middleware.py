@@ -5,6 +5,7 @@ import uuid
 from collections.abc import Callable
 
 from django.http import HttpRequest, HttpResponse
+from opentelemetry import trace
 
 from companies.tenancy import current_scope, for_all_companies, starting_from_nobody
 
@@ -30,6 +31,7 @@ class RequestContextMiddleware:
         sent_id = request.headers.get("X-Request-ID", "")
         request_id = sent_id if SAFE_ID.fullmatch(sent_id) else uuid.uuid4().hex
         token = current_request_id.set(request_id)
+        trace.get_current_span().set_attribute("kitroom.request_id", request_id)
         started = time.perf_counter()
         try:
             # Signing in tells the database which company this request is for. This undoes it.
@@ -46,6 +48,11 @@ class RequestContextMiddleware:
         # The route's name, not the address, so there's one series per route and not per ID.
         route = match.view_name if match else "unmatched"
         HTTP_SECONDS.labels(request.method, route, response.status_code).observe(seconds)
+        company_id = current_scope.get().company_id
+        span = trace.get_current_span()
+        span.update_name(f"{request.method} {route}")
+        if company_id:
+            span.set_attribute("kitroom.company_id", company_id)
         logger.info(
             "request finished",
             extra={
@@ -54,7 +61,7 @@ class RequestContextMiddleware:
                 "status": response.status_code,
                 "duration_ms": round(seconds * 1000, 1),
                 "user_id": getattr(getattr(request, "user", None), "pk", None),
-                "company_id": current_scope.get().company_id,
+                "company_id": company_id,
             },
         )
 

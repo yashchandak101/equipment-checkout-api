@@ -24,10 +24,14 @@ cassandra-driver==3.30.1
     # via -r requirements.in
 celery==5.7.0
     # via -r requirements.in
+certifi==2026.11.20
+    # via requests
 cffi==2.1.1
     # via cryptography
 channels==4.3.2
     # via -r requirements.in
+charset-normalizer==3.5.3
+    # via requests
 click==8.5.1
     # via
     #   celery
@@ -71,6 +75,8 @@ et-xmlfile==2.0.0
     # via openpyxl
 geomet==1.1.0
     # via cassandra-driver
+googleapis-common-protos==1.76.0
+    # via opentelemetry-exporter-otlp-proto-http
 gunicorn==27.0.1
     # via -r requirements.in
 h11==0.16.0
@@ -78,7 +84,9 @@ h11==0.16.0
 httptools==0.9.0
     # via uvicorn
 idna==3.22
-    # via anyio
+    # via
+    #   anyio
+    #   requests
 inflection==0.6.1
     # via drf-spectacular
 jmespath==1.1.0
@@ -95,8 +103,70 @@ numpy==2.6.0
     # via pandas
 openpyxl==3.1.5
     # via -r requirements.in
+opentelemetry-api==1.46.2
+    # via
+    #   opentelemetry-exporter-http-transport
+    #   opentelemetry-exporter-otlp-proto-http
+    #   opentelemetry-instrumentation
+    #   opentelemetry-instrumentation-celery
+    #   opentelemetry-instrumentation-django
+    #   opentelemetry-instrumentation-redis
+    #   opentelemetry-instrumentation-urllib3
+    #   opentelemetry-instrumentation-wsgi
+    #   opentelemetry-sdk
+    #   opentelemetry-semantic-conventions
+opentelemetry-exporter-http-transport==0.67b2
+    # via opentelemetry-exporter-otlp-proto-http
+opentelemetry-exporter-otlp-common==0.67b2
+    # via opentelemetry-exporter-otlp-proto-http
+opentelemetry-exporter-otlp-proto-common==1.46.2
+    # via opentelemetry-exporter-otlp-proto-http
+opentelemetry-exporter-otlp-proto-http==1.46.2
+    # via -r requirements.in
+opentelemetry-instrumentation==0.67b2
+    # via
+    #   opentelemetry-instrumentation-celery
+    #   opentelemetry-instrumentation-django
+    #   opentelemetry-instrumentation-redis
+    #   opentelemetry-instrumentation-urllib3
+    #   opentelemetry-instrumentation-wsgi
+opentelemetry-instrumentation-celery==0.67b2
+    # via -r requirements.in
+opentelemetry-instrumentation-django==0.67b2
+    # via -r requirements.in
+opentelemetry-instrumentation-redis==0.67b2
+    # via -r requirements.in
+opentelemetry-instrumentation-urllib3==0.67b2
+    # via -r requirements.in
+opentelemetry-instrumentation-wsgi==0.67b2
+    # via opentelemetry-instrumentation-django
+opentelemetry-proto==1.46.2
+    # via
+    #   opentelemetry-exporter-otlp-proto-common
+    #   opentelemetry-exporter-otlp-proto-http
+opentelemetry-sdk==1.46.2
+    # via
+    #   -r requirements.in
+    #   opentelemetry-exporter-otlp-common
+    #   opentelemetry-exporter-otlp-proto-http
+opentelemetry-semantic-conventions==0.67b2
+    # via
+    #   opentelemetry-instrumentation
+    #   opentelemetry-instrumentation-celery
+    #   opentelemetry-instrumentation-django
+    #   opentelemetry-instrumentation-redis
+    #   opentelemetry-instrumentation-urllib3
+    #   opentelemetry-instrumentation-wsgi
+    #   opentelemetry-sdk
+opentelemetry-util-http==0.67b2
+    # via
+    #   opentelemetry-instrumentation-django
+    #   opentelemetry-instrumentation-urllib3
+    #   opentelemetry-instrumentation-wsgi
 packaging==26.3
-    # via kombu
+    # via
+    #   kombu
+    #   opentelemetry-instrumentation
 pandas==3.1.2
     # via -r requirements.in
 pillow==13.0.0
@@ -105,6 +175,10 @@ prometheus-client==0.27.0
     # via -r requirements.in
 prompt-toolkit==3.0.53
     # via click-repl
+protobuf==7.37.1
+    # via
+    #   googleapis-common-protos
+    #   opentelemetry-proto
 psycopg==3.3.11
     # via -r requirements.in
 psycopg-binary==3.3.11
@@ -134,6 +208,10 @@ referencing==0.37.0
     # via
     #   jsonschema
     #   jsonschema-specifications
+requests==2.34.2
+    # via
+    #   opentelemetry-exporter-http-transport
+    #   opentelemetry-exporter-otlp-proto-http
 rpds-py==2026.12.2
     # via
     #   jsonschema
@@ -148,6 +226,10 @@ typing-extensions==4.16.0
     # via
     #   anyio
     #   click-repl
+    #   opentelemetry-api
+    #   opentelemetry-exporter-otlp-proto-http
+    #   opentelemetry-sdk
+    #   opentelemetry-semantic-conventions
     #   psycopg-pool
 tzlocal==5.4.5
     # via celery
@@ -157,6 +239,7 @@ urllib3==2.8.1
     # via
     #   -r requirements.in
     #   botocore
+    #   requests
 uvicorn==0.58.0
     # via -r requirements.in
 uvloop==0.24.0
@@ -175,4 +258,8 @@ websockets==17.4
 whitenoise==6.12.0
     # via -r requirements.in
 wrapt==2.5.2
-    # via deprecated
+    # via
+    #   deprecated
+    #   opentelemetry-instrumentation
+    #   opentelemetry-instrumentation-redis
+    #   opentelemetry-instrumentation-urllib3

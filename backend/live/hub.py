@@ -6,6 +6,7 @@ import logging
 from collections import defaultdict
 
 from django.conf import settings
+from prometheus_client import Counter, Gauge
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
 
@@ -18,6 +19,9 @@ REFRESH = '{"type": "refresh"}'
 # A screen that can't keep up is this many messages behind at most.
 BACKLOG = 100
 
+SCREENS = Gauge("live_screens", "Open screens that hear about changes")
+MESSAGES = Counter("live_messages_total", "Messages for open screens")
+
 Inbox = asyncio.Queue[str]
 
 
@@ -29,12 +33,14 @@ class Hub:
     def join(self, company_id: int) -> Inbox:
         inbox: Inbox = asyncio.Queue(BACKLOG)
         self.inboxes[company_id].add(inbox)
+        SCREENS.inc()
         if self.listener is None or self.listener.done():
             self.listener = asyncio.create_task(self.listen())
         return inbox
 
     def leave(self, company_id: int, inbox: Inbox) -> None:
         self.inboxes[company_id].discard(inbox)
+        SCREENS.dec()
         if not self.inboxes[company_id]:
             del self.inboxes[company_id]
         if not self.inboxes and self.listener:
@@ -49,6 +55,7 @@ class Hub:
                     inbox.get_nowait()
                 message = REFRESH
             inbox.put_nowait(message)
+            MESSAGES.inc()
 
     async def listen(self) -> None:
         wait = 0.0

@@ -20,7 +20,7 @@ WRITE_TIMEOUT = urllib3.Timeout(connect=3, read=60)
 CONFLICT = 409  # The index has a newer version already.
 
 http = urllib3.PoolManager(retries=False, maxsize=4)
-breaker = CircuitBreaker(pause_seconds=10)
+breaker = CircuitBreaker("search", pause_seconds=10)
 
 
 class EngineError(Exception):
