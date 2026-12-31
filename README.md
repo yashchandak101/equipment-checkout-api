@@ -10,6 +10,8 @@ The board works like a tool wall in a workshop. What's here hangs in its place. 
 
 On a phone, you scan an item's label to take it or bring it back. That also works in a basement without internet: the phone remembers what you did, and tells everyone else once it's back.
 
+![The Android app: the scanner, the items, and a camera being taken without a connection](docs/images/phone.webp)
+
 ![The shop: customers pick their days and see what's free, what it costs, and what's gone](docs/images/shop.webp)
 
 In the shop, customers pick their days, pay a deposit, and pick things up. Kitroom works out the price, the GST and the late fees, writes the invoices, and pays the deposit back.
