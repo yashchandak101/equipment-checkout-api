@@ -2,7 +2,7 @@
 
 [![CI](../../actions/workflows/ci.yml/badge.svg)](../../actions/workflows/ci.yml)
 
-Kitroom keeps track of the equipment that a company shares: cameras, laptops, survey gear, vans. People check items out, return them and book them ahead. Everyone sees what's out, who has it and what's late.
+Kitroom looks after the equipment that a company shares: cameras, laptops, survey gear, vans. Colleagues check items out, return them and book them ahead. On the days when nobody needs something, customers can rent it from the company's own online shop.
 
 ![The board: every item hangs in its place, and a tag shows who has the ones that are out](docs/images/board.webp)
 
@@ -10,7 +10,11 @@ The board works like a tool wall in a workshop. What's here hangs in its place. 
 
 On a phone, you scan an item's label to take it or bring it back. That also works in a basement without internet: the phone remembers what you did, and tells everyone else once it's back.
 
-Storing all that is easy. The hard part is staying right when two people ask for the same item in the same second, when a phone loses its connection halfway, when a server dies, or when a hundred companies share one database.
+![The shop: customers pick their days and see what's free, what it costs, and what's gone](docs/images/shop.webp)
+
+In the shop, customers pick their days, pay a deposit, and pick things up. Kitroom works out the price, the GST and the late fees, writes the invoices, and pays the deposit back.
+
+Storing all that is easy. The hard part is staying right when two people ask for the same item in the same second, when a payment arrives twice or not at all, when a phone loses its connection halfway, or when a hundred companies share one database.
 
 ## Try it
 
@@ -20,7 +24,9 @@ cd equipment-checkout-api
 docker compose up --build
 ```
 
-Open http://localhost:3000 and press **Open a demo company**. You get 60 items, 8 people and 90 days of history to play with. "See it as someone else" shows what a manager or a member sees.
+Open http://localhost:3000 and press **Open a demo company**. You get 60 items, 8 people, 90 days of history and a shop with customers. "See it as someone else" shows what a manager or a member sees.
+
+To rent something yourself, press **Visit the shop** on the Shop page. You pay at a practice bank, which can also pretend that its message got lost. Then hand your items over under **Rentals**, take them back, and look at **Money**.
 
 Then break it on purpose:
 
@@ -28,6 +34,8 @@ Then break it on purpose:
 docker compose pause redis      # Redis stops answering. Check-outs still work.
 docker compose unpause redis    # Webhooks that waited go out within 15 seconds.
 ```
+
+That starts what Kitroom needs. `docker compose --env-file full.env up --build` also starts what makes it better, such as Elasticsearch for searches with typing mistakes. It needs more memory.
 
 The API has [its own pages](http://localhost:8000/api/v1/docs/), where you can try every request.
 
@@ -45,21 +53,25 @@ Open the web app at that address, press your name and choose "Use it on your pho
 |---|---|---|
 | 20 people ask for the same item at once | One check-out and 19 clear refusals | Row locks, backed by a [unique index](backend/core/models.py) |
 | Two bookings overlap | A refusal from PostgreSQL itself | An [exclusion constraint](backend/core/models.py) on item and time |
+| Two customers want the last camera on the same day | One gets 15 minutes to pay. The other sees that it's gone | The same constraint. Customers and colleagues share it |
+| Someone pays, and the message about it gets lost | A confirmed rental, five minutes later at most | [Three ways to hear about it](backend/rentals/payments.py), and one place that counts it |
+| Code writes an amount that doesn't add up | Nothing is saved | A [trigger in PostgreSQL](backend/money/migrations/0001_initial.py) that checks every entry in the books |
 | A query forgets to filter by company | Nothing, instead of someone else's data | [Row-level security](backend/companies/rls.py) in PostgreSQL |
 | An app sends the same request twice | The first answer again, and one check-out | [Idempotency keys](backend/common/idempotency.py) saved with the change |
 | A phone has no internet | It carries on, and tells the server later: once, in order, with the real times | [A queue on the phone](mobile/src/offline/sync.ts), saved after every step |
 | A worker dies while sending a webhook | Another worker sends it | A [transactional outbox](backend/events/deliveries.py) in PostgreSQL |
 | Redis hangs | Check-outs that still work, and webhooks that wait | Short timeouts and a [circuit breaker](backend/common/breaker.py) |
+| Elasticsearch is down, or behind | Searches in PostgreSQL | [Triggers that note every change](backend/search/migrations/0001_initial.py), and a fallback |
 | A live connection drops | A screen that reconnects and catches up | [One hub per process](backend/live/hub.py), and a reload after every gap |
 | A script gets into the page | No tokens to steal | [Cookies that scripts can't read](web/src/proxy.ts), and a strict content policy |
 
-[The tests](backend/tests) cover these on real PostgreSQL and Redis. [Design decisions](docs/decisions.md) explains the choices and what they cost.
+[The tests](backend/tests) cover these on real PostgreSQL, Redis and Elasticsearch. [Design decisions](docs/decisions.md) explains the choices and what they cost.
 
 ## How it fits together
 
 ```mermaid
 flowchart TD
-    browser([Browser]) -->|pages and requests| web["Web app<br/>Next.js"]
+    browser(["Colleagues and customers"]) -->|pages and requests| web["Web app and shop<br/>Next.js"]
     browser <-->|live changes| live["Live server<br/>Django Channels"]
     programs([Other programs]) -->|API keys| api
     web -->|adds the access token| api["API<br/>Django REST Framework"]
@@ -72,14 +84,20 @@ flowchart TD
     redis -.->|wake up| worker["Workers<br/>Celery"]
     worker <-->|"claim what's due,<br/>save the result"| db
     worker -->|signed webhooks| other([Other systems])
+    api <-->|"orders, proof,<br/>refunds, payouts"| bank(["Razorpay"])
+    api -.->|searches| search[("Elasticsearch")]
+    worker -->|what changed| search
 ```
 
-Dotted lines are only shortcuts. If Redis is down, screens stop updating by themselves and webhooks wait in PostgreSQL, but nothing is lost.
+Dotted lines are only shortcuts. If Redis is down, screens stop updating by themselves and webhooks wait in PostgreSQL, but nothing is lost. If Elasticsearch is down, PostgreSQL searches.
 
 | Folder | What's in it |
 |---|---|
 | [`backend/core`](backend/core) | Equipment, check-outs and bookings. The rules are in `services.py` |
 | [`backend/companies`](backend/companies) | Companies, people, roles, API keys, and the walls between companies |
+| [`backend/rentals`](backend/rentals) | The shop, prices, and a rental from the first click to the returned deposit |
+| [`backend/money`](backend/money) | Payments, refunds, invoices, and books where both sides add up |
+| [`backend/search`](backend/search) | One search for everything, and how the index follows the database |
 | [`backend/photos`](backend/photos) | Photos of an item's condition: uploads, smaller copies, clean-up |
 | [`backend/events`](backend/events) | The history of everything, and webhooks |
 | [`backend/live`](backend/live) | Tells open screens what changed |
@@ -105,13 +123,13 @@ The [load test](docs/load-test.md) has the method, the limits and how to run it 
 ## Tests
 
 ```bash
-cd backend && pip install -r requirements-dev.txt && pytest   # needs PostgreSQL, Redis and storage
+cd backend && pip install -r requirements-dev.txt && pytest   # needs the services from Docker
 cd web && npm ci && npm test && npm run e2e                   # e2e needs docker compose up
 cd mobile && npm ci && npm test && npm run export && npm run e2e
 ```
 
 - **Races:** up to 20 threads go for the same record at the same instant, each on its own database connection.
-- **Random sequences:** [Hypothesis](https://hypothesis.readthedocs.io) invents hundreds of series of check-outs, returns and bookings, and checks the rules after every step.
+- **Random sequences:** [Hypothesis](https://hypothesis.readthedocs.io) invents hundreds of series of check-outs, bookings, rentals, payments and returns. After every step, it checks the rules and adds up the books.
 - **Walls between companies:** every address in the API is asked for another company's records, and has to answer "not found".
 - **In a real browser:** Chrome does what people do, on a desktop and a phone, checks that another screen follows, and looks for barriers for people with disabilities.
 - **On a phone:** the same Chrome plays a phone with a camera that sees QR codes. It takes and returns things without a connection, gets closed, and comes back. On an [emulated Android phone](mobile/e2e/android/run.sh), the real app does that too.

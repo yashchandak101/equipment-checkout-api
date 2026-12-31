@@ -6,6 +6,9 @@ Each one gives the problem, the choice and what it costs.
 - **Staying fast and up:** [cursors](#5-cursors-not-page-numbers), [working without Redis](#6-the-api-works-without-redis), [migrations](#7-migrations-dont-block-writes)
 - **Many companies:** [one database, two walls](#8-many-companies-share-one-database-behind-two-walls), [API keys](#9-an-api-key-never-allows-more-than-its-maker)
 - **The web app:** [tokens stay on the server](#10-the-browser-never-holds-a-token), [live screens](#11-live-messages-only-say-that-something-changed)
+- **The phone:** [offline first](#12-a-phone-does-things-first-and-tells-the-server-later), [photos](#13-photos-never-pass-through-the-api)
+- **Renting:** [identical items](#14-customers-rent-a-camera-not-camera-3), [the books](#15-every-rupee-is-written-down-twice), [payments](#16-there-are-three-ways-to-hear-about-a-payment), [links](#17-customers-get-a-link-not-an-account)
+- **Searching:** [an index that can't leak](#18-the-search-engine-only-knows-the-order)
 
 ## 1. Locks explain, constraints protect
 
@@ -134,7 +137,60 @@ Browsers can't send a header when they open a WebSocket, and a token in the addr
 
 **Cost:** two steps instead of one, and a photo only shows up a few seconds later. On your own machine you need something that speaks the language of S3.
 
+## 14. Customers rent "a camera", not camera 3
+
+**Problem:** a company has five identical cameras. If every booking keeps the camera that it got first, the free days end up scattered. The calendar says that one camera is free on each day from Monday to Thursday, but it's a different one every day, so nobody can have it for all four.
+
+**Choice:** until someone picks a camera up, their booking can move to another one. When a new booking doesn't fit, all of them are handed out again, in the order in which they start. When nothing has to stay where it is, that always finds a way if there is one. So the calendar tells the truth: if something is free on each of your days, you can have it.
+
+The arithmetic is in a [module of its own](../backend/rentals/allocation.py), without a database. The database still has the last word: it refuses two bookings for one camera at the same time. It checks that after a whole statement and not after each row, so one statement can swap two bookings.
+
+**Cost:** requests for the same product run one after the other, because they may move each other's bookings. Colleagues' own bookings don't move, since they chose that very item. With those in the way it can miss a solution, and then someone hears "not available" too early. In [a simulation](../backend/scripts/compare_allocation.py) with random customers and five cameras, moving bookings rents out 71.4% of the days instead of 69.6%.
+
+## 15. Every rupee is written down twice
+
+**Problem:** "how much of this money is ours?" sounds simple. But a customer pays rent, tax and a deposit in one amount, days before any of it is earned. Adding up a table of payments gives an answer that's wrong in a different way every day.
+
+**Choice:** double-entry books, like accountants have used for 500 years. Every change says where money came from and where it went, and both sides add up to zero. When a customer pays, the provider owes us that amount, and we owe the customer a rental. When they pick it up, the rent becomes ours, the GST belongs to the government, and the deposit still belongs to the customer.
+
+PostgreSQL checks each entry when the transaction ends, and refuses it if it doesn't add up. It also refuses to change or delete old ones, and invoices too. Whoever wants to correct something has to add another entry. Every entry has the name of what caused it, and that's unique, so nothing is booked twice.
+
+**Cost:** more rows, and everyone who works on this has to learn what a posting is. All amounts are whole paise. A rental's own amounts are stored with it as well, for showing them quickly, and a test compares both after every random step.
+
+## 16. There are three ways to hear about a payment
+
+**Problem:** the customer pays on the provider's page, and we aren't there. Their browser should come back and say so. But people close the page, phones run out of battery, and messages get lost.
+
+**Choice:** the browser brings back a proof with the provider's signature. The provider also sends a message to our server. And every five minutes, we ask the provider about rentals that are still waiting. These come in any order, twice, or not at all. All of them end in one function, which locks the rental and only counts the first.
+
+If the money comes after the 15 minutes are over, the customer gets the items if they're still free, and otherwise all of the money back. Refunds wait in a queue that keeps trying, always with the same key, so the provider pays only once. Every night, Kitroom compares the provider's report with its own books and shows what's different, whatever the reason was.
+
+**Why the money goes to the company's own account:** someone who holds other people's money needs a license. So each company connects its own Razorpay account, and its keys are encrypted before they're saved.
+
+**Cost:** "paid" can show up a few minutes late. Demo companies use a practice bank with the same interface, and so do most tests. Razorpay's part is only tested against its documentation, not against the real service.
+
+## 17. Customers get a link, not an account
+
+**Problem:** nobody wants to make up a password to rent a tripod for two days.
+
+**Choice:** a customer gets a link by email. It opens their rental, where they pay, cancel and find their invoice. The secret part of it is a signature that the server can check and nobody else can make. It isn't stored, so a stolen backup opens no rentals, and a reminder weeks later can include the link again.
+
+**Cost:** whoever has the link has the rental. It only shows one rental, and refunds only ever go back to where the money came from, so there's little to steal. Changing the signing key breaks every link that's out there.
+
+## 18. The search engine only knows the order
+
+**Problem:** PostgreSQL finds "canon", but not "cannon", "24 70" for a 24-70mm lens, or a drone when someone types "UAV". Elasticsearch does. But now there are two copies of the data, and one of them knows nothing about who may see what.
+
+**Choice:** Elasticsearch gives back IDs and their order, and nothing else. What people see is loaded from PostgreSQL, behind the same two walls as always. A mistake in a query can show things in a silly order, but not to the wrong company, and nothing that was deleted a second ago.
+
+Triggers in PostgreSQL note what changed, in the same transaction. So no code can forget it, and neither can someone who repairs data by hand. A worker updates the index every five seconds. When the index's definition changes, the worker builds a new index next to the old one, and moves the name over when it's complete.
+
+**Cost:** one more server to run, so it's optional. Without it, or while it's down, PostgreSQL searches: no typing mistakes, but no gap either. The same happens when nothing was found and the index is behind, so you always find what you've just added.
+
 ## What it doesn't do
+
+- **The dates in the shop are whole days.** Renting something for an afternoon costs a day.
+- **One currency and one country.** Prices are in rupees, and the taxes are India's GST, at 18% for everything.
 
 - **Webhook receivers share workers.** One that's slow to answer can delay the others. Separate queues per receiver would fix that.
 - **Workers don't have metrics of their own.** `/metrics` reads the webhook backlog from the database instead, which is what an alert would need.
