@@ -79,6 +79,23 @@ describe("the session", () => {
     }
   });
 
+  it("isn't needed by customers, who don't have an account", async () => {
+    for (const path of ["/shop/northlight", "/rental/token", "/practice-bank/order_1"]) {
+      expect(isPassedOn(await ask(path))).toBe(true);
+    }
+    for (const path of ["shops/northlight/quote/", "rental-links/token/pay/"]) {
+      expect(isPassedOn(await ask(`/api/v1/${path}`, { method: "POST" }))).toBe(true);
+    }
+  });
+
+  it("is needed for everything that only sounds like it's for customers", async () => {
+    expect((await ask("/shop")).headers.get("location")).toContain("/sign-in");
+    expect((await ask("/rentals/ABC")).headers.get("location")).toContain("/sign-in");
+    for (const path of ["shop/", "rentals/", "money/", "payment-account/"]) {
+      expect((await ask(`/api/v1/${path}`)).status).toBe(401);
+    }
+  });
+
   it("treats a broken token as an old one", () => {
     expect(expiryOf(undefined)).toBe(0);
     expect(expiryOf("not a token")).toBe(0);

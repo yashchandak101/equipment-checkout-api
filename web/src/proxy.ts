@@ -14,17 +14,17 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   }
 
   const session = await freshSession(request);
-  if (session === "ended" && isApi) {
-    return forget(refusal(401, "signed_out", "Your session has ended. Sign in again."));
-  }
-  if (session === "ended" && !isPublic(pathname)) {
+  if (session === "ended" && !(isApi ? isPublicApi(pathname) : isPublic(pathname))) {
+    if (isApi) {
+      return forget(refusal(401, "signed_out", "Your session has ended. Sign in again."));
+    }
     const signIn = new URL("/sign-in", request.url);
     signIn.searchParams.set("next", pathname + search);
     return forget(NextResponse.redirect(signIn));
   }
 
   const nonce = btoa(crypto.randomUUID());
-  const policy = contentPolicy(nonce);
+  const policy = contentPolicy(nonce, pathname.startsWith("/rental/"));
   const headers = new Headers(request.headers);
   if (Array.isArray(session)) {
     for (const { name, value } of session) {
@@ -49,7 +49,17 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
 }
 
 const PUBLIC = new Set(["/", "/sign-in", "/sign-up", "/join", "/phone"]);
-const isPublic = (pathname: string) => PUBLIC.has(pathname.replace(/(.)\/$/, "$1"));
+/** Customers don't have an account. The shop is open to everyone, and a rental has its own link. */
+const FOR_CUSTOMERS = ["/shop/", "/rental/", "/practice-bank/"];
+
+const isPublic = (pathname: string) =>
+  PUBLIC.has(pathname.replace(/(.)\/$/, "$1")) || startsWithOne(pathname, FOR_CUSTOMERS);
+
+const isPublicApi = (pathname: string) =>
+  startsWithOne(pathname, ["/api/v1/shops/", "/api/v1/rental-links/", "/api/v1/practice-bank/"]);
+
+const startsWithOne = (pathname: string, starts: string[]) =>
+  starts.some((start) => pathname.startsWith(start));
 
 type NewCookies = ReturnType<typeof sessionCookies>;
 
@@ -93,7 +103,10 @@ function isFromAnotherSite(request: NextRequest): boolean {
   return origin !== null && URL.parse(origin)?.host !== request.headers.get("host");
 }
 
-function contentPolicy(nonce: string): string {
+/** Customers pay in Razorpay's own window, so only that page may open it. */
+const RAZORPAY = "https://api.razorpay.com https://checkout.razorpay.com";
+
+function contentPolicy(nonce: string, canPay: boolean): string {
   const isDevelopment = process.env.NODE_ENV === "development";
   const live = URL.parse(env.liveUrl)?.origin ?? "";
   const photos = URL.parse(env.photosUrl)?.origin ?? "";
@@ -102,7 +115,8 @@ function contentPolicy(nonce: string): string {
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${isDevelopment ? " 'unsafe-eval'" : ""}`,
     "style-src 'self' 'unsafe-inline'",
     `img-src 'self' blob: data: ${photos}`,
-    `connect-src 'self' ${live} ${photos}`,
+    `connect-src 'self' ${live} ${photos}${canPay ? " https://*.razorpay.com" : ""}`,
+    `frame-src ${canPay ? RAZORPAY : "'none'"}`,
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",

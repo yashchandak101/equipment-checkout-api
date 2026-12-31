@@ -58,4 +58,4 @@ async function pass(request: NextRequest): Promise<Response> {
   return new Response(answer.body, { status: answer.status, headers: passedBack });
 }
 
-export { pass as DELETE, pass as GET, pass as PATCH, pass as POST };
+export { pass as DELETE, pass as GET, pass as PATCH, pass as POST, pass as PUT };

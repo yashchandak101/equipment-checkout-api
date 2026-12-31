@@ -1,7 +1,9 @@
 import type { components } from "./schema";
 
+type Messages = string[] | string;
+
 type Problem = components["schemas"]["Problem"] & {
-  errors?: Record<string, string[] | string>;
+  errors?: Record<string, Messages | Record<string, Messages>>;
   problems?: { row: number; column: string; message: string }[];
 };
 
@@ -11,6 +13,8 @@ export class ApiError extends Error {
   readonly code: string;
   /** What's wrong with each field, by the field's name in the API. */
   readonly fields: Record<string, string>;
+  /** The same, for fields that are in a group, such as "customer". */
+  readonly nested: Record<string, Record<string, Messages>>;
   readonly rows: NonNullable<Problem["problems"]>;
 
   constructor(status: number, body: unknown) {
@@ -20,14 +24,20 @@ export class ApiError extends Error {
     this.status = status;
     this.code = problem.code ?? "unknown";
     this.rows = problem.problems ?? [];
+    const errors = Object.entries(problem.errors ?? {});
     this.fields = Object.fromEntries(
-      Object.entries(problem.errors ?? {}).map(([field, messages]) => [
-        field,
-        [messages].flat().join(" "),
-      ]),
+      errors.flatMap(([field, messages]) =>
+        isGroup(messages) ? [] : [[field, [messages].flat().join(" ")]],
+      ),
+    );
+    this.nested = Object.fromEntries(
+      errors.flatMap(([field, group]) => (isGroup(group) ? [[field, group]] : [])),
     );
   }
 }
+
+const isGroup = (value: Messages | Record<string, Messages>): value is Record<string, Messages> =>
+  typeof value === "object" && !Array.isArray(value);
 
 type Answer<T> = { data?: T; error?: unknown; response: Response };
 
@@ -42,7 +52,8 @@ export async function unwrap<T>(call: Promise<Answer<T>>): Promise<T> {
 
 export function messageOf(error: unknown): string {
   if (error instanceof ApiError) {
-    const [first] = Object.values(error.fields);
+    const inGroups = Object.values(error.nested).flatMap((group) => Object.values(group).flat());
+    const [first] = [...Object.values(error.fields), ...inGroups];
     return first ?? error.message;
   }
   return "Kitroom can't be reached right now. Check your connection and try again.";
