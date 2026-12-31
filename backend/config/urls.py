@@ -5,7 +5,7 @@ from .metrics import metrics
 
 urlpatterns = [
     path("admin/", admin.site.urls),
-    path("metrics", metrics),
+    path("metrics", metrics, name="metrics"),
     path("api/v1/", include("common.urls")),
     path("api/v1/", include("companies.urls")),
     path("api/v1/", include("core.urls")),

@@ -15,6 +15,8 @@ from typing import NamedTuple
 HERE = Path(__file__).parent
 RULES = HERE / "prometheus" / "rules" / "promises.yml"
 WINDOWS = ["5m", "30m", "1h", "2h", "6h", "1d", "3d"]
+INTERVAL = 30  # Seconds between two looks
+A_MONTH = 30 * 24 * 3600 // INTERVAL
 
 
 class Promise(NamedTuple):
@@ -30,15 +32,17 @@ def per_second(metric: str) -> str:
     return f"sum(rate({metric}[{{window}}]))"
 
 
+# Health checks, and Prometheus itself, ask every few seconds. They aren't visitors.
+VISITORS = 'job="api",route!~"health-.*|metrics"'
 # Reading or writing a spreadsheet with thousands of rows takes as long as it takes.
-QUICK = 'job="api",route!~"asset-(import|export)|demo"'
+QUICK = 'job="api",route!~"health-.*|metrics|asset-(import|export)|demo"'
 PROMISES = [
     Promise(
         "api-answers",
         "The API answers without an error",
         99.9,
-        all=per_second('http_request_duration_seconds_count{job="api"}'),
-        bad=per_second('http_request_duration_seconds_count{job="api",status=~"5.."}'),
+        all=per_second(f"http_request_duration_seconds_count{{{VISITORS}}}"),
+        bad=per_second(f'http_request_duration_seconds_count{{{VISITORS},status=~"5.."}}'),
     ),
     Promise(
         "api-is-quick",
@@ -108,7 +112,7 @@ def rules() -> str:
     for promise in PROMISES:
         name = promise.name
         lines += [f"  # {promise.text}, {promise.kept} percent of the time.", f"  - name: {name}"]
-        lines += ["    interval: 30s", "    rules:"]
+        lines += [f"    interval: {INTERVAL}s", "    rules:"]
         lines += recording("allowed", name, f"vector({(100 - promise.kept) / 100:.4g})")
         for window in WINDOWS:
             everything = promise.all.replace("{window}", window)
@@ -121,11 +125,17 @@ def rules() -> str:
                 f'promise:errors:rate{window}{{promise="{name}"}} / on () ({everything} > 0)'
                 " or vector(0)",
             )
-        # Reading every number of thirty days again and again would be too much work.
+        # Reading every number of thirty days again and again would be too much work, so this only
+        # adds up the numbers from above. It divides by a whole month, also in the first days.
+        # Otherwise one mistake in the first minute would use up everything.
+        everything = promise.all.replace("{window}", "5m")
+        lines += recording("all:rate5m", name, f"({everything}) or vector(0)")
         lines += recording(
             "errors:ratio_rate30d",
             name,
-            f'avg_over_time(promise:errors:ratio_rate1h{{promise="{name}"}}[30d])',
+            f'sum(sum_over_time(promise:errors:rate5m{{promise="{name}"}}[30d])) / {A_MONTH}'
+            f' / (sum(avg_over_time(promise:all:rate5m{{promise="{name}"}}[30d])) > 0)'
+            " or vector(0)",
         )
         lines += recording(
             "budget_left",

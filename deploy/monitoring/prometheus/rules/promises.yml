@@ -9,49 +9,52 @@ groups:
         expr: vector(0.001)
       - record: promise:errors:rate5m
         labels: {promise: api-answers}
-        expr: (sum(rate(http_request_duration_seconds_count{job="api",status=~"5.."}[5m]))) or vector(0)
+        expr: (sum(rate(http_request_duration_seconds_count{job="api",route!~"health-.*|metrics",status=~"5.."}[5m]))) or vector(0)
       - record: promise:errors:ratio_rate5m
         labels: {promise: api-answers}
-        expr: promise:errors:rate5m{promise="api-answers"} / on () (sum(rate(http_request_duration_seconds_count{job="api"}[5m])) > 0) or vector(0)
+        expr: promise:errors:rate5m{promise="api-answers"} / on () (sum(rate(http_request_duration_seconds_count{job="api",route!~"health-.*|metrics"}[5m])) > 0) or vector(0)
       - record: promise:errors:rate30m
         labels: {promise: api-answers}
-        expr: (sum(rate(http_request_duration_seconds_count{job="api",status=~"5.."}[30m]))) or vector(0)
+        expr: (sum(rate(http_request_duration_seconds_count{job="api",route!~"health-.*|metrics",status=~"5.."}[30m]))) or vector(0)
       - record: promise:errors:ratio_rate30m
         labels: {promise: api-answers}
-        expr: promise:errors:rate30m{promise="api-answers"} / on () (sum(rate(http_request_duration_seconds_count{job="api"}[30m])) > 0) or vector(0)
+        expr: promise:errors:rate30m{promise="api-answers"} / on () (sum(rate(http_request_duration_seconds_count{job="api",route!~"health-.*|metrics"}[30m])) > 0) or vector(0)
       - record: promise:errors:rate1h
         labels: {promise: api-answers}
-        expr: (sum(rate(http_request_duration_seconds_count{job="api",status=~"5.."}[1h]))) or vector(0)
+        expr: (sum(rate(http_request_duration_seconds_count{job="api",route!~"health-.*|metrics",status=~"5.."}[1h]))) or vector(0)
       - record: promise:errors:ratio_rate1h
         labels: {promise: api-answers}
-        expr: promise:errors:rate1h{promise="api-answers"} / on () (sum(rate(http_request_duration_seconds_count{job="api"}[1h])) > 0) or vector(0)
+        expr: promise:errors:rate1h{promise="api-answers"} / on () (sum(rate(http_request_duration_seconds_count{job="api",route!~"health-.*|metrics"}[1h])) > 0) or vector(0)
       - record: promise:errors:rate2h
         labels: {promise: api-answers}
-        expr: (sum(rate(http_request_duration_seconds_count{job="api",status=~"5.."}[2h]))) or vector(0)
+        expr: (sum(rate(http_request_duration_seconds_count{job="api",route!~"health-.*|metrics",status=~"5.."}[2h]))) or vector(0)
       - record: promise:errors:ratio_rate2h
         labels: {promise: api-answers}
-        expr: promise:errors:rate2h{promise="api-answers"} / on () (sum(rate(http_request_duration_seconds_count{job="api"}[2h])) > 0) or vector(0)
+        expr: promise:errors:rate2h{promise="api-answers"} / on () (sum(rate(http_request_duration_seconds_count{job="api",route!~"health-.*|metrics"}[2h])) > 0) or vector(0)
       - record: promise:errors:rate6h
         labels: {promise: api-answers}
-        expr: (sum(rate(http_request_duration_seconds_count{job="api",status=~"5.."}[6h]))) or vector(0)
+        expr: (sum(rate(http_request_duration_seconds_count{job="api",route!~"health-.*|metrics",status=~"5.."}[6h]))) or vector(0)
       - record: promise:errors:ratio_rate6h
         labels: {promise: api-answers}
-        expr: promise:errors:rate6h{promise="api-answers"} / on () (sum(rate(http_request_duration_seconds_count{job="api"}[6h])) > 0) or vector(0)
+        expr: promise:errors:rate6h{promise="api-answers"} / on () (sum(rate(http_request_duration_seconds_count{job="api",route!~"health-.*|metrics"}[6h])) > 0) or vector(0)
       - record: promise:errors:rate1d
         labels: {promise: api-answers}
-        expr: (sum(rate(http_request_duration_seconds_count{job="api",status=~"5.."}[1d]))) or vector(0)
+        expr: (sum(rate(http_request_duration_seconds_count{job="api",route!~"health-.*|metrics",status=~"5.."}[1d]))) or vector(0)
       - record: promise:errors:ratio_rate1d
         labels: {promise: api-answers}
-        expr: promise:errors:rate1d{promise="api-answers"} / on () (sum(rate(http_request_duration_seconds_count{job="api"}[1d])) > 0) or vector(0)
+        expr: promise:errors:rate1d{promise="api-answers"} / on () (sum(rate(http_request_duration_seconds_count{job="api",route!~"health-.*|metrics"}[1d])) > 0) or vector(0)
       - record: promise:errors:rate3d
         labels: {promise: api-answers}
-        expr: (sum(rate(http_request_duration_seconds_count{job="api",status=~"5.."}[3d]))) or vector(0)
+        expr: (sum(rate(http_request_duration_seconds_count{job="api",route!~"health-.*|metrics",status=~"5.."}[3d]))) or vector(0)
       - record: promise:errors:ratio_rate3d
         labels: {promise: api-answers}
-        expr: promise:errors:rate3d{promise="api-answers"} / on () (sum(rate(http_request_duration_seconds_count{job="api"}[3d])) > 0) or vector(0)
+        expr: promise:errors:rate3d{promise="api-answers"} / on () (sum(rate(http_request_duration_seconds_count{job="api",route!~"health-.*|metrics"}[3d])) > 0) or vector(0)
+      - record: promise:all:rate5m
+        labels: {promise: api-answers}
+        expr: (sum(rate(http_request_duration_seconds_count{job="api",route!~"health-.*|metrics"}[5m]))) or vector(0)
       - record: promise:errors:ratio_rate30d
         labels: {promise: api-answers}
-        expr: avg_over_time(promise:errors:ratio_rate1h{promise="api-answers"}[30d])
+        expr: sum(sum_over_time(promise:errors:rate5m{promise="api-answers"}[30d])) / 86400 / (sum(avg_over_time(promise:all:rate5m{promise="api-answers"}[30d])) > 0) or vector(0)
       - record: promise:budget_left
         labels: {promise: api-answers}
         expr: 1 - promise:errors:ratio_rate30d{promise="api-answers"} / promise:allowed{promise="api-answers"}
@@ -64,49 +67,52 @@ groups:
         expr: vector(0.01)
       - record: promise:errors:rate5m
         labels: {promise: api-is-quick}
-        expr: (sum(rate(http_request_duration_seconds_count{job="api",route!~"asset-(import|export)|demo"}[5m])) - sum(rate(http_request_duration_seconds_bucket{job="api",route!~"asset-(import|export)|demo",le="0.5"}[5m]))) or vector(0)
+        expr: (sum(rate(http_request_duration_seconds_count{job="api",route!~"health-.*|metrics|asset-(import|export)|demo"}[5m])) - sum(rate(http_request_duration_seconds_bucket{job="api",route!~"health-.*|metrics|asset-(import|export)|demo",le="0.5"}[5m]))) or vector(0)
       - record: promise:errors:ratio_rate5m
         labels: {promise: api-is-quick}
-        expr: promise:errors:rate5m{promise="api-is-quick"} / on () (sum(rate(http_request_duration_seconds_count{job="api",route!~"asset-(import|export)|demo"}[5m])) > 0) or vector(0)
+        expr: promise:errors:rate5m{promise="api-is-quick"} / on () (sum(rate(http_request_duration_seconds_count{job="api",route!~"health-.*|metrics|asset-(import|export)|demo"}[5m])) > 0) or vector(0)
       - record: promise:errors:rate30m
         labels: {promise: api-is-quick}
-        expr: (sum(rate(http_request_duration_seconds_count{job="api",route!~"asset-(import|export)|demo"}[30m])) - sum(rate(http_request_duration_seconds_bucket{job="api",route!~"asset-(import|export)|demo",le="0.5"}[30m]))) or vector(0)
+        expr: (sum(rate(http_request_duration_seconds_count{job="api",route!~"health-.*|metrics|asset-(import|export)|demo"}[30m])) - sum(rate(http_request_duration_seconds_bucket{job="api",route!~"health-.*|metrics|asset-(import|export)|demo",le="0.5"}[30m]))) or vector(0)
       - record: promise:errors:ratio_rate30m
         labels: {promise: api-is-quick}
-        expr: promise:errors:rate30m{promise="api-is-quick"} / on () (sum(rate(http_request_duration_seconds_count{job="api",route!~"asset-(import|export)|demo"}[30m])) > 0) or vector(0)
+        expr: promise:errors:rate30m{promise="api-is-quick"} / on () (sum(rate(http_request_duration_seconds_count{job="api",route!~"health-.*|metrics|asset-(import|export)|demo"}[30m])) > 0) or vector(0)
       - record: promise:errors:rate1h
         labels: {promise: api-is-quick}
-        expr: (sum(rate(http_request_duration_seconds_count{job="api",route!~"asset-(import|export)|demo"}[1h])) - sum(rate(http_request_duration_seconds_bucket{job="api",route!~"asset-(import|export)|demo",le="0.5"}[1h]))) or vector(0)
+        expr: (sum(rate(http_request_duration_seconds_count{job="api",route!~"health-.*|metrics|asset-(import|export)|demo"}[1h])) - sum(rate(http_request_duration_seconds_bucket{job="api",route!~"health-.*|metrics|asset-(import|export)|demo",le="0.5"}[1h]))) or vector(0)
       - record: promise:errors:ratio_rate1h
         labels: {promise: api-is-quick}
-        expr: promise:errors:rate1h{promise="api-is-quick"} / on () (sum(rate(http_request_duration_seconds_count{job="api",route!~"asset-(import|export)|demo"}[1h])) > 0) or vector(0)
+        expr: promise:errors:rate1h{promise="api-is-quick"} / on () (sum(rate(http_request_duration_seconds_count{job="api",route!~"health-.*|metrics|asset-(import|export)|demo"}[1h])) > 0) or vector(0)
       - record: promise:errors:rate2h
         labels: {promise: api-is-quick}
-        expr: (sum(rate(http_request_duration_seconds_count{job="api",route!~"asset-(import|export)|demo"}[2h])) - sum(rate(http_request_duration_seconds_bucket{job="api",route!~"asset-(import|export)|demo",le="0.5"}[2h]))) or vector(0)
+        expr: (sum(rate(http_request_duration_seconds_count{job="api",route!~"health-.*|metrics|asset-(import|export)|demo"}[2h])) - sum(rate(http_request_duration_seconds_bucket{job="api",route!~"health-.*|metrics|asset-(import|export)|demo",le="0.5"}[2h]))) or vector(0)
       - record: promise:errors:ratio_rate2h
         labels: {promise: api-is-quick}
-        expr: promise:errors:rate2h{promise="api-is-quick"} / on () (sum(rate(http_request_duration_seconds_count{job="api",route!~"asset-(import|export)|demo"}[2h])) > 0) or vector(0)
+        expr: promise:errors:rate2h{promise="api-is-quick"} / on () (sum(rate(http_request_duration_seconds_count{job="api",route!~"health-.*|metrics|asset-(import|export)|demo"}[2h])) > 0) or vector(0)
       - record: promise:errors:rate6h
         labels: {promise: api-is-quick}
-        expr: (sum(rate(http_request_duration_seconds_count{job="api",route!~"asset-(import|export)|demo"}[6h])) - sum(rate(http_request_duration_seconds_bucket{job="api",route!~"asset-(import|export)|demo",le="0.5"}[6h]))) or vector(0)
+        expr: (sum(rate(http_request_duration_seconds_count{job="api",route!~"health-.*|metrics|asset-(import|export)|demo"}[6h])) - sum(rate(http_request_duration_seconds_bucket{job="api",route!~"health-.*|metrics|asset-(import|export)|demo",le="0.5"}[6h]))) or vector(0)
       - record: promise:errors:ratio_rate6h
         labels: {promise: api-is-quick}
-        expr: promise:errors:rate6h{promise="api-is-quick"} / on () (sum(rate(http_request_duration_seconds_count{job="api",route!~"asset-(import|export)|demo"}[6h])) > 0) or vector(0)
+        expr: promise:errors:rate6h{promise="api-is-quick"} / on () (sum(rate(http_request_duration_seconds_count{job="api",route!~"health-.*|metrics|asset-(import|export)|demo"}[6h])) > 0) or vector(0)
       - record: promise:errors:rate1d
         labels: {promise: api-is-quick}
-        expr: (sum(rate(http_request_duration_seconds_count{job="api",route!~"asset-(import|export)|demo"}[1d])) - sum(rate(http_request_duration_seconds_bucket{job="api",route!~"asset-(import|export)|demo",le="0.5"}[1d]))) or vector(0)
+        expr: (sum(rate(http_request_duration_seconds_count{job="api",route!~"health-.*|metrics|asset-(import|export)|demo"}[1d])) - sum(rate(http_request_duration_seconds_bucket{job="api",route!~"health-.*|metrics|asset-(import|export)|demo",le="0.5"}[1d]))) or vector(0)
       - record: promise:errors:ratio_rate1d
         labels: {promise: api-is-quick}
-        expr: promise:errors:rate1d{promise="api-is-quick"} / on () (sum(rate(http_request_duration_seconds_count{job="api",route!~"asset-(import|export)|demo"}[1d])) > 0) or vector(0)
+        expr: promise:errors:rate1d{promise="api-is-quick"} / on () (sum(rate(http_request_duration_seconds_count{job="api",route!~"health-.*|metrics|asset-(import|export)|demo"}[1d])) > 0) or vector(0)
       - record: promise:errors:rate3d
         labels: {promise: api-is-quick}
-        expr: (sum(rate(http_request_duration_seconds_count{job="api",route!~"asset-(import|export)|demo"}[3d])) - sum(rate(http_request_duration_seconds_bucket{job="api",route!~"asset-(import|export)|demo",le="0.5"}[3d]))) or vector(0)
+        expr: (sum(rate(http_request_duration_seconds_count{job="api",route!~"health-.*|metrics|asset-(import|export)|demo"}[3d])) - sum(rate(http_request_duration_seconds_bucket{job="api",route!~"health-.*|metrics|asset-(import|export)|demo",le="0.5"}[3d]))) or vector(0)
       - record: promise:errors:ratio_rate3d
         labels: {promise: api-is-quick}
-        expr: promise:errors:rate3d{promise="api-is-quick"} / on () (sum(rate(http_request_duration_seconds_count{job="api",route!~"asset-(import|export)|demo"}[3d])) > 0) or vector(0)
+        expr: promise:errors:rate3d{promise="api-is-quick"} / on () (sum(rate(http_request_duration_seconds_count{job="api",route!~"health-.*|metrics|asset-(import|export)|demo"}[3d])) > 0) or vector(0)
+      - record: promise:all:rate5m
+        labels: {promise: api-is-quick}
+        expr: (sum(rate(http_request_duration_seconds_count{job="api",route!~"health-.*|metrics|asset-(import|export)|demo"}[5m]))) or vector(0)
       - record: promise:errors:ratio_rate30d
         labels: {promise: api-is-quick}
-        expr: avg_over_time(promise:errors:ratio_rate1h{promise="api-is-quick"}[30d])
+        expr: sum(sum_over_time(promise:errors:rate5m{promise="api-is-quick"}[30d])) / 86400 / (sum(avg_over_time(promise:all:rate5m{promise="api-is-quick"}[30d])) > 0) or vector(0)
       - record: promise:budget_left
         labels: {promise: api-is-quick}
         expr: 1 - promise:errors:ratio_rate30d{promise="api-is-quick"} / promise:allowed{promise="api-is-quick"}
@@ -159,9 +165,12 @@ groups:
       - record: promise:errors:ratio_rate3d
         labels: {promise: positions-are-accepted}
         expr: promise:errors:rate3d{promise="positions-are-accepted"} / on () (sum(rate(gateway_request_seconds_count[3d])) > 0) or vector(0)
+      - record: promise:all:rate5m
+        labels: {promise: positions-are-accepted}
+        expr: (sum(rate(gateway_request_seconds_count[5m]))) or vector(0)
       - record: promise:errors:ratio_rate30d
         labels: {promise: positions-are-accepted}
-        expr: avg_over_time(promise:errors:ratio_rate1h{promise="positions-are-accepted"}[30d])
+        expr: sum(sum_over_time(promise:errors:rate5m{promise="positions-are-accepted"}[30d])) / 86400 / (sum(avg_over_time(promise:all:rate5m{promise="positions-are-accepted"}[30d])) > 0) or vector(0)
       - record: promise:budget_left
         labels: {promise: positions-are-accepted}
         expr: 1 - promise:errors:ratio_rate30d{promise="positions-are-accepted"} / promise:allowed{promise="positions-are-accepted"}
@@ -214,9 +223,12 @@ groups:
       - record: promise:errors:ratio_rate3d
         labels: {promise: map-is-live}
         expr: promise:errors:rate3d{promise="map-is-live"} / on () (sum(rate(tracking_delay_seconds_count{reader="map"}[3d])) > 0) or vector(0)
+      - record: promise:all:rate5m
+        labels: {promise: map-is-live}
+        expr: (sum(rate(tracking_delay_seconds_count{reader="map"}[5m]))) or vector(0)
       - record: promise:errors:ratio_rate30d
         labels: {promise: map-is-live}
-        expr: avg_over_time(promise:errors:ratio_rate1h{promise="map-is-live"}[30d])
+        expr: sum(sum_over_time(promise:errors:rate5m{promise="map-is-live"}[30d])) / 86400 / (sum(avg_over_time(promise:all:rate5m{promise="map-is-live"}[30d])) > 0) or vector(0)
       - record: promise:budget_left
         labels: {promise: map-is-live}
         expr: 1 - promise:errors:ratio_rate30d{promise="map-is-live"} / promise:allowed{promise="map-is-live"}
@@ -269,9 +281,12 @@ groups:
       - record: promise:errors:ratio_rate3d
         labels: {promise: webhooks-leave}
         expr: promise:errors:rate3d{promise="webhooks-leave"} / on () (vector(1 / 60) > 0) or vector(0)
+      - record: promise:all:rate5m
+        labels: {promise: webhooks-leave}
+        expr: (vector(1 / 60)) or vector(0)
       - record: promise:errors:ratio_rate30d
         labels: {promise: webhooks-leave}
-        expr: avg_over_time(promise:errors:ratio_rate1h{promise="webhooks-leave"}[30d])
+        expr: sum(sum_over_time(promise:errors:rate5m{promise="webhooks-leave"}[30d])) / 86400 / (sum(avg_over_time(promise:all:rate5m{promise="webhooks-leave"}[30d])) > 0) or vector(0)
       - record: promise:budget_left
         labels: {promise: webhooks-leave}
         expr: 1 - promise:errors:ratio_rate30d{promise="webhooks-leave"} / promise:allowed{promise="webhooks-leave"}

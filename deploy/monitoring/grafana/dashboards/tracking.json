@@ -76,13 +76,13 @@
           ]
         }
       },
-      "id": 1,
       "gridPos": {
         "x": 0,
         "y": 0,
         "w": 6,
         "h": 4
-      }
+      },
+      "id": 1
     },
     {
       "type": "stat",
@@ -135,13 +135,13 @@
           ]
         }
       },
-      "id": 2,
       "gridPos": {
         "x": 6,
         "y": 0,
         "w": 6,
         "h": 4
-      }
+      },
+      "id": 2
     },
     {
       "type": "stat",
@@ -198,13 +198,13 @@
           ]
         }
       },
-      "id": 3,
       "gridPos": {
         "x": 12,
         "y": 0,
         "w": 6,
         "h": 4
-      }
+      },
+      "id": 3
     },
     {
       "type": "stat",
@@ -261,13 +261,13 @@
           ]
         }
       },
-      "id": 4,
       "gridPos": {
         "x": 18,
         "y": 0,
         "w": 6,
         "h": 4
-      }
+      },
+      "id": 4
     },
     {
       "type": "timeseries",
@@ -407,13 +407,13 @@
           ]
         }
       },
-      "id": 5,
       "gridPos": {
         "x": 0,
         "y": 4,
         "w": 12,
         "h": 8
-      }
+      },
+      "id": 5
     },
     {
       "type": "timeseries",
@@ -553,13 +553,13 @@
           ]
         }
       },
-      "id": 6,
       "gridPos": {
         "x": 12,
         "y": 4,
         "w": 12,
         "h": 8
-      }
+      },
+      "id": 6
     },
     {
       "type": "timeseries",
@@ -673,13 +673,13 @@
           ]
         }
       },
-      "id": 7,
       "gridPos": {
         "x": 0,
         "y": 12,
         "w": 12,
         "h": 8
-      }
+      },
+      "id": 7
     },
     {
       "type": "timeseries",
@@ -793,13 +793,13 @@
           ]
         }
       },
-      "id": 8,
       "gridPos": {
         "x": 12,
         "y": 12,
         "w": 12,
         "h": 8
-      }
+      },
+      "id": 8
     },
     {
       "type": "bargauge",
@@ -812,7 +812,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "topk(10, sum by (result) (increase(gateway_positions_total{result!=\"accepted\"}[1h])) > 0)",
+          "expr": "sort_desc(topk(10, round(sum by (result) (increase(gateway_positions_total{result!=\"accepted\"}[1h]))) > 0))",
           "legendFormat": "{{result}}",
           "instant": true,
           "range": false,
@@ -822,22 +822,12 @@
           }
         }
       ],
-      "transformations": [
-        {
-          "id": "sortBy",
-          "options": {
-            "sort": [
-              {
-                "field": "Value"
-              }
-            ]
-          }
-        }
-      ],
       "fieldConfig": {
         "defaults": {
           "unit": "none",
           "min": 0,
+          "decimals": 0,
+          "displayName": "${__field.labels.result}",
           "color": {
             "mode": "fixed",
             "fixedColor": "#257de0"
@@ -852,20 +842,22 @@
         "valueMode": "text",
         "showUnfilled": false,
         "namePlacement": "left",
-        "sizing": "auto",
+        "sizing": "manual",
+        "minVizHeight": 12,
+        "maxVizHeight": 26,
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
           ]
         }
       },
-      "id": 9,
       "gridPos": {
         "x": 0,
         "y": 20,
         "w": 12,
-        "h": 8
-      }
+        "h": 9
+      },
+      "id": 9
     },
     {
       "type": "timeseries",
@@ -979,13 +971,13 @@
           ]
         }
       },
-      "id": 10,
       "gridPos": {
         "x": 12,
         "y": 20,
         "w": 12,
-        "h": 8
-      }
+        "h": 9
+      },
+      "id": 10
     }
   ]
 }

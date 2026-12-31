@@ -36,7 +36,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(rate(http_request_duration_seconds_count{job=\"api\"}[2m]))",
+          "expr": "sum(rate(http_request_duration_seconds_count{job=\"api\",route!~\"health-.*|metrics\"}[2m]))",
           "legendFormat": "__auto",
           "instant": false,
           "range": true,
@@ -76,13 +76,13 @@
           ]
         }
       },
-      "id": 1,
       "gridPos": {
         "x": 0,
         "y": 0,
         "w": 6,
         "h": 4
-      }
+      },
+      "id": 1
     },
     {
       "type": "stat",
@@ -95,7 +95,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(rate(http_request_duration_seconds_count{job=\"api\",status=~\"5..\"}[5m])) / sum(rate(http_request_duration_seconds_count{job=\"api\"}[5m])) or vector(0)",
+          "expr": "sum(rate(http_request_duration_seconds_count{job=\"api\",route!~\"health-.*|metrics\",status=~\"5..\"}[5m])) / sum(rate(http_request_duration_seconds_count{job=\"api\",route!~\"health-.*|metrics\"}[5m])) or vector(0)",
           "legendFormat": "__auto",
           "instant": false,
           "range": true,
@@ -139,13 +139,13 @@
           ]
         }
       },
-      "id": 2,
       "gridPos": {
         "x": 6,
         "y": 0,
         "w": 6,
         "h": 4
-      }
+      },
+      "id": 2
     },
     {
       "type": "stat",
@@ -202,13 +202,13 @@
           ]
         }
       },
-      "id": 3,
       "gridPos": {
         "x": 12,
         "y": 0,
         "w": 6,
         "h": 4
-      }
+      },
+      "id": 3
     },
     {
       "type": "stat",
@@ -261,13 +261,13 @@
           ]
         }
       },
-      "id": 4,
       "gridPos": {
         "x": 18,
         "y": 0,
         "w": 6,
         "h": 4
-      }
+      },
+      "id": 4
     },
     {
       "type": "timeseries",
@@ -280,7 +280,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(rate(http_request_duration_seconds_count{job=\"api\",status=~\"[23]..\"}[1m]))",
+          "expr": "sum(rate(http_request_duration_seconds_count{job=\"api\",route!~\"health-.*|metrics\",status=~\"[23]..\"}[1m]))",
           "legendFormat": "fine",
           "instant": false,
           "range": true,
@@ -291,7 +291,7 @@
         },
         {
           "refId": "B",
-          "expr": "sum(rate(http_request_duration_seconds_count{job=\"api\",status=~\"4..\"}[1m])) or vector(0)",
+          "expr": "sum(rate(http_request_duration_seconds_count{job=\"api\",route!~\"health-.*|metrics\",status=~\"4..\"}[1m])) or vector(0)",
           "legendFormat": "refused",
           "instant": false,
           "range": true,
@@ -302,7 +302,7 @@
         },
         {
           "refId": "C",
-          "expr": "sum(rate(http_request_duration_seconds_count{job=\"api\",status=~\"5..\"}[1m])) or vector(0)",
+          "expr": "sum(rate(http_request_duration_seconds_count{job=\"api\",route!~\"health-.*|metrics\",status=~\"5..\"}[1m])) or vector(0)",
           "legendFormat": "failed",
           "instant": false,
           "range": true,
@@ -407,13 +407,13 @@
           ]
         }
       },
-      "id": 5,
       "gridPos": {
         "x": 0,
         "y": 4,
         "w": 12,
         "h": 8
-      }
+      },
+      "id": 5
     },
     {
       "type": "timeseries",
@@ -426,7 +426,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "histogram_quantile(0.5, sum by (le) (rate(http_request_duration_seconds_bucket{job=\"api\"}[2m])))",
+          "expr": "histogram_quantile(0.5, sum by (le) (rate(http_request_duration_seconds_bucket{job=\"api\",route!~\"health-.*|metrics\"}[2m])))",
           "legendFormat": "half",
           "instant": false,
           "range": true,
@@ -437,7 +437,7 @@
         },
         {
           "refId": "B",
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{job=\"api\"}[2m])))",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{job=\"api\",route!~\"health-.*|metrics\"}[2m])))",
           "legendFormat": "95 of 100",
           "instant": false,
           "range": true,
@@ -448,7 +448,7 @@
         },
         {
           "refId": "C",
-          "expr": "histogram_quantile(0.99, sum by (le) (rate(http_request_duration_seconds_bucket{job=\"api\"}[2m])))",
+          "expr": "histogram_quantile(0.99, sum by (le) (rate(http_request_duration_seconds_bucket{job=\"api\",route!~\"health-.*|metrics\"}[2m])))",
           "legendFormat": "99 of 100",
           "instant": false,
           "range": true,
@@ -553,13 +553,13 @@
           ]
         }
       },
-      "id": 6,
       "gridPos": {
         "x": 12,
         "y": 4,
         "w": 12,
         "h": 8
-      }
+      },
+      "id": 6
     },
     {
       "type": "bargauge",
@@ -572,7 +572,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "topk(10, histogram_quantile(0.95, sum by (le, route) (rate(http_request_duration_seconds_bucket{job=\"api\"}[15m]))) > 0)",
+          "expr": "sort_desc(topk(10, histogram_quantile(0.95, sum by (le, route) (rate(http_request_duration_seconds_bucket{job=\"api\",route!~\"health-.*|metrics\"}[15m]))) > 0))",
           "legendFormat": "{{route}}",
           "instant": true,
           "range": false,
@@ -582,22 +582,12 @@
           }
         }
       ],
-      "transformations": [
-        {
-          "id": "sortBy",
-          "options": {
-            "sort": [
-              {
-                "field": "Value"
-              }
-            ]
-          }
-        }
-      ],
       "fieldConfig": {
         "defaults": {
           "unit": "s",
           "min": 0,
+          "decimals": null,
+          "displayName": "${__field.labels.route}",
           "color": {
             "mode": "fixed",
             "fixedColor": "#257de0"
@@ -612,20 +602,22 @@
         "valueMode": "text",
         "showUnfilled": false,
         "namePlacement": "left",
-        "sizing": "auto",
+        "sizing": "manual",
+        "minVizHeight": 12,
+        "maxVizHeight": 26,
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
           ]
         }
       },
-      "id": 7,
       "gridPos": {
         "x": 0,
         "y": 12,
         "w": 12,
-        "h": 8
-      }
+        "h": 9
+      },
+      "id": 7
     },
     {
       "type": "bargauge",
@@ -638,7 +630,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "topk(10, sum by (code) (increase(requests_refused_total[1h])) > 0)",
+          "expr": "sort_desc(topk(10, round(sum by (code) (increase(requests_refused_total[1h]))) > 0))",
           "legendFormat": "{{code}}",
           "instant": true,
           "range": false,
@@ -648,22 +640,12 @@
           }
         }
       ],
-      "transformations": [
-        {
-          "id": "sortBy",
-          "options": {
-            "sort": [
-              {
-                "field": "Value"
-              }
-            ]
-          }
-        }
-      ],
       "fieldConfig": {
         "defaults": {
           "unit": "none",
           "min": 0,
+          "decimals": 0,
+          "displayName": "${__field.labels.code}",
           "color": {
             "mode": "fixed",
             "fixedColor": "#257de0"
@@ -678,20 +660,22 @@
         "valueMode": "text",
         "showUnfilled": false,
         "namePlacement": "left",
-        "sizing": "auto",
+        "sizing": "manual",
+        "minVizHeight": 12,
+        "maxVizHeight": 26,
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
           ]
         }
       },
-      "id": 8,
       "gridPos": {
         "x": 12,
         "y": 12,
         "w": 12,
-        "h": 8
-      }
+        "h": 9
+      },
+      "id": 8
     },
     {
       "type": "timeseries",
@@ -779,13 +763,13 @@
           ]
         }
       },
-      "id": 9,
       "gridPos": {
         "x": 0,
-        "y": 20,
+        "y": 21,
         "w": 12,
         "h": 8
-      }
+      },
+      "id": 9
     },
     {
       "type": "timeseries",
@@ -925,13 +909,13 @@
           ]
         }
       },
-      "id": 10,
       "gridPos": {
         "x": 12,
-        "y": 20,
+        "y": 21,
         "w": 12,
         "h": 8
-      }
+      },
+      "id": 10
     },
     {
       "type": "logs",
@@ -957,13 +941,13 @@
         "enableLogDetails": true,
         "sortOrder": "Descending"
       },
-      "id": 11,
       "gridPos": {
         "x": 0,
-        "y": 28,
+        "y": 29,
         "w": 24,
         "h": 9
-      }
+      },
+      "id": 11
     }
   ]
 }

@@ -32,7 +32,7 @@ themselves, and every line has a link to its trace.
 - **Many short queries:** someone forgot a `prefetch_related`. The tests count queries, so the page
   probably has no such test yet.
 - **Everything is a bit slow:** there's more work than processors. Kubernetes adds servers by
-  itself, up to a limit. If it's at the limit, raise `api.autoscaling.maxReplicas`.
+  itself, up to a limit. If it's at the limit, raise `programs.api.max`.
 
 ## positions-are-accepted
 

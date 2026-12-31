@@ -72,7 +72,8 @@ def lines(
         "type": "timeseries",
         "title": title,
         "description": about,
-        "size": (width, 8),
+        # Grafana gives a third of the space to the table below, and cuts off what doesn't fit.
+        "size": (width, max(8, 2 * len(series) + 1)),
         "datasource": PROMETHEUS,
         "targets": [query(ask, name, n) for n, (name, _, ask) in enumerate(series)],
         "fieldConfig": {
@@ -133,22 +134,23 @@ def number(
     }
 
 
-def ranking(
-    title: str, ask: str, name: str, *, unit: str, about: str = "", width: int = 12
-) -> Json:
-    """Bars next to each other, the longest one first."""
+def ranking(title: str, ask: str, by: str, *, unit: str, about: str = "", width: int = 12) -> Json:
+    """Bars next to each other, the longest one first. `by` is the label that they're named by."""
+    is_count = unit == "none"
     return {
         "type": "bargauge",
         "title": title,
         "description": about,
-        "size": (width, 8),
+        "size": (width, 9),
         "datasource": PROMETHEUS,
-        "targets": [query(ask, name, instant=True)],
-        "transformations": [{"id": "sortBy", "options": {"sort": [{"field": "Value"}]}}],
+        "targets": [query(f"sort_desc(topk(10, {ask} > 0))", f"{{{{{by}}}}}", instant=True)],
         "fieldConfig": {
             "defaults": {
                 "unit": unit,
                 "min": 0,
+                "decimals": 0 if is_count else None,
+                # Otherwise a single bar has no name.
+                "displayName": f"${{__field.labels.{by}}}",
                 "color": {"mode": "fixed", "fixedColor": BLUE},
                 "noValue": "Nothing",
             },
@@ -160,7 +162,9 @@ def ranking(
             "valueMode": "text",
             "showUnfilled": False,
             "namePlacement": "left",
-            "sizing": "auto",
+            "sizing": "manual",
+            "minVizHeight": 12,
+            "maxVizHeight": 26,
             "reduceOptions": {"calcs": ["lastNotNull"]},
         },
     }
@@ -280,8 +284,10 @@ def promises() -> list[Json]:
     return [budget, alerts, speed]
 
 
-ANSWERS = 'http_request_duration_seconds_count{job="api"'
-OF_THE_API = 'http_request_duration_seconds_bucket{job="api"}'
+# Without health checks, as in promises.py.
+VISITORS = 'job="api",route!~"health-.*|metrics"'
+ANSWERS = "http_request_duration_seconds_count{" + VISITORS
+OF_THE_API = "http_request_duration_seconds_bucket{" + VISITORS + "}"
 
 
 def the_api() -> list[Json]:
@@ -318,15 +324,15 @@ def the_api() -> list[Json]:
         ),
         ranking(
             "The slowest pages",
-            f"topk(10, histogram_quantile(0.95, sum by (le, route) (rate({OF_THE_API}[15m]))) > 0)",
-            "{{route}}",
+            f"histogram_quantile(0.95, sum by (le, route) (rate({OF_THE_API}[15m])))",
+            "route",
             unit="s",
             about="95 of 100 requests are quicker than this. The last 15 minutes.",
         ),
         ranking(
             "Why requests were refused",
-            "topk(10, sum by (code) (increase(requests_refused_total[1h])) > 0)",
-            "{{code}}",
+            "round(sum by (code) (increase(requests_refused_total[1h])))",
+            "code",
             unit="none",
             about="In the last hour. Many of the same kind can mean that a button misleads people.",
         ),
@@ -415,9 +421,8 @@ def tracking() -> list[Json]:
         ),
         ranking(
             "Positions that weren't taken",
-            'topk(10, sum by (result) (increase(gateway_positions_total{result!="accepted"}[1h]))'
-            " > 0)",
-            "{{result}}",
+            'round(sum by (result) (increase(gateway_positions_total{result!="accepted"}[1h])))',
+            "result",
             unit="none",
             about="In the last hour, by reason.",
         ),
@@ -475,16 +480,15 @@ def background() -> list[Json]:
         ),
         ranking(
             "The slowest jobs",
-            "topk(10, histogram_quantile(0.95, sum by (le, task)"
-            " (rate(task_duration_seconds_bucket[15m]))) > 0)",
-            "{{task}}",
+            "histogram_quantile(0.95, sum by (le, task) (rate(task_duration_seconds_bucket[15m])))",
+            "task",
             unit="s",
             about="95 of 100 are quicker than this. The last 15 minutes.",
         ),
         ranking(
             "The most frequent jobs",
-            f"topk(10, sum by (task) (increase({done}[1h])) > 0)",
-            "{{task}}",
+            f"round(sum by (task) (increase({done}[1h])))",
+            "task",
             unit="none",
             about="In the last hour.",
         ),
@@ -493,13 +497,21 @@ def background() -> list[Json]:
 
 
 def dashboard(uid: str, title: str, about: str, panels: list[Json]) -> Json:
-    x = y = row = 0
+    rows: list[list[Json]] = [[]]
+    for panel in panels:
+        if sum(other["size"][0] for other in rows[-1]) + panel["size"][0] > 24:
+            rows.append([])
+        rows[-1].append(panel)
+    y = 0
+    for row in rows:
+        x, height = 0, max(panel["size"][1] for panel in row)
+        for panel in row:
+            width, _ = panel.pop("size")
+            panel["gridPos"] = {"x": x, "y": y, "w": width, "h": height}
+            x += width
+        y += height
     for number_, panel in enumerate(panels, start=1):
-        width, height = panel.pop("size")
-        if x + width > 24:
-            x, y, row = 0, y + row, 0
-        panel |= {"id": number_, "gridPos": {"x": x, "y": y, "w": width, "h": height}}
-        x, row = x + width, max(row, height)
+        panel["id"] = number_
     return {
         "uid": uid,
         "title": title,

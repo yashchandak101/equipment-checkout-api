@@ -50,8 +50,8 @@ tests:
               summary: "api-answers: 3.783% goes wrong. Look at it now."
               runbook: docs/operations/runbooks.md#api-answers
 
-  # Ten bad minutes use up a tenth of a month. The hours before still look bad for a long time,
-  # but once the last half hour is fine, there's nothing left to do.
+  # Ten bad minutes use up a tenth of a month. The last hours still look bad for a long time, but
+  # once the last half hour is fine, there's nothing left to do.
   - name: the alert ends half an hour after the trouble
     interval: 30s
     input_series:
@@ -68,6 +68,13 @@ tests:
               summary: "api-answers: 5.618% goes wrong. Look at it now."
               runbook: docs/operations/runbooks.md#api-answers
       - {alertname: PromiseIsBreaking, eval_time: 103m, exp_alerts: []}
+    promql_expr_test:
+      # 3,000 of 25.9 million requests a month failed, and 25,920 may.
+      - expr: round(promise:budget_left{promise="api-answers"}, 0.01)
+        eval_time: 2h
+        exp_samples:
+          - labels: '{promise="api-answers"}'
+            value: 0.88
 
   # At night there's one request a minute, and one of them fails. That's a lot of percent, and
   # still only one mistake.
