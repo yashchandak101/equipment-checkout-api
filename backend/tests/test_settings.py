@@ -39,3 +39,10 @@ def test_kafka_is_only_encrypted_if_someone_says_so(settings: Any) -> None:
 def test_the_database_can_insist_on_encryption() -> None:
     options = read_with("DATABASES", POSTGRES_SSLMODE="require")["default"]["OPTIONS"]
     assert options["sslmode"] == "require"
+
+
+def test_the_load_balancer_closes_unused_connections_first() -> None:
+    """Amazon's waits for 60 seconds. If we were faster, it would sometimes answer with a 502."""
+    program = "from config import gunicorn; print(gunicorn.keepalive)"
+    answer = subprocess.run([sys.executable, "-c", program], capture_output=True, check=True)  # noqa: S603
+    assert int(answer.stdout) > 60

@@ -16,7 +16,7 @@
   "port" 8000 "ready" "/api/v1/health/ready/" "alive" "/api/v1/health/live/") }}
 
 {{- include "kitroom.program" (dict "root" . "name" "live" "image" "api" "settings" $backend
-  "command" (list "uvicorn" "config.asgi:application" "--host" "0.0.0.0" "--port" "8001" "--timeout-graceful-shutdown" "20")
+  "command" (list "uvicorn" "config.asgi:application" "--host" "0.0.0.0" "--port" "8001" "--timeout-keep-alive" "75" "--timeout-graceful-shutdown" "20")
   "port" 8001 "ready" "/api/v1/health/ready/" "alive" "/api/v1/health/live/") }}
 
 {{- range $queue := list "quick" "slow" }}

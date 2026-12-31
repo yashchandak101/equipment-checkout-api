@@ -1,4 +1,5 @@
 import type { NextRequest } from "next/server";
+import { ask } from "@/api/ask";
 import { env } from "@/lib/env";
 import { ACCESS } from "@/session/cookies";
 
@@ -34,7 +35,7 @@ async function pass(request: NextRequest): Promise<Response> {
   const hasBody = !["GET", "HEAD"].includes(request.method) && request.body !== null;
   let answer: Response;
   try {
-    answer = await fetch(`${env.apiUrl}${pathname}${search}`, {
+    answer = await ask(`${env.apiUrl}${pathname}${search}`, {
       method: request.method,
       headers,
       cache: "no-store",

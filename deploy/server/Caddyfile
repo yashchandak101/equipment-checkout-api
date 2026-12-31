@@ -10,6 +10,10 @@
 	reverse_proxy {args[0]} {
 		lb_try_duration 60s
 		lb_try_interval 250ms
+		transport http {
+			# The programs close an unused connection after 75 seconds. Caddy has to be faster.
+			keepalive 60s
+		}
 	}
 }
 
@@ -40,6 +44,9 @@ http://:8000 {
 	reverse_proxy api:8000 {
 		lb_try_duration 60s
 		lb_try_interval 250ms
+		transport http {
+			keepalive 60s
+		}
 		header_up Host api
 		header_up X-Forwarded-For {header.X-Forwarded-For}
 		header_up X-Forwarded-Proto {header.X-Forwarded-Proto}

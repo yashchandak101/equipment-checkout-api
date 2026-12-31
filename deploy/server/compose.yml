@@ -99,7 +99,7 @@ services:
 
   live:
     <<: *background
-    command: uvicorn config.asgi:application --host 0.0.0.0 --port 8001 --timeout-graceful-shutdown 20
+    command: uvicorn config.asgi:application --host 0.0.0.0 --port 8001 --timeout-keep-alive 75 --timeout-graceful-shutdown 20
     healthcheck:
       test: ["CMD", "python", "-c", "import socket; socket.create_connection(('localhost', 8001), 3)"]
       interval: 5s

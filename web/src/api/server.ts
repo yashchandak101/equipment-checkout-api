@@ -3,6 +3,7 @@ import { cookies, headers } from "next/headers";
 import createClient from "openapi-fetch";
 import { env } from "@/lib/env";
 import { ACCESS } from "@/session/cookies";
+import { ask } from "./ask";
 import type { paths } from "./schema";
 
 /** The API as this server calls it while it renders a page, signed in as whoever asked for it. */
@@ -20,7 +21,7 @@ export async function serverApi() {
 async function send(request: Request): Promise<Response> {
   const { method, headers } = request;
   const body = (await request.text()) || undefined;
-  return fetch(request.url, { method, headers, body, cache: "no-store" });
+  return ask(request.url, { method, headers, cache: "no-store", ...(body && { body }) });
 }
 
 /**

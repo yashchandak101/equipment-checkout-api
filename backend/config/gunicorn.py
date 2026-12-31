@@ -9,6 +9,10 @@ worker_class = "gthread"
 workers = int(os.environ.get("WEB_CONCURRENCY", "3"))
 threads = int(os.environ.get("WEB_THREADS", "4"))
 timeout = 30
+# Whoever stands in front of us keeps connections open, to use them again. It has to be the first
+# one to close them. If we were, it would sometimes send a request into a closed connection, and a
+# visitor would see an error for no reason. Amazon's load balancers wait for 60 seconds.
+keepalive = 75
 # Nobody steers it from inside of a container, where it couldn't write that file anyway.
 control_socket_disable = True
 
