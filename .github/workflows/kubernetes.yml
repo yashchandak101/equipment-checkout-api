@@ -33,7 +33,12 @@ jobs:
       - name: Its addresses lead to this computer
         run: echo "127.0.0.1 kitroom.test api.kitroom.test live.kitroom.test trackers.kitroom.test" | sudo tee --append /etc/hosts
       - run: deploy/kind/up.sh
-      - name: It works, and an update loses no request
+      - name: When it gets busy, it starts more copies of the API
+        run: |
+          kubectl get deployment kitroom-api
+          python3 deploy/check.py --domain kitroom.test --while "kubectl wait deployment/kitroom-api --for=jsonpath={.status.readyReplicas}=4 --timeout 5m"
+          kubectl get hpa
+      - name: An update loses no request
         run: python3 deploy/check.py --domain kitroom.test --while "helm upgrade kitroom deploy/helm/kitroom --reuse-values --set settings.UPDATED=1 --wait --timeout 8m"
       - name: A version that doesn't start is undone, and no visitor ever sees it
         run: |
@@ -65,5 +70,5 @@ jobs:
         run: |
           kubectl get all --all-namespaces
           kubectl get events --sort-by .lastTimestamp | tail -40
-          kubectl get application --namespace argocd --output yaml | tail -60
+          kubectl exec --namespace argocd argocd-application-controller-0 -- argocd app get kitroom --core || true
           for pod in $(kubectl get pods --output name); do echo "--- $pod"; kubectl logs --all-containers --tail 25 "$pod"; done

@@ -25,9 +25,19 @@ kind load docker-image --name kitroom "$images/api:test" "$images/web:test" "$im
 kubectl config use-context kind-kitroom
 
 step "Traefik, the way in"
+# It notes its address on every Ingress. Otherwise Argo CD waits forever for people to get in.
 helm upgrade --install traefik traefik --repo https://traefik.github.io/charts \
   --namespace traefik --create-namespace --wait \
-  --set service.spec.type=NodePort --set ports.websecure.nodePort=30443
+  --set service.spec.type=NodePort --set ports.websecure.nodePort=30443 \
+  --set providers.kubernetesIngress.publishedService.enabled=false \
+  --set providers.kubernetesIngress.ingressEndpoint.ip=127.0.0.1
+
+step "Metrics server, which knows how busy each program is"
+kubectl apply --filename https://github.com/kubernetes-sigs/metrics-server/releases/download/v0.9.2/components.yaml
+# These servers live in Docker, and sign their own certificates.
+kubectl patch deployment metrics-server --namespace kube-system --type json \
+  --patch '[{"op": "add", "path": "/spec/template/spec/containers/0/args/-", "value": "--kubelet-insecure-tls"}]'
+kubectl rollout status --timeout 5m --namespace kube-system deployment/metrics-server
 
 step "PostgreSQL, Redis, Kafka and a place for photos"
 kubectl create namespace kitroom --dry-run=client --output yaml | kubectl apply --filename -
