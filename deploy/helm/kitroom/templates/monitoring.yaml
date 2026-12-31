@@ -1,0 +1,56 @@
+{{- if .Values.monitoring.enabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: {{ .Release.Name }}
+  labels:
+    {{- include "kitroom.labels" . | nindent 4 }}
+    {{- with .Values.monitoring.labels }}{{ toYaml . | nindent 4 }}{{ end }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "kitroom.selector" . | nindent 6 }}
+  podMetricsEndpoints:
+    # The web app has no numbers of its own.
+    {{- range $port, $programs := dict "http" "api|live|gateway" "metrics" ".+" }}
+    - port: {{ $port }}
+      path: /metrics
+      interval: 15s
+      authorization:
+        credentials:
+          name: {{ $.Values.secretName }}
+          key: METRICS_TOKEN
+      relabelings:
+        - sourceLabels: [__meta_kubernetes_pod_label_app_kubernetes_io_component]
+          regex: {{ $programs }}
+          action: keep
+        # The rules and dashboards know programs by these names.
+        - sourceLabels: [__meta_kubernetes_pod_label_app_kubernetes_io_component]
+          targetLabel: job
+    {{- end }}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ .Release.Name }}
+  labels:
+    {{- include "kitroom.labels" . | nindent 4 }}
+    {{- with .Values.monitoring.labels }}{{ toYaml . | nindent 4 }}{{ end }}
+spec:
+  groups:
+    {{- range $path, $_ := .Files.Glob "rules/*.yml" }}
+    {{- toYaml ($.Files.Get $path | fromYaml).groups | nindent 4 }}
+    {{- end }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-dashboards
+  labels:
+    {{- include "kitroom.labels" . | nindent 4 }}
+    grafana_dashboard: "1"
+data:
+  {{- range $path, $_ := .Files.Glob "dashboards/*.json" }}
+  kitroom-{{ base $path }}: {{ $.Files.Get $path | toJson }}
+  {{- end }}
+{{- end }}

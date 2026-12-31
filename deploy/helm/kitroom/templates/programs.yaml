@@ -1,0 +1,50 @@
+{{- $backend := include "kitroom.backendSettings" . -}}
+
+{{- $web := list
+  "- { name: API_URL, value: \"http://%s-api:8000\" }"
+  "- { name: PUBLIC_API_URL, value: \"https://api.%s\" }"
+  "- { name: LIVE_URL, value: \"wss://live.%s/ws/live/\" }"
+  "- { name: WEB_URL, value: \"https://%s\" }" | join "\n" -}}
+{{- $web = printf $web .Release.Name .Values.domain .Values.domain .Values.domain -}}
+{{- $bucket := printf "https://%s.s3.%s.amazonaws.com" .Values.settings.PHOTOS_BUCKET .Values.settings.AWS_REGION -}}
+{{- $web = printf "%s\n- { name: PHOTOS_URL, value: %q }" $web (.Values.photosUrl | default $bucket) -}}
+
+{{- include "kitroom.program" (dict "root" . "name" "web" "image" "web" "settings" $web
+  "port" 3000 "ready" "/health" "alive" "/health") }}
+
+{{- include "kitroom.program" (dict "root" . "name" "api" "image" "api" "settings" $backend
+  "port" 8000 "ready" "/api/v1/health/ready/" "alive" "/api/v1/health/live/") }}
+
+{{- include "kitroom.program" (dict "root" . "name" "live" "image" "api" "settings" $backend
+  "command" (list "uvicorn" "config.asgi:application" "--host" "0.0.0.0" "--port" "8001" "--timeout-graceful-shutdown" "20")
+  "port" 8001 "ready" "/api/v1/health/ready/" "alive" "/api/v1/health/live/") }}
+
+{{- range $queue := list "quick" "slow" }}
+{{- $settings := printf "%s\n- { name: WORKER_METRICS_PORT, value: \"9100\" }" $backend }}
+{{- include "kitroom.program" (dict "root" $ "name" (printf "worker-%s" $queue) "image" "api" "settings" $settings
+  "command" (list "celery" "-A" "config" "worker" "--queues" $queue "--concurrency" "4")
+  "metrics" 9100 "goodbye" 120) }}
+{{- end }}
+
+{{- /* Two schedulers would start every job twice. */}}
+{{- include "kitroom.program" (dict "root" . "name" "scheduler" "image" "api" "settings" $backend
+  "command" (list "celery" "-A" "config" "beat" "--schedule" "/tmp/schedule") "alone" true) }}
+
+{{- if .Values.settings.KAFKA_SERVERS }}
+{{- $gateway := list (printf "- { name: KAFKA_SERVERS, value: %q }" .Values.settings.KAFKA_SERVERS)
+  (printf "- { name: OTEL_EXPORTER_OTLP_ENDPOINT, value: %q }" .Values.settings.OTEL_EXPORTER_OTLP_ENDPOINT) | join "\n" }}
+{{- include "kitroom.program" (dict "root" . "name" "gateway" "image" "gateway" "settings" $gateway
+  "port" 8080 "ready" "/health/ready" "alive" "/health/live") }}
+
+{{- range $reader := list "map" "history" }}
+{{- $settings := printf "%s\n- { name: CONSUMER_METRICS_PORT, value: \"9100\" }" $backend }}
+{{- include "kitroom.program" (dict "root" $ "name" (printf "positions-%s" $reader) "image" "api" "settings" $settings
+  "command" (list "python" "manage.py" "consume_positions" $reader) "metrics" 9100) }}
+{{- end }}
+
+{{- if index .Values.programs "demo-trackers" "min" }}
+{{- $address := printf "http://%s-gateway:8080" .Release.Name }}
+{{- include "kitroom.program" (dict "root" . "name" "demo-trackers" "image" "api" "settings" $backend
+  "command" (list "python" "manage.py" "simulate_trackers" "--gateway" $address) "alone" true) }}
+{{- end }}
+{{- end }}

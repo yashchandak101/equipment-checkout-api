@@ -1,0 +1,81 @@
+# Everything that you may want to change. PostgreSQL, Redis, Kafka and the others aren't part of
+# this: they have data, so they live somewhere else, see deploy/terraform.
+
+# The web app is on this address, and the others on api., live. and trackers. in front of it.
+domain: kitroom.example.com
+
+image:
+  registry: ghcr.io/yashchandak101/equipment-checkout-api
+  # A commit. Without one, it's the chart's appVersion.
+  tag: ""
+  pullPolicy: IfNotPresent
+  pullSecrets: []
+
+# A Secret that exists already, with DJANGO_SECRET_KEY, WEBHOOK_SIGNING_KEY, SECRETS_KEYS,
+# METRICS_TOKEN, POSTGRES_PASSWORD, REDIS_URL, QUEUE_URL, EMAIL_USER and EMAIL_PASSWORD.
+secretName: kitroom
+
+# The other settings of the API, the workers and the rest, see backend/.env.example. A change
+# here starts everything again, one after the other.
+settings:
+  POSTGRES_HOST: postgres
+  POSTGRES_DB: kitroom
+  POSTGRES_USER: kitroom
+  EMAIL_HOST: mail.example.com
+  EMAIL_FROM: Kitroom <hello@kitroom.example.com>
+  AWS_REGION: ap-south-1
+  PHOTOS_BUCKET: kitroom-photos
+  SEARCH_URL: ""
+  # Without Kafka there's no map, no gateway, and nobody who reads positions.
+  KAFKA_SERVERS: ""
+  KAFKA_COPIES: "3"
+  CASSANDRA_HOSTS: ""
+  OTEL_EXPORTER_OTLP_ENDPOINT: ""
+  DEMO_COMPANIES: "0"
+  DJANGO_ENFORCE_HTTPS: "1"
+
+# Where browsers load photos from. Empty means the bucket's own address on AWS.
+photosUrl: ""
+# How many proxies a request passes before it gets here, such as a load balancer. Each one adds an
+# address, and visitors can add false ones before that. Rate limits need to know which one is real.
+# The web app passes the addresses on as they are, so it doesn't count.
+proxiesInFront: 1
+
+# How many of each. With a `max`, Kubernetes adds some when the processor is busy, and `cpu` is
+# where it starts to, in percent of what a program asks for.
+programs:
+  web: { min: 2, max: 6, cpu: 70, requests: { cpu: 100m, memory: 192Mi }, limits: { memory: 512Mi } }
+  api: { min: 2, max: 10, cpu: 70, requests: { cpu: 300m, memory: 512Mi }, limits: { memory: 1Gi } }
+  live: { min: 2, max: 6, cpu: 70, requests: { cpu: 100m, memory: 192Mi }, limits: { memory: 512Mi } }
+  gateway: { min: 2, max: 10, cpu: 70, requests: { cpu: 100m, memory: 64Mi }, limits: { memory: 256Mi } }
+  worker-quick: { min: 2, max: 8, cpu: 70, requests: { cpu: 100m, memory: 384Mi }, limits: { memory: 1Gi } }
+  worker-slow: { min: 1, max: 4, cpu: 70, requests: { cpu: 200m, memory: 384Mi }, limits: { memory: 1Gi } }
+  # Up to twelve of these share the work, because the topic has twelve partitions.
+  positions-map: { min: 2, max: 12, cpu: 60, requests: { cpu: 100m, memory: 192Mi }, limits: { memory: 512Mi } }
+  positions-history: { min: 2, max: 12, cpu: 60, requests: { cpu: 100m, memory: 192Mi }, limits: { memory: 512Mi } }
+  scheduler: { min: 1, requests: { cpu: 20m, memory: 192Mi }, limits: { memory: 384Mi } }
+  # Pretends to be the trackers of demo companies. 0 switches it off.
+  demo-trackers: { min: 0, requests: { cpu: 20m, memory: 192Mi }, limits: { memory: 384Mi } }
+
+serviceAccount:
+  # On AWS, this gives the pods a role that may use the bucket for photos:
+  #   eks.amazonaws.com/role-arn: arn:aws:iam::123456789012:role/kitroom
+  annotations: {}
+
+ingress:
+  enabled: true
+  className: ""
+  annotations: {}
+  # Needs a certificate for all four addresses. cert-manager can keep it up to date.
+  tlsSecretName: kitroom-tls
+
+# Only what's listed may talk to the pods. Your network plugin has to support this.
+networkPolicy:
+  enabled: true
+  ingressNamespace: ingress
+  monitoringNamespace: monitoring
+
+# For the Prometheus operator and Grafana's sidecar. Both need to be there already.
+monitoring:
+  enabled: false
+  labels: {}

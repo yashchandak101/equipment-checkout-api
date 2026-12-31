@@ -1,0 +1,9 @@
+apiVersion: v2
+name: kitroom
+description: Lending and renting equipment. The API, the web app, and everything that runs behind them.
+type: application
+version: 0.1.0
+# The commit whose images are installed. CI and Argo CD set it.
+appVersion: main
+home: https://github.com/yashchandak101/equipment-checkout-api
+kubeVersion: ">=1.33.0-0"

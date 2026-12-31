@@ -1,0 +1,28 @@
+# The chart in a small cluster on one computer, see up.sh.
+domain: kitroom.test
+image:
+  tag: test
+  pullPolicy: Never
+settings:
+  KAFKA_SERVERS: kafka:9092
+  KAFKA_COPIES: "1"
+  EMAIL_HOST: nowhere.kitroom.test
+  S3_ENDPOINT_URL: http://storage:8333
+  AWS_ACCESS_KEY_ID: kitroom
+  AWS_SECRET_ACCESS_KEY: kitroom-photos
+  DEMO_COMPANIES: "1"
+  DEMOS_PER_HOUR: "1000"
+ingress:
+  className: traefik
+networkPolicy:
+  ingressNamespace: traefik
+programs:
+  web: { max: 3, requests: { cpu: 50m } }
+  api: { max: 4, requests: { cpu: 100m } }
+  live: { min: 1, max: null, requests: { cpu: 20m } }
+  gateway: { max: 3, requests: { cpu: 20m } }
+  worker-quick: { min: 1, max: null, requests: { cpu: 50m } }
+  worker-slow: { min: 1, max: null, requests: { cpu: 50m } }
+  positions-map: { min: 2, max: null, requests: { cpu: 20m } }
+  positions-history: { min: 1, max: null, requests: { cpu: 20m } }
+  demo-trackers: { min: 1 }

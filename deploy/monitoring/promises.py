@@ -4,8 +4,8 @@
 
 Every promise is a share of things that have to go well over thirty days. What may go wrong is
 its budget. The alerts look at how quickly that budget is being used up, over a long time and
-over a short one. So a bad minute wakes nobody, an outage does within minutes, and the alert
-ends soon after the trouble does. This is the method from Google's "The Site Reliability
+over a short one. So a bad minute wakes nobody, an outage does within minutes, and the alert ends
+half an hour after the trouble at the latest. This is the method from Google's "The Site Reliability
 Workbook", chapter 5.
 """
 

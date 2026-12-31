@@ -1,0 +1,31 @@
+# Argo CD keeps the cluster the way that this repository says. A deployment is a commit, going back
+# is a revert, and whoever changes something by hand sees it undone.
+#
+#   kubectl apply --namespace argocd --filename deploy/argocd/kitroom.yaml
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kitroom
+  finalizers: [resources-finalizer.argocd.argoproj.io]
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/yashchandak101/equipment-checkout-api
+    path: deploy/helm/kitroom
+    targetRevision: main
+    helm:
+      releaseName: kitroom
+      # What's different here from the chart's own values. CI changes the tag in there once an
+      # image is published.
+      valueFiles: [../../production/values.yaml]
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kitroom
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions: [CreateNamespace=true]
+    retry:
+      limit: 5
+      backoff: { duration: 10s, factor: 2, maxDuration: 3m }

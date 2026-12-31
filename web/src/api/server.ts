@@ -23,11 +23,14 @@ async function send(request: Request): Promise<Response> {
   return fetch(request.url, { method, headers, body, cache: "no-store" });
 }
 
-/** Without these, the API would think that every visitor comes from this server's address. */
+/**
+ * Without these, the API would think that every visitor comes from this server's address, and
+ * that nobody uses HTTPS.
+ */
 async function forwardedHeaders(): Promise<Record<string, string>> {
   const incoming = await headers();
   const passed: Record<string, string> = {};
-  for (const name of ["x-forwarded-for", "x-request-id"]) {
+  for (const name of ["x-forwarded-for", "x-forwarded-proto", "x-request-id"]) {
     const value = incoming.get(name);
     if (value) {
       passed[name] = value;

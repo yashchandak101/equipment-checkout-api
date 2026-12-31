@@ -1,0 +1,11 @@
+# A cluster of three servers inside of Docker: kind create cluster --config deploy/kind/cluster.yaml
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: kitroom
+nodes:
+  - role: control-plane
+    extraPortMappings:
+      # https://kitroom.test on this computer leads to Traefik.
+      - { containerPort: 30443, hostPort: 443 }
+  - role: worker
+  - role: worker

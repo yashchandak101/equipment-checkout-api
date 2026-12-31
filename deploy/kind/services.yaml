@@ -1,0 +1,125 @@
+# What Kitroom needs, small and forgetful. Only to try the chart. Real ones are in deploy/terraform.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: postgres-roles
+data:
+  # deploy/kind/up.sh puts deploy/postgres/roles.sql here.
+  roles.sql: ""
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres
+spec:
+  selector: { matchLabels: { app: postgres } }
+  template:
+    metadata: { labels: { app: postgres } }
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:16
+          env: [{ name: POSTGRES_PASSWORD, value: postgres }]
+          args: [-c, max_connections=300]
+          ports: [{ containerPort: 5432 }]
+          readinessProbe:
+            exec: { command: [pg_isready, --host, 127.0.0.1, --username, kitroom, --dbname, kitroom] }
+            periodSeconds: 3
+          volumeMounts: [{ name: roles, mountPath: /docker-entrypoint-initdb.d }]
+      volumes: [{ name: roles, configMap: { name: postgres-roles } }]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+spec:
+  selector: { app: postgres }
+  ports: [{ port: 5432 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: redis
+spec:
+  selector: { matchLabels: { app: redis } }
+  template:
+    metadata: { labels: { app: redis } }
+    spec:
+      containers:
+        - name: redis
+          image: redis:7
+          ports: [{ containerPort: 6379 }]
+          readinessProbe: { exec: { command: [redis-cli, ping] }, periodSeconds: 3 }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis
+spec:
+  selector: { app: redis }
+  ports: [{ port: 6379 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: storage
+spec:
+  selector: { matchLabels: { app: storage } }
+  template:
+    metadata: { labels: { app: storage } }
+    spec:
+      containers:
+        - name: storage
+          image: chrislusf/seaweedfs:4.48
+          args: [mini, -dir=/data]
+          env:
+            - { name: AWS_ACCESS_KEY_ID, value: kitroom }
+            - { name: AWS_SECRET_ACCESS_KEY, value: kitroom-photos }
+          ports: [{ containerPort: 8333 }]
+          readinessProbe: { httpGet: { path: /healthz, port: 8333 }, periodSeconds: 3 }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: storage
+spec:
+  selector: { app: storage }
+  ports: [{ port: 8333 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kafka
+spec:
+  selector: { matchLabels: { app: kafka } }
+  template:
+    metadata: { labels: { app: kafka } }
+    spec:
+      # Otherwise Kubernetes sets KAFKA_PORT, and Kafka takes it for one of its settings.
+      enableServiceLinks: false
+      containers:
+        - name: kafka
+          image: apache/kafka:4.3.2
+          env:
+            - { name: KAFKA_NODE_ID, value: "1" }
+            - { name: KAFKA_PROCESS_ROLES, value: "broker,controller" }
+            - { name: KAFKA_LISTENERS, value: "PLAINTEXT://:9092,CONTROLLER://:9093" }
+            - { name: KAFKA_ADVERTISED_LISTENERS, value: "PLAINTEXT://kafka:9092" }
+            - { name: KAFKA_LISTENER_SECURITY_PROTOCOL_MAP, value: "PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT" }
+            - { name: KAFKA_CONTROLLER_LISTENER_NAMES, value: CONTROLLER }
+            - { name: KAFKA_CONTROLLER_QUORUM_VOTERS, value: "1@localhost:9093" }
+            - { name: KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR, value: "1" }
+            - { name: KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR, value: "1" }
+            - { name: KAFKA_TRANSACTION_STATE_LOG_MIN_ISR, value: "1" }
+            - { name: KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS, value: "0" }
+            - { name: KAFKA_HEAP_OPTS, value: "-Xms384m -Xmx384m" }
+          ports: [{ containerPort: 9092 }]
+          readinessProbe: { tcpSocket: { port: 9092 }, periodSeconds: 3 }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kafka
+spec:
+  selector: { app: kafka }
+  ports: [{ port: 9092 }]

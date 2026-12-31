@@ -3,6 +3,15 @@ rule_files:
   - ../rules/promises.yml
   - ../rules/trouble.yml
 evaluation_interval: 30s
+# The alerts use what the other groups write. Without this, promtool picks an order by chance.
+group_eval_order:
+  - api-answers
+  - api-is-quick
+  - positions-are-accepted
+  - map-is-live
+  - webhooks-leave
+  - promises
+  - trouble
 
 tests:
   # Ten requests a second, and nothing goes wrong. Nobody hears anything, except the heartbeat.
@@ -38,19 +47,27 @@ tests:
         exp_alerts:
           - exp_labels: {promise: api-answers, severity: page}
             exp_annotations:
-              summary: "api-answers: 4.146% goes wrong. Look at it now."
+              summary: "api-answers: 3.783% goes wrong. Look at it now."
               runbook: docs/operations/runbooks.md#api-answers
 
-  # The trouble is over. The hour as a whole still looks bad, but the last minutes don't.
-  - name: the alert ends soon after the trouble does
+  # Ten bad minutes use up a tenth of a month. The hours before still look bad for a long time,
+  # but once the last half hour is fine, there's nothing left to do.
+  - name: the alert ends half an hour after the trouble
     interval: 30s
     input_series:
       - series: http_request_duration_seconds_count{job="api",route="board",status="200"}
-        values: 0+300x120 36000+150x20 39000+300x60
+        values: 0+300x120 36000+150x20 39000+300x120
       - series: http_request_duration_seconds_count{job="api",route="board",status="500"}
-        values: 0x120 0+150x20 3000x60
+        values: 0x120 0+150x20 3000x120
     alert_rule_test:
-      - {alertname: PromiseIsBreaking, eval_time: 78m, exp_alerts: []}
+      - alertname: PromiseIsBreaking
+        eval_time: 90m
+        exp_alerts:
+          - exp_labels: {promise: api-answers, severity: page}
+            exp_annotations:
+              summary: "api-answers: 5.618% goes wrong. Look at it now."
+              runbook: docs/operations/runbooks.md#api-answers
+      - {alertname: PromiseIsBreaking, eval_time: 103m, exp_alerts: []}
 
   # At night there's one request a minute, and one of them fails. That's a lot of percent, and
   # still only one mistake.
@@ -97,7 +114,7 @@ tests:
         exp_alerts:
           - exp_labels: {promise: positions-are-accepted, severity: page}
             exp_annotations:
-              summary: "positions-are-accepted: 5.042% goes wrong. Look at it now."
+              summary: "positions-are-accepted: 4.203% goes wrong. Look at it now."
               runbook: docs/operations/runbooks.md#positions-are-accepted
 
   # The worker is away for twenty minutes.
@@ -105,7 +122,7 @@ tests:
     interval: 1m
     input_series:
       - series: webhooks_lag_seconds{job="api"}
-        values: 0x60 0+60x20 0x60
+        values: 0x60 0+60x20 0x90
     alert_rule_test:
       - alertname: PromiseIsBreaking
         eval_time: 75m
@@ -114,7 +131,7 @@ tests:
             exp_annotations:
               summary: "webhooks-leave: 21.67% goes wrong. Look at it now."
               runbook: docs/operations/runbooks.md#webhooks-leave
-      - {alertname: PromiseIsBreaking, eval_time: 100m, exp_alerts: []}
+      - {alertname: PromiseIsBreaking, eval_time: 115m, exp_alerts: []}
 
   - name: the history falls behind while the map goes on
     interval: 30s
@@ -130,7 +147,7 @@ tests:
         exp_alerts:
           - exp_labels: {reader: history, severity: ticket}
             exp_annotations:
-              summary: "The history is 12000 reports behind, and falls further behind."
+              summary: "The history is 11600 reports behind, and falls further behind."
               runbook: docs/operations/runbooks.md#positions-pile-up
 
   - name: Redis is away

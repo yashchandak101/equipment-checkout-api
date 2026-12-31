@@ -1,0 +1,68 @@
+name: Kubernetes
+
+# This takes a while, so it only runs when something about it changed, and once a week.
+on:
+  push:
+    branches: [main, platform]
+    paths: &paths
+      - deploy/helm/**
+      - deploy/kind/**
+      - deploy/argocd/**
+      - "*/Dockerfile"
+      - .github/workflows/kubernetes.yml
+  pull_request:
+    paths: *paths
+  schedule:
+    - cron: "17 3 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kubernetes-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  cluster:
+    name: In a cluster, and updated while people work
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - name: Its addresses lead to this computer
+        run: echo "127.0.0.1 kitroom.test api.kitroom.test live.kitroom.test trackers.kitroom.test" | sudo tee --append /etc/hosts
+      - run: deploy/kind/up.sh
+      - name: It works, and an update loses no request
+        run: python3 deploy/kind/check.py --update
+      - name: A version that doesn't start is undone, and no visitor ever sees it
+        run: |
+          if helm upgrade kitroom deploy/helm/kitroom --reuse-values --set image.tag=broken --atomic --timeout 60s; then
+            echo "that should have failed" && exit 1
+          fi
+          kubectl get pods
+          python3 deploy/kind/check.py
+      - name: Argo CD installs it from this commit
+        run: |
+          helm uninstall kitroom --wait
+          kubectl create namespace argocd
+          kubectl apply --namespace argocd --server-side --filename https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/core-install.yaml > /dev/null
+          kubectl rollout status --namespace argocd deployment/argocd-repo-server --timeout 5m
+          sed -e "s/targetRevision: .*/targetRevision: $GITHUB_SHA/" -e "s|production/values|kind/values|" \
+            deploy/argocd/kitroom.yaml | kubectl apply --namespace argocd --filename -
+          kubectl wait --namespace argocd application/kitroom --for=jsonpath='{.status.sync.status}'=Synced --timeout 8m
+          kubectl wait --namespace argocd application/kitroom --for=jsonpath='{.status.health.status}'=Healthy --timeout 8m
+          python3 deploy/kind/check.py
+      - name: And undoes what someone changes by hand
+        run: |
+          kubectl scale deployment kitroom-scheduler --replicas 0
+          for _ in $(seq 60); do
+            [ "$(kubectl get deployment kitroom-scheduler --output jsonpath='{.spec.replicas}')" = 1 ] && echo "it's back" && exit 0
+            sleep 2
+          done
+          exit 1
+      - if: failure()
+        run: |
+          kubectl get all --all-namespaces
+          kubectl get events --sort-by .lastTimestamp | tail -40
+          kubectl get application --namespace argocd --output yaml | tail -60
+          for pod in $(kubectl get pods --output name); do echo "--- $pod"; kubectl logs --all-containers --tail 25 "$pod"; done

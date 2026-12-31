@@ -1,0 +1,8 @@
+{{ .Chart.Name }} {{ include "kitroom.tag" . }} is on its way to https://{{ .Values.domain }}
+
+  kubectl --namespace {{ .Release.Namespace }} rollout status deployment --selector app.kubernetes.io/instance={{ .Release.Name }}
+  helm --namespace {{ .Release.Namespace }} test {{ .Release.Name }}
+
+If something is wrong, this goes back to the version before:
+
+  helm --namespace {{ .Release.Namespace }} rollback {{ .Release.Name }}

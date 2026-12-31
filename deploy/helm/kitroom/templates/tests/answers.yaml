@@ -1,0 +1,39 @@
+# helm test kitroom: does everything answer?
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ .Release.Name }}-answers
+  labels:
+    {{- include "kitroom.labels" . | nindent 4 }}
+    app.kubernetes.io/component: test
+  annotations:
+    helm.sh/hook: test
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  securityContext:
+    {{- include "kitroom.podSecurity" . | nindent 4 }}
+  containers:
+    - name: answers
+      image: {{ include "kitroom.image" (dict "root" . "image" "api") }}
+      imagePullPolicy: {{ .Values.image.pullPolicy }}
+      command:
+        - python
+        - -c
+        - |
+          import sys, urllib.request
+          for address in sys.argv[1:]:
+              request = urllib.request.Request(address, headers={"Host": "localhost"})
+              print(urllib.request.urlopen(request, timeout=10).status, address)
+        - http://{{ .Release.Name }}-web:3000/health
+        - http://{{ .Release.Name }}-api:8000/api/v1/health/ready/
+        - http://{{ .Release.Name }}-live:8001/api/v1/health/ready/
+        {{- if .Values.settings.KAFKA_SERVERS }}
+        - http://{{ .Release.Name }}-gateway:8080/health/ready
+        {{- end }}
+      resources:
+        requests: { cpu: 10m, memory: 32Mi }
+        limits: { memory: 64Mi }
+      securityContext:
+        {{- include "kitroom.containerSecurity" . | nindent 8 }}

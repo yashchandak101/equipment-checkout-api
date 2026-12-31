@@ -76,7 +76,10 @@ async function freshSession(request: NextRequest): Promise<"good" | "ended" | Ne
   try {
     const answer = await fetch(`${env.apiUrl}/api/v1/auth/token/refresh/`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        "X-Forwarded-Proto": request.headers.get("x-forwarded-proto") ?? "http",
+      },
       body: JSON.stringify({ refresh }),
       signal: AbortSignal.timeout(5000),
     });
@@ -110,11 +113,12 @@ function contentPolicy(nonce: string, canPay: boolean): string {
   const isDevelopment = process.env.NODE_ENV === "development";
   const live = URL.parse(env.liveUrl)?.origin ?? "";
   const photos = URL.parse(env.photosUrl)?.origin ?? "";
+  const streets = URL.parse(env.streets?.url ?? "")?.origin ?? "";
   return [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${isDevelopment ? " 'unsafe-eval'" : ""}`,
     "style-src 'self' 'unsafe-inline'",
-    `img-src 'self' blob: data: ${photos}`,
+    `img-src 'self' blob: data: ${photos} ${streets}`,
     `connect-src 'self' ${live} ${photos}${canPay ? " https://*.razorpay.com" : ""}`,
     `frame-src ${canPay ? RAZORPAY : "'none'"}`,
     "object-src 'none'",

@@ -8,6 +8,8 @@ const PASSED_ON = [
   "content-type",
   "idempotency-key",
   "x-forwarded-for",
+  // The API refuses plain HTTP on a real server, and only this says what the browser used.
+  "x-forwarded-proto",
 ];
 
 /**

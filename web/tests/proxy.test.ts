@@ -56,6 +56,14 @@ describe("the session", () => {
     );
   });
 
+  it("tells the API that the visitor uses HTTPS, or it would refuse to answer", async () => {
+    api.mockResolvedValue(Response.json({ access: tokenFor(15), refresh: tokenFor(1000) }));
+    const headers = { "x-forwarded-proto": "https" };
+    await ask("/board", { access: tokenFor(0.2), refresh: tokenFor(1000), headers });
+    const [, options] = api.mock.calls[0] ?? [];
+    expect(new Headers(options?.headers).get("x-forwarded-proto")).toBe("https");
+  });
+
   it("ends when the API refuses to renew it", async () => {
     api.mockResolvedValue(Response.json({}, { status: 401 }));
     const response = await ask("/api/v1/assets/", { refresh: tokenFor(1000) });

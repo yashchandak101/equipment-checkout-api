@@ -457,7 +457,8 @@ METRICS_TOKEN = os.environ.get("METRICS_TOKEN", "")
 if flag("DJANGO_ENFORCE_HTTPS"):
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     SECURE_SSL_REDIRECT = True
-    SECURE_REDIRECT_EXEMPT = [r"^api/v1/health/"]
+    # Kubernetes and Prometheus ask from inside, where nothing else is encrypted either.
+    SECURE_REDIRECT_EXEMPT = [r"^api/v1/health/", r"^metrics$"]
     SECURE_HSTS_SECONDS = 60 * 60 * 24 * 365
     SECURE_HSTS_INCLUDE_SUBDOMAINS = True
     SECURE_HSTS_PRELOAD = True

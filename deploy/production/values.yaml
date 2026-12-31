@@ -1,0 +1,37 @@
+# What's different on the real servers. Addresses come from deploy/terraform:
+#   terraform -chdir=deploy/terraform output
+domain: kitroom.example.com
+
+image:
+  # The commit that's installed. Changing this line is a deployment.
+  tag: main
+
+settings:
+  POSTGRES_HOST: kitroom.example.ap-south-1.rds.amazonaws.com
+  PHOTOS_BUCKET: kitroom-photos-example
+  EMAIL_HOST: email-smtp.ap-south-1.amazonaws.com
+  EMAIL_FROM: Kitroom <hello@kitroom.example.com>
+  KAFKA_SERVERS: boot-example.kafka-serverless.ap-south-1.amazonaws.com:9098
+  SEARCH_URL: https://search-example.ap-south-1.es.amazonaws.com
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://alloy.monitoring:4318
+  # One request in ten is enough to see what's slow.
+  OTEL_TRACES_SAMPLER: parentbased_traceidratio
+  OTEL_TRACES_SAMPLER_ARG: "0.1"
+  # Every visitor can open a demo company.
+  DEMO_COMPANIES: "1"
+
+programs:
+  demo-trackers: { min: 1 }
+
+ingress:
+  className: alb
+  annotations:
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTPS":443}]'
+    alb.ingress.kubernetes.io/healthcheck-path: /
+  # The load balancer has the certificate, from AWS Certificate Manager.
+  tlsSecretName: ""
+
+monitoring:
+  enabled: true

@@ -59,7 +59,7 @@ export function ToolMap({ box, size, view, isMoving, streets, children, ...rest 
       tabIndex={0}
       className={cx(
         "relative h-[58vh] min-h-88 cursor-grab touch-none overflow-hidden rounded-sm select-none active:cursor-grabbing lg:h-[calc(100dvh-15rem)]",
-        streets ? "bg-enamel" : "pegboard",
+        streets ? "bg-enamel [--mark:var(--color-wall)]" : "pegboard [--mark:var(--color-enamel)]",
       )}
       style={
         wall && origin && !streets
@@ -113,8 +113,8 @@ function OnTheGround({ zones, countAt, trail, ghost, view, size }: Layer) {
               r={Math.max(radius / scale, kind === "home" ? 9 : 0)}
               className={
                 kind === "home"
-                  ? "fill-enamel/20 stroke-enamel stroke-2"
-                  : "fill-none stroke-enamel/60 stroke-[1.5] [stroke-dasharray:7_7]"
+                  ? "fill-(--mark)/20 stroke-(--mark) stroke-2"
+                  : "fill-none stroke-(--mark)/60 stroke-[1.5] [stroke-dasharray:7_7]"
               }
             />
           );
@@ -192,7 +192,7 @@ function Pins({ pins, selected, onSelect, onZoomTo, view, size, isMoving }: Laye
               onClick={() => (isAlone ? onSelect(isSelected ? null : first) : onZoomTo(together))}
               className="grid cursor-pointer place-items-center rounded-tag drop-shadow-[0_1px_0_rgb(6_30_28/60%)]"
             >
-              {isAlone && <ShapeIcon shape={first.shape} className="size-9 text-enamel" />}
+              {isAlone && <ShapeIcon shape={first.shape} className="size-9 text-(--mark)" />}
               <span
                 className={cx(
                   "tag-text -mt-1.5 rounded-tag px-1.5 py-px text-xs text-ink",
