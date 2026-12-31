@@ -13,6 +13,7 @@ import { ItemPhotos } from "@/components/actions/photos";
 import { ReturnDialog } from "@/components/actions/return-dialog";
 import { useChange } from "@/components/actions/use-change";
 import { Peg, type PegState } from "@/components/board/board";
+import { TrackerSection } from "@/components/map/tracker-section";
 import { useHere, useNow } from "@/components/shell/context";
 import { initials } from "@/components/shell/nav";
 import { Button } from "@/components/ui/button";
@@ -24,7 +25,7 @@ import { agoText, dateTime, day, dueText } from "@/lib/time";
 type Asset = Schemas["AssetDetail"];
 
 export function ItemScreen({ id }: { id: number }) {
-  const { can, timeZone } = useHere();
+  const { me, can, timeZone } = useHere();
   const now = useNow();
   const { data: item } = useSuspenseQuery(queries.asset(id));
   const { data: categories } = useQuery(queries.categories());
@@ -87,6 +88,7 @@ export function ItemScreen({ id }: { id: number }) {
               Print its label
             </Link>
           </p>
+          {me.has_tracking && can("track_items") && <TrackerSection item={item} />}
         </aside>
       </div>
 

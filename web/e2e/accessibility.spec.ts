@@ -19,6 +19,7 @@ for (const path of ["/", "/sign-in", "/sign-up"]) {
 }
 
 test("the pages behind the sign-in have no barriers @phone", async ({ demo: page }) => {
+  test.slow(); // There are many of them.
   const paths = [
     "/board",
     "/equipment",
@@ -30,6 +31,7 @@ test("the pages behind the sign-in have no barriers @phone", async ({ demo: page
     "/rentals",
     "/shop",
     "/money",
+    "/map",
   ];
   for (const path of [...paths, "/settings"]) {
     await page.goto(path);

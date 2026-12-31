@@ -15,6 +15,7 @@ import { Dialog, DialogButtons } from "@/components/ui/dialog";
 import { Checkbox, Field, FormError, Input, Select } from "@/components/ui/field";
 import { sayProblem } from "@/components/ui/messages";
 import { PageHeader, Section } from "@/components/ui/page";
+import { ShownOnce } from "@/components/ui/shown-once";
 import { EVENT_NAMES } from "@/lib/events";
 import { agoText, dateTime } from "@/lib/time";
 
@@ -363,43 +364,6 @@ function ApiKeyForm({ onClose }: { onClose: () => void }) {
         </Button>
       </DialogButtons>
     </form>
-  );
-}
-
-function ShownOnce({
-  what,
-  secret,
-  onClose,
-}: {
-  what: string;
-  secret: string;
-  onClose: () => void;
-}) {
-  const [isCopied, setIsCopied] = useState(false);
-  return (
-    <div className="flex flex-col gap-4">
-      <p>Copy the {what} now. It isn't shown again.</p>
-      <Input
-        readOnly
-        aria-label={`The ${what}`}
-        value={secret}
-        onFocus={(event) => event.target.select()}
-        className="figures"
-      />
-      <DialogButtons>
-        <Button
-          onClick={async () => {
-            await navigator.clipboard.writeText(secret);
-            setIsCopied(true);
-          }}
-        >
-          {isCopied ? "Copied" : "Copy"}
-        </Button>
-        <Button look="main" onClick={onClose}>
-          Done
-        </Button>
-      </DialogButtons>
-    </div>
   );
 }
 

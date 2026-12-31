@@ -16,6 +16,14 @@ export const env = {
   get photosUrl() {
     return process.env.PHOTOS_URL ?? "http://localhost:8333";
   },
+  /**
+   * Pictures of streets for the map, such as https://tiles.example.com/{z}/{x}/{y}.png, and who
+   * made them. Without this, the map is a plain wall.
+   */
+  get streets() {
+    const url = process.env.MAP_TILES_URL;
+    return url ? { url, credit: process.env.MAP_TILES_CREDIT ?? "" } : null;
+  },
   /** This app's own address, for links on printed labels. */
   get webUrl() {
     return (process.env.WEB_URL ?? "http://localhost:3000").replace(/\/$/, "");

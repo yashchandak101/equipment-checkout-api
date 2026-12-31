@@ -14,7 +14,8 @@ const config: NextConfig = {
         headers: [
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-          { key: "Permissions-Policy", value: "geolocation=(), microphone=()" },
+          // The map can put a place where you are.
+          { key: "Permissions-Policy", value: "geolocation=(self), microphone=()" },
         ],
       },
     ];

@@ -30,7 +30,15 @@ export function LiveUpdates({ url }: { url: string }) {
     const disconnect = stayConnected({
       url,
       getTicket: async () => (await unwrap(api.POST("/api/v1/live/ticket/"))).ticket,
-      onMessages: (messages) => {
+      onMessages: (all) => {
+        const messages = all.filter(({ type }) => type !== "trackers.moved");
+        if (messages.length < all.length) {
+          // This happens all day long, and it only matters to an open map.
+          void cache.invalidateQueries({ queryKey: queries.map().queryKey });
+        }
+        if (messages.length === 0) {
+          return;
+        }
         // The board changes right away. The rest follows from the API.
         cache.setQueryData(queries.board().queryKey, (board) => board && apply(board, messages));
         reloadSoon();

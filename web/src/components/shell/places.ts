@@ -4,13 +4,20 @@ import { usePathname } from "next/navigation";
 import type { Schemas } from "@/api/queries";
 import { useHere } from "./context";
 
-type Place = { href: string; name: string; needs?: Schemas["Permission"] };
+type Place = {
+  href: string;
+  name: string;
+  needs?: Schemas["Permission"];
+  /** Not every installation has what this page needs. */
+  isThere?: (me: Schemas["Me"]) => boolean;
+};
 
 const PLACES: Place[] = [
   { href: "/board", name: "Board" },
   { href: "/equipment", name: "Equipment" },
   { href: "/check-outs", name: "Check-outs" },
   { href: "/bookings", name: "Bookings" },
+  { href: "/map", name: "Map", needs: "track_items", isThere: (me) => me.has_tracking },
   { href: "/rentals", name: "Rentals", needs: "manage_rentals" },
   { href: "/shop", name: "Shop", needs: "manage_rentals" },
   { href: "/money", name: "Money", needs: "manage_rentals" },
@@ -20,10 +27,13 @@ const PLACES: Place[] = [
 ];
 /** The pages that this person may open. */
 export function usePlaces() {
-  const { can } = useHere();
+  const { me, can } = useHere();
   const pathname = usePathname();
-  return PLACES.filter(({ needs }) => !needs || can(needs)).map((place) => ({
-    ...place,
-    isHere: pathname === place.href || pathname.startsWith(`${place.href}/`),
-  }));
+  const open = PLACES.filter(({ needs }) => !needs || can(needs));
+  return open
+    .filter(({ isThere }) => !isThere || isThere(me))
+    .map((place) => ({
+      ...place,
+      isHere: pathname === place.href || pathname.startsWith(`${place.href}/`),
+    }));
 }

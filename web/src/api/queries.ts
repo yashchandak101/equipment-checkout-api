@@ -131,6 +131,41 @@ export function queriesFor(client: Client<paths>) {
         queryFn: () =>
           unwrap(client.GET("/api/v1/rentals/{reference}/", { params: { path: { reference } } })),
       }),
+    map: () =>
+      queryOptions({
+        queryKey: ["map"],
+        queryFn: () => unwrap(client.GET("/api/v1/map/")),
+      }),
+    /** The way that something took in the last hours. */
+    track: (id: number, hours: number) =>
+      queryOptions({
+        queryKey: ["track", id, hours],
+        queryFn: () => {
+          const since = new Date(Date.now() - hours * 60 * 60 * 1000).toISOString();
+          return unwrap(
+            client.GET("/api/v1/trackers/{id}/track/", {
+              params: { path: { id }, query: { since } },
+            }),
+          );
+        },
+      }),
+    trackerOf: (asset: number) =>
+      queryOptions({
+        queryKey: ["trackers", asset],
+        queryFn: async () => {
+          const query = { asset, is_active: true };
+          const page = await unwrap(client.GET("/api/v1/trackers/", { params: { query } }));
+          return page.results[0] ?? null;
+        },
+      }),
+    openAlerts: () =>
+      queryOptions({
+        queryKey: ["alerts", "open"],
+        queryFn: async () => {
+          const query = { is_open: true, page_size: 100 };
+          return (await unwrap(client.GET("/api/v1/alerts/", { params: { query } }))).results;
+        },
+      }),
     shop: () =>
       queryOptions({
         queryKey: ["shop"],
