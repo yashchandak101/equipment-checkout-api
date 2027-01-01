@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { FormError, Input } from "@/components/ui/field";
 import { say, sayProblem } from "@/components/ui/messages";
 import { Stepper } from "@/components/ui/stepper";
+import { insideText } from "@/lib/kits";
 import { rupees } from "@/lib/money";
 
 type Offer = Schemas["CounterOffer"];
@@ -96,6 +97,9 @@ export function What({ from, until, wanted, onChange }: Props) {
               </span>
               <span className="min-w-0 grow">
                 <strong className="block font-semibold">{offer.name}</strong>
+                {offer.contents.length > 0 && (
+                  <span className="block text-soft">{insideText(offer.contents)}</span>
+                )}
                 <span className="text-soft">{freeText(offer)}</span>
               </span>
               <span className="figures shrink-0 text-right">{rupees(offer.rent ?? 0)}</span>

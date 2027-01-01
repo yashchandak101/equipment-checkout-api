@@ -101,8 +101,14 @@ def test_a_week_is_cheaper_and_so_are_six_days():
 
 
 def test_gst_depends_on_where_the_customer_is():
-    here = gst_on(1000_05, is_registered=True, is_same_state=True)
+    here = gst_on(1000_05, 18, is_same_state=True)
     assert (here.cgst, here.sgst, here.igst) == (90_00, 90_00, 0)
-    elsewhere = gst_on(1000_05, is_registered=True, is_same_state=False)
+    elsewhere = gst_on(1000_05, 18, is_same_state=False)
     assert (elsewhere.igst, elsewhere.total) == (180_01, 180_01)
-    assert gst_on(1000_05, is_registered=False, is_same_state=True).total == 0
+    assert gst_on(1000_05, 0, is_same_state=True).total == 0
+
+
+def test_half_of_five_percent_is_rounded_to_the_paisa():
+    """2.5% of ₹10.01 is 25.025 paise, and of ₹10.20 it's 25.5."""
+    assert gst_on(10_01, 5, is_same_state=True).cgst == 25
+    assert gst_on(10_20, 5, is_same_state=True).cgst == 26

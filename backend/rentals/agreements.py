@@ -22,7 +22,7 @@ from events.services import record
 from . import exceptions, mail
 from .history import rental_event
 from .models import Agreement, Product, Rental, Shop, shop_of
-from .picking import chosen_items, needs_of
+from .picking import chosen_items, lines_of, needs_of
 
 Content = dict[str, Any]
 Without = Mapping[str, Sequence[str]]
@@ -79,7 +79,7 @@ def what_is_booked(rental: Rental) -> list[Taken]:
 @transaction.atomic
 def draft(rental: Rental, tags: Sequence[str], without: Without) -> tuple[Content, bool]:
     """What they'd sign for these items, and whether they have done that already."""
-    needs = needs_of(rental.lines.select_related("product"))
+    needs = needs_of(lines_of(rental))
     items = chosen_items(rental, needs, tags)
     taken = what_they_take(items, {need.product.pk: need.product for need in needs}, without)
     content = write(rental, shop_of(rental.company), taken)
@@ -120,6 +120,7 @@ def write(rental: Rental, shop: Shop, taken: Iterable[Taken]) -> Content:
         ],
         "rent": rental.rent,
         "tax": rental.tax,
+        "rounding": rental.rounding,
         "deposit": rental.deposit,
         "total": rental.total,
         "promise": promise(rental, name, back_by, late_day),

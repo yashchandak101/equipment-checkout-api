@@ -8,12 +8,12 @@ Nothing here talks to the payment provider while it holds a lock. That can take 
 
 import logging
 import secrets
+from collections import defaultdict
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from dataclasses import asdict, dataclass
+from datetime import date, timedelta
 from typing import Any
 from uuid import UUID
-from zoneinfo import ZoneInfo
 
 from django.db import transaction
 from django.db.models import Q
@@ -31,9 +31,12 @@ from . import agreements, exceptions, identity, mail
 from .agreements import Signature, Without
 from .allocation import Period
 from .calendar import items_of
+from .fees import kept_when_cancelled, late_fee
 from .history import rental_event
 from .models import (
     Customer,
+    KitContent,
+    LineContent,
     Product,
     Rental,
     RentalLine,
@@ -45,15 +48,18 @@ from .models import (
 from .picking import (
     chosen_items,
     keep_items,
+    lines_of,
+    lock_needs,
     lock_products,
+    lock_wanted,
     make_room,
     move_bookings,
     moves_away_from,
-    needs_of,
     release_items,
 )
-from .prices import Gst, rent_for, without_gst
-from .quotes import Quote, check_days, gst_for, quote, today_at
+from .prices import Bill, Gst, rent_for
+from .quotes import Quote, bill_for, check_days, quote, today_at
+from .states import place_of_supply
 
 logger = logging.getLogger(__name__)
 
@@ -85,7 +91,7 @@ def hold(
 
     A shop that can't be paid online gets a request instead, and a day to answer it.
     """
-    products = lock_products(shop.company_id, slug__in=wanted, is_published=True)
+    products = lock_wanted(shop.company_id, wanted, only_published=True)
     if again := Rental.objects.filter(company_id=shop.company_id, request_key=request_key).first():
         return again
     check_days(shop, first_day, last_day)
@@ -128,7 +134,7 @@ def rent_at_counter(
     deposit: int | None = None,
 ) -> Rental:
     """Someone is standing at the counter, or calls. They can pay now, later, or in parts."""
-    products = lock_products(shop.company_id, slug__in=wanted)
+    products = lock_wanted(shop.company_id, wanted)
     if again := Rental.objects.filter(company_id=shop.company_id, request_key=request_key).first():
         return again
     check_days(shop, first_day, last_day, at_counter=True)
@@ -180,12 +186,9 @@ def make_rental(
         last_day=price.last_day,
         starts_at=starts_at,
         ends_at=ends_at,
-        rent=price.rent,
         discount=price.discount,
-        cgst=price.gst.cgst,
-        sgst=price.gst.sgst,
-        igst=price.gst.igst,
         deposit=price.deposit,
+        **amounts_of(price.bill),
         request_key=request_key,
         held_until=clock.now() + (ANSWER_WITHIN if is_request else HOLD_FOR),
         is_request=is_request,
@@ -200,13 +203,46 @@ def make_rental(
             quantity=line.quantity,
             daily_price=line.product.daily_price,
             weekly_price=line.product.weekly_price,
+            gst_percent=line.product.gst_percent,
             rent=line.rent,
             deposit=line.deposit,
+            discount=line.discount,
         )
         for line in price.lines
     )
+    LineContent.objects.bulk_create(
+        LineContent(
+            company_id=shop.company_id,
+            line=line,
+            product=content.product,
+            quantity=content.quantity,
+            daily_price=content.product.daily_price,
+        )
+        for line in rental.lines.prefetch_related("product__contents__product")
+        for content in line.product.contents.all()
+    )
     keep_items(rental)
     return rental
+
+
+def amounts_of(bill: Bill) -> dict[str, Any]:
+    """The fields of a rental that say what the rent is, and the tax on it."""
+    return {
+        "rent": bill.amount,
+        **asdict(bill.gst),
+        "taxes": bill.as_data(),
+        "rounding": bill.rounding,
+    }
+
+
+def tax_of(bill: Bill) -> dict[Account, int]:
+    """What we owe the tax office because of this bill, for the books."""
+    return {
+        Account.CGST: -bill.gst.cgst,
+        Account.SGST: -bill.gst.sgst,
+        Account.IGST: -bill.gst.igst,
+        Account.ROUNDING: -bill.rounding,
+    }
 
 
 def lock(rental_id: int) -> Rental:
@@ -375,7 +411,7 @@ def confirm(rental: Rental, actor: Employee | None) -> None:
 
 def get_items_again(rental: Rental) -> None:
     """They paid after we gave up on them. If the items are still free, all is well."""
-    lock_products(rental.company_id, lines__rental=rental)
+    lock_needs(rental)
     try:
         with transaction.atomic():
             keep_items(rental)
@@ -441,29 +477,6 @@ def give_up_waiting(rental_id: int) -> bool:
 # --- Cancelling -----------------------------------------------------------------------------
 
 
-def cancellation_fee(rental: Rental, shop: Shop) -> int:
-    """Nothing if it's early enough, then the price of one day. And all of the rent for someone
-    who never came: nobody else could have those items."""
-    now = clock.now()
-    free_until = rental.starts_at - timedelta(hours=shop.free_cancellation_hours)
-    if rental.status != Status.CONFIRMED or now <= free_until:
-        return 0
-    if now >= rental.ends_at:
-        return rental.rent
-    one_day = sum(line.quantity * line.daily_price for line in rental.lines.all())
-    return min(one_day, rental.rent)
-
-
-def kept_when_cancelled(rental: Rental, shop: Shop, paid: int) -> tuple[int, Gst]:
-    """The fee and its tax. It's never more than they paid: nobody runs after the rest."""
-    fee = cancellation_fee(rental, shop)
-    gst = gst_for(shop, fee, rental.customer.state)
-    if fee + gst.total > paid:
-        gst = gst_for(shop, without_gst(paid) if gst.total else paid, rental.customer.state)
-        fee = paid - gst.total
-    return fee, gst
-
-
 @transaction.atomic
 def cancel(
     rental_id: int, *, actor: Employee | None = None, pay_back_by: Provider | None = None
@@ -473,25 +486,21 @@ def cancel(
     if rental.status not in (Status.HELD, Status.CONFIRMED):
         raise exceptions.WrongStatus("This rental can't be cancelled any more.")
     shop, paid = shop_of(rental.company), rental.paid
-    fee, gst = (0, Gst()) if actor else kept_when_cancelled(rental, shop, paid)
-    kept = fee + gst.total
-    if kept:
+    fee = Bill() if actor else kept_when_cancelled(rental, shop, paid)
+    if fee.total:
         books.record(
             rental.company_id,
             Entry.Kind.CANCELLED,
             f"cancelled:{rental.pk}",
             {
-                Account.ADVANCES: kept,
-                Account.FEES: -fee,
-                Account.CGST: -gst.cgst,
-                Account.SGST: -gst.sgst,
-                Account.IGST: -gst.igst,
+                Account.ADVANCES: fee.total,
+                Account.FEES: -fee.amount,
+                **tax_of(fee),
             },
             rental_id=rental.pk,
         )
-        line = {"text": "Cancelled too late", "quantity": 1, "days": None, "amount": fee}
-        issue_invoice(rental, [line], gst)
-    if back := paid - kept:
+        issue_invoice(rental, fee_lines("Cancelled too late", fee), fee)
+    if back := paid - fee.total:
         pay_back(
             rental, back, Refund.Reason.CANCELLED, Account.ADVANCES, by=pay_back_by, actor=actor
         )
@@ -531,9 +540,7 @@ def hand_over(
         raise exceptions.NotPaidYet(f"{mail.rupees(owed)} is still open.")
     if identity.is_needed(rental):
         raise exceptions.IdNeeded()
-    lines = list(rental.lines.select_related("product"))
-    needs = needs_of(lines)
-    lock_products(rental.company_id, pk__in=[need.product.pk for need in needs])
+    needs = lock_needs(rental)
     items = chosen_items(rental, needs, tags)
     products = {need.product.pk: need.product for need in needs}
     taken = agreements.what_they_take(items, products, without or {})
@@ -573,14 +580,12 @@ def hand_over(
             Account.ADVANCES: rental.total - owed,
             Account.RECEIVABLE: owed,
             Account.RENT: -rental.rent,
-            Account.CGST: -rental.cgst,
-            Account.SGST: -rental.sgst,
-            Account.IGST: -rental.igst,
+            **tax_of(rental.bill),
             Account.DEPOSITS: -rental.deposit,
         },
         rental_id=rental.pk,
     )
-    issue_invoice(rental, rent_lines(rental, lines), Gst(rental.cgst, rental.sgst, rental.igst))
+    issue_invoice(rental, rent_lines(rental), rental.bill)
     for item in items:
         item.status = Asset.Status.CHECKED_OUT
     record(
@@ -592,21 +597,53 @@ def hand_over(
     return rental
 
 
-def rent_lines(rental: Rental, lines: Sequence[RentalLine]) -> list[dict[str, Any]]:
-    """For the invoice."""
-    found = [
-        {
-            "text": f"Rent of {line.product.name}",
-            "quantity": line.quantity,
-            "days": rental.days,
-            "amount": line.rent,
-        }
-        for line in lines
+def rent_lines(rental: Rental) -> list[dict[str, Any]]:
+    """For the invoice. Each rate has its own part of the discount, because that changes the tax."""
+    found = []
+    less: dict[int, int] = defaultdict(int)
+    for line in lines_of(rental):
+        percent = line.gst_percent if rental.tax else 0
+        less[percent] += line.discount
+        text = f"Rent of {line.product.name}"
+        found.append(
+            invoice_line(text, line.rent, percent, line.quantity, rental.days, in_words(line))
+        )
+    if rest := rental.discount - sum(less.values()):
+        less[next(iter(less))] += rest  # From before the lines knew their part.
+    return found + [
+        invoice_line("Discount", -amount, percent) for percent, amount in less.items() if amount
     ]
-    if rental.discount:
-        less = {"text": "Discount", "quantity": 1, "days": None, "amount": -rental.discount}
-        found.append(less)
-    return found
+
+
+def fee_lines(text: str, bill: Bill, days: int | None = None) -> list[dict[str, Any]]:
+    """One line for each rate of GST."""
+    return [invoice_line(text, part.amount, part.percent, days=days) for part in bill.parts]
+
+
+def invoice_line(
+    text: str,
+    amount: int,
+    gst_percent: int,
+    quantity: int = 1,
+    days: int | None = None,
+    contents: str = "",
+) -> dict[str, Any]:
+    return {
+        "text": text,
+        "contents": contents,
+        "quantity": quantity,
+        "days": days,
+        "amount": amount,
+        "gst_percent": gst_percent,
+    }
+
+
+def in_words(line: RentalLine) -> str:
+    """What's in a kit: "Sony FX3, 2 x LED panel 60W". Empty for everything else."""
+    return ", ".join(
+        f"{one.quantity} x {one.product.name}" if one.quantity > 1 else one.product.name
+        for one in line.contents.all()
+    )
 
 
 # --- Keeping it longer ----------------------------------------------------------------------
@@ -618,15 +655,19 @@ class Extension:
 
     last_day: date
     extra: dict[int, int]
-    gst: Gst
+    bill: Bill
 
     @property
     def rent(self) -> int:
-        return sum(self.extra.values())
+        return self.bill.amount
+
+    @property
+    def gst(self) -> Gst:
+        return self.bill.gst
 
     @property
     def total(self) -> int:
-        return self.rent + self.gst.total
+        return self.bill.total
 
 
 def extension(rental: Rental, last_day: date) -> Extension:
@@ -638,13 +679,15 @@ def extension(rental: Rental, last_day: date) -> Extension:
         raise exceptions.InvalidDays(
             f"You can rent for {rental.company.longest_loan_days} days at most."
         )
+    lines = rental.lines.all()
     extra = {
         line.pk: max(
             0, line.quantity * rent_for(days, line.daily_price, line.weekly_price) - line.rent
         )
-        for line in rental.lines.all()
+        for line in lines
     }
-    return Extension(last_day, extra, gst_for(shop, sum(extra.values()), rental.customer.state))
+    amounts = [(line.gst_percent, extra[line.pk]) for line in lines]
+    return Extension(last_day, extra, bill_for(shop, rental.customer.state, amounts))
 
 
 @transaction.atomic
@@ -654,8 +697,7 @@ def extend(rental_id: int, last_day: date, *, actor: Employee) -> Rental:
     if rental.status not in (Status.CONFIRMED, Status.OUT):
         raise exceptions.WrongStatus("This rental can't get longer any more.")
     more = extension(rental, last_day)
-    needs = needs_of(rental.lines.select_related("product"))
-    lock_products(rental.company_id, pk__in=[need.product.pk for need in needs])
+    lock_needs(rental)
     before = rental.last_day
     rental.last_day = last_day
     rental.ends_at = shop_of(rental.company).hours_from(last_day, last_day)[1]
@@ -668,15 +710,12 @@ def extend(rental_id: int, last_day: date, *, actor: Employee) -> Rental:
     for line in rental.lines.all():
         line.rent += more.extra[line.pk]
         line.save(update_fields=["rent"])
-    rental.rent += more.rent
-    rental.cgst += more.gst.cgst
-    rental.sgst += more.gst.sgst
-    rental.igst += more.gst.igst
+    amounts = amounts_of(rental.bill + more.bill)
+    for name, amount in amounts.items():
+        setattr(rental, name, amount)
     # The evening before the new last day, they hear from us again.
     rental.reminded_at = None
-    rental.save(
-        update_fields=["last_day", "ends_at", "rent", "cgst", "sgst", "igst", "reminded_at"]
-    )
+    rental.save(update_fields=["last_day", "ends_at", "reminded_at", *amounts])
     if rental.status == Status.OUT and more.total:
         # They have everything already, so this is earned, and not paid ahead.
         books.record(
@@ -686,15 +725,12 @@ def extend(rental_id: int, last_day: date, *, actor: Employee) -> Rental:
             {
                 Account.RECEIVABLE: more.total,
                 Account.RENT: -more.rent,
-                Account.CGST: -more.gst.cgst,
-                Account.SGST: -more.gst.sgst,
-                Account.IGST: -more.gst.igst,
+                **tax_of(more.bill),
             },
             rental_id=rental.pk,
         )
         days = (last_day - before).days
-        longer = {"text": "Kept for longer", "quantity": 1, "days": days, "amount": more.rent}
-        issue_invoice(rental, [longer], more.gst)
+        issue_invoice(rental, fee_lines("Kept for longer", more.bill, days), more.bill)
     record([rental_event(Event.Type.RENTAL_EXTENDED, rental, actor)])
     mail.later(rental, lambda: mail.extended(rental))
     return rental
@@ -726,25 +762,12 @@ def item_came_back(checkout: CheckOut) -> None:
         return
     rental.status = Status.BACK
     rental.returned_at = clock.now()
-    rental.late_fee = late_fee_for(rental)
-    rental.save(update_fields=["status", "returned_at", "late_fee"])
+    fee = late_fee(rental, shop_of(rental.company))
+    rental.late_fee, rental.fee_gst = fee.amount, fee.gst.total
+    rental.fee_taxes, rental.fee_rounding = fee.as_data(), fee.rounding
+    fees = ["late_fee", "fee_gst", "fee_taxes", "fee_rounding"]
+    rental.save(update_fields=["status", "returned_at", *fees])
     record([rental_event(Event.Type.RENTAL_RETURNED, rental, None)])
-
-
-def late_fee_for(rental: Rental) -> int:
-    """Every day too late costs the normal price of a day, for each item that was late."""
-    price = {line.product_id: line.daily_price for line in rental.lines.all()}
-    zone = ZoneInfo(rental.company.timezone)
-    return sum(
-        max(0, (local_day(checkout.returned_at, zone) - rental.last_day).days)
-        * price.get(checkout.asset.product_id or 0, 0)
-        for checkout in rental.checkouts.select_related("asset")
-        if checkout.returned_at
-    )
-
-
-def local_day(moment: datetime, zone: ZoneInfo) -> date:
-    return moment.astimezone(zone).date()
 
 
 @transaction.atomic
@@ -756,14 +779,15 @@ def close(
     rental = lock(rental_id)
     if rental.status != Status.BACK:
         raise exceptions.WrongStatus("Everything has to be back before you can close this.")
-    shop = shop_of(rental.company)
-    gst = gst_for(shop, rental.late_fee, rental.customer.state)
+    fee = Bill.from_data(rental.fee_taxes, rental.fee_rounding)
+    if fee.amount != rental.late_fee:  # It came back before we wrote down the rates.
+        fee = late_fee(rental, shop_of(rental.company))
+        rental.fee_gst, rental.fee_rounding = fee.gst.total, fee.rounding
     owed = rental.owed
     rental.damage_fee = damage_fee
-    rental.fee_gst = gst.total
     rental.status = Status.CLOSED
     rental.ended_at = clock.now()
-    rental.save(update_fields=["status", "damage_fee", "fee_gst", "ended_at"])
+    rental.save(update_fields=["status", "damage_fee", "fee_gst", "fee_rounding", "ended_at"])
 
     from_deposit = min(owed + rental.fees, rental.deposit)
     if from_deposit or rental.fees:
@@ -776,15 +800,12 @@ def close(
                 Account.RECEIVABLE: rental.fees - from_deposit,
                 Account.FEES: -rental.late_fee,
                 Account.DAMAGES: -damage_fee,
-                Account.CGST: -gst.cgst,
-                Account.SGST: -gst.sgst,
-                Account.IGST: -gst.igst,
+                **tax_of(fee),
             },
             rental_id=rental.pk,
         )
     if rental.late_fee:
-        late = {"text": "Late return", "quantity": 1, "days": None, "amount": rental.late_fee}
-        issue_invoice(rental, [late], gst)
+        issue_invoice(rental, fee_lines("Late return", fee), fee)
     if back := rental.deposit - from_deposit:
         pay_back(rental, back, Refund.Reason.DEPOSIT, Account.DEPOSITS, by=pay_back_by, actor=actor)
     record([rental_event(Event.Type.RENTAL_CLOSED, rental, actor)])
@@ -792,10 +813,9 @@ def close(
     return rental
 
 
-def issue_invoice(rental: Rental, lines: list[dict[str, Any]], gst: Gst) -> None:
+def issue_invoice(rental: Rental, lines: list[dict[str, Any]], bill: Bill) -> None:
     """Keeps a copy of everything on it, because names and addresses change later."""
-    shop, customer = shop_of(rental.company), rental.customer
-    amount = sum(line["amount"] for line in lines)
+    shop, customer, gst = shop_of(rental.company), rental.customer, bill.gst
     content = {
         "seller": {
             "name": shop.legal_name or rental.company.name,
@@ -809,15 +829,18 @@ def issue_invoice(rental: Rental, lines: list[dict[str, Any]], gst: Gst) -> None
             "state": customer.get_state_display(),
             "gstin": customer.gstin,
         },
+        "place_of_supply": place_of_supply(customer.state),
         "reference": rental.reference,
         "first_day": rental.first_day.isoformat(),
         "last_day": rental.last_day.isoformat(),
         "lines": lines,
-        "amount": amount,
+        "amount": bill.amount,
+        "taxes": bill.as_data(),
         "cgst": gst.cgst,
         "sgst": gst.sgst,
         "igst": gst.igst,
-        "total": amount + gst.total,
+        "rounding": bill.rounding,
+        "total": bill.total,
     }
     invoices.issue(rental.company_id, rental.pk, today_at(shop), content)
 
@@ -829,6 +852,8 @@ def issue_invoice(rental: Rental, lines: list[dict[str, Any]], gst: Gst) -> None
 def set_items(product: Product, tags: set[str]) -> None:
     """These items, and no others, are this product. An item can only be one product."""
     lock_products(product.company_id, pk=product.pk)
+    if tags and product.contents.exists():
+        raise exceptions.WrongItems(f"{product.name} is a kit, so it has no items of its own.")
     items = Asset.objects.filter(company_id=product.company_id)
     wanted = set(items.filter(asset_tag__in=tags).values_list("asset_tag", flat=True))
     if unknown := tags - wanted:
@@ -843,3 +868,32 @@ def set_items(product: Product, tags: set[str]) -> None:
             )
     leaving.update(product=None)
     items.filter(asset_tag__in=tags).update(product=product)
+
+
+@transaction.atomic
+def set_contents(kit: Product, wanted: Mapping[str, int]) -> None:
+    """These products, and no others, are in this kit. What people rented already stays as it is."""
+    products = {
+        product.slug: product
+        for product in lock_products(kit.company_id, slug__in=[*wanted, kit.slug])
+    }
+    if unknown := set(wanted) - set(products):
+        raise exceptions.WrongItems(f"There's no product called {min(unknown)}.")
+    if kit.slug in wanted:
+        raise exceptions.WrongItems("A kit can't be in itself.")
+    if wanted and kit.items.exists():
+        raise exceptions.WrongItems(f"{kit.name} has items of its own, so it can't be a kit.")
+    other_kits = KitContent.objects.select_related("kit")
+    if wanted and (outer := other_kits.filter(product=kit).first()):
+        raise exceptions.WrongItems(f"{kit.name} is in {outer.kit.name}, so it can't be a kit.")
+    inside = [products[slug] for slug in wanted]
+    if inner := other_kits.filter(kit__in=inside).first():
+        raise exceptions.WrongItems(f"{inner.kit.name} is a kit. Add what's in it instead.")
+    kit.contents.all().delete()
+    KitContent.objects.bulk_create(
+        KitContent(
+            company_id=kit.company_id, kit=kit, product=product, quantity=wanted[product.slug]
+        )
+        for product in inside
+    )
+    kit.save(update_fields=["updated_at"])

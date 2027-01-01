@@ -1,6 +1,6 @@
 """What a rental would cost, and for which days someone can rent at all."""
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date
 from zoneinfo import ZoneInfo
@@ -8,9 +8,9 @@ from zoneinfo import ZoneInfo
 from common import clock
 
 from . import exceptions
-from .calendar import BOOKED_AHEAD_DAYS, free_per_day, items_of
+from .calendar import BOOKED_AHEAD_DAYS, free_per_day, totals_of
 from .models import Product, Shop
-from .prices import Gst, gst_on, rent_for
+from .prices import Bill, Gst, bill_of, rent_for, split
 
 
 @dataclass(frozen=True)
@@ -19,6 +19,8 @@ class QuotedLine:
     quantity: int
     rent: int
     deposit: int
+    # Its part of the discount.
+    discount: int = 0
 
 
 @dataclass(frozen=True)
@@ -28,7 +30,7 @@ class Quote:
     lines: list[QuotedLine]
     discount: int
     deposit: int
-    gst: Gst
+    bill: Bill
 
     @property
     def days(self) -> int:
@@ -39,8 +41,12 @@ class Quote:
         return sum(line.rent for line in self.lines) - self.discount
 
     @property
+    def gst(self) -> Gst:
+        return self.bill.gst
+
+    @property
     def total(self) -> int:
-        return self.rent + self.gst.total + self.deposit
+        return self.bill.total + self.deposit
 
 
 def quote(
@@ -55,32 +61,41 @@ def quote(
 ) -> Quote:
     """At the counter, people can agree on a discount and on another deposit."""
     days = (last - first).days + 1
+    rents = [
+        quantity * rent_for(days, product.daily_price, product.weekly_price)
+        for product, quantity in wanted
+    ]
+    if discount > sum(rents):
+        raise exceptions.TooMuch("The discount is more than the rent.")
     lines = [
         QuotedLine(
             product=product,
             quantity=quantity,
-            rent=quantity * rent_for(days, product.daily_price, product.weekly_price),
+            rent=rent,
             deposit=quantity * product.deposit,
+            discount=less,
         )
-        for product, quantity in wanted
+        for (product, quantity), rent, less in zip(
+            wanted, rents, split(discount, rents), strict=True
+        )
     ]
-    rent = sum(line.rent for line in lines)
-    if discount > rent:
-        raise exceptions.TooMuch("The discount is more than the rent.")
     return Quote(
         first_day=first,
         last_day=last,
         lines=lines,
         discount=discount,
         deposit=sum(line.deposit for line in lines) if deposit is None else deposit,
-        gst=gst_for(shop, rent - discount, state),
+        bill=bill_for(
+            shop, state, [(line.product.gst_percent, line.rent - line.discount) for line in lines]
+        ),
     )
 
 
-def gst_for(shop: Shop, amount: int, customer_state: str) -> Gst:
-    return gst_on(
-        amount, is_registered=bool(shop.gstin), is_same_state=shop.state == customer_state
-    )
+def bill_for(shop: Shop, customer_state: str, amounts: Iterable[tuple[int, int]]) -> Bill:
+    """Pairs of a rate and an amount. A company without a GST number mustn't charge any."""
+    if not shop.gstin:
+        amounts = [(0, amount) for _, amount in amounts]
+    return bill_of(amounts, is_same_state=shop.state == customer_state)
 
 
 def today_at(shop: Shop) -> date:
@@ -118,15 +133,15 @@ class Offer:
 def offers_for(
     shop: Shop, products: Sequence[Product], first: date | None, last: date | None
 ) -> list[Offer]:
-    items = items_of(product.pk for product in products)
+    totals = totals_of(products)
     if first is None or last is None:
-        return [Offer(product, total=len(items[product.pk])) for product in products]
+        return [Offer(product, total=totals[product.pk]) for product in products]
     days = (last - first).days + 1
     free = free_per_day(shop, products, first, days)
     return [
         Offer(
             product,
-            total=len(items[product.pk]),
+            total=totals[product.pk],
             free=min(free[product.pk].values()),
             rent=rent_for(days, product.daily_price, product.weekly_price),
         )

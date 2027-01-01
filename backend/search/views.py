@@ -29,5 +29,5 @@ class SearchView(APIView):
         if found is None:
             hits, is_guess = search_by_ourselves(access.company_id, words, kinds), False
         else:
-            hits, is_guess = in_their_order(access.company_id, found.hits), found.is_guess
+            hits, is_guess = in_their_order(access.company_id, words, found), found.is_guess
         return Response(SearchAnswerSerializer({"hits": hits, "is_guess": is_guess}).data)

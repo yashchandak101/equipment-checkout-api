@@ -9,7 +9,19 @@ from typing import NamedTuple
 from zoneinfo import ZoneInfo
 
 import pandas as pd
-from django.db.models import Count, DateField, DurationField, ExpressionWrapper, F, Max, Q, Sum
+from django.db.models import (
+    Count,
+    DateField,
+    DurationField,
+    Exists,
+    ExpressionWrapper,
+    F,
+    Max,
+    OuterRef,
+    Q,
+    QuerySet,
+    Sum,
+)
 from django.db.models.functions import (
     Coalesce,
     ExtractHour,
@@ -23,7 +35,7 @@ from django.utils import timezone
 from companies.models import Company
 from core.models import Asset, CheckOut
 from money.models import Account, Posting
-from rentals.models import RentalLine
+from rentals.models import LineContent, Product, RentalLine
 
 MONTHS = 12
 
@@ -164,15 +176,13 @@ def products(company: Company, period: Period) -> pd.DataFrame:
 
     On those days, one more item could have earned money.
     """
-    lines = RentalLine.objects.filter(company=company, rental__handed_over_at__range=period)
-    rented = lines.order_by().values("product_id").annotate(rentals=Count("id"), rent=Sum("rent"))
-    items = Asset.objects.filter(company=company).exclude(product=None).order_by()
-    names = items.values("product_id", "product__name").annotate(items=Count("id"))
-    table = table_of(names, "product_id", "product__name", "items").merge(
-        table_of(rented, "product_id", "rentals", "rent"), how="left", on="product_id"
-    )
-    table = table.rename(columns={"product__name": "product"})
+    counted = Product.objects.filter(company=company).annotate(owned=Count("items")).order_by()
+    table = table_of(counted.values("pk", "name", "owned"), "pk", "name", "owned")
+    table = table.rename(columns={"pk": "product_id", "name": "product", "owned": "items"})
+    table = table.merge(rents_of(company, period), how="left", on="product_id")
     table[["rentals", "rent"]] = table[["rentals", "rent"]].fillna(0).astype("int64")
+    # Kits don't have items. What they earned is in the rows of what's in them.
+    table = table[(table["items"] > 0) | (table["rentals"] > 0)]
     table["days_all_out"] = (
         table["product_id"].map(days_all_out(company, period)).fillna(0).astype("int64")
     )
@@ -180,6 +190,54 @@ def products(company: Company, period: Period) -> pd.DataFrame:
     return table.sort_values(
         ["rent", "days_all_out", "product"], ascending=[False, False, True], ignore_index=True
     )
+
+
+EARNED = F("rent") - F("discount")
+IS_KIT = Exists(LineContent.objects.filter(line=OuterRef("pk")))
+
+
+def lines_in(company: Company, period: Period) -> QuerySet[RentalLine]:
+    lines = RentalLine.objects.filter(company=company, rental__handed_over_at__range=period)
+    return lines.order_by()
+
+
+def rents_of(company: Company, period: Period) -> pd.DataFrame:
+    """How often someone took each product, and what that earned. The rent of a kit is split
+    between the things in it, by what they cost one by one. So it all adds up to the books."""
+    lines = lines_in(company, period)
+    alone = lines.filter(~IS_KIT).annotate(earned=EARNED).values("id", "product_id", "earned")
+    inside = LineContent.objects.filter(line__in=lines).order_by("line_id", "pk")
+    inside = inside.annotate(
+        earned=F("line__rent") - F("line__discount"), worth=F("daily_price") * F("quantity")
+    )
+    kits = table_of(
+        inside.values("line_id", "product_id", "earned", "worth"),
+        "line_id",
+        "product_id",
+        "earned",
+        "worth",
+    ).astype("int64")
+    worth = kits.groupby("line_id")["worth"]
+    # Like `split` in prices.py: what it is up to here, without what it was before.
+    up_to_here = kits["earned"] * worth.cumsum() // worth.transform("sum")
+    kits["earned"] = up_to_here - up_to_here.groupby(kits["line_id"]).shift(fill_value=0)
+    both = pd.concat(
+        [
+            table_of(alone, "id", "product_id", "earned").rename(columns={"id": "line_id"}),
+            kits.drop(columns="worth"),
+        ]
+    )
+    return both.groupby("product_id", as_index=False).agg(
+        rentals=("line_id", "count"), rent=("earned", "sum")
+    )
+
+
+def kits(company: Company, period: Period) -> pd.DataFrame:
+    rows = lines_in(company, period).filter(IS_KIT).values("product__name")
+    rows = rows.annotate(rentals=Count("pk"), rent=Sum(EARNED))
+    table = table_of(rows, "product__name", "rentals", "rent")
+    table = table.rename(columns={"product__name": "kit"})
+    return table.sort_values(["rent", "kit"], ascending=[False, True], ignore_index=True)
 
 
 def days_all_out(company: Company, period: Period) -> pd.Series:

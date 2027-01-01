@@ -55,18 +55,18 @@ type Place = { name: string; tag: string; parts: string[]; kept: string[] };
 
 /** One place for each item, filled in with the ones that were scanned or booked. */
 function placesFor(rental: Rental, scanned: string[]): Place[] {
-  return rental.lines.flatMap((line) => {
+  return rental.needs.flatMap(({ product, name, parts, quantity }) => {
     const booked = rental.booked_items
-      .filter(({ product }) => product === line.product)
+      .filter((item) => item.product === product)
       .map(({ asset_tag }) => asset_tag);
     const inHand = scanned
-      .filter((one) => one.startsWith(`${line.product}:`))
-      .map((one) => one.slice(line.product.length + 1));
+      .filter((one) => one.startsWith(`${product}:`))
+      .map((one) => one.slice(product.length + 1));
     const tags = [...new Set([...inHand, ...booked])];
-    return Array.from({ length: line.quantity }, (_, index) => ({
-      name: line.quantity > 1 ? `${line.name}, ${index + 1} of ${line.quantity}` : line.name,
+    return Array.from({ length: quantity }, (_, index) => ({
+      name: quantity > 1 ? `${name}, ${index + 1} of ${quantity}` : name,
       tag: tags[index] ?? "",
-      parts: line.parts,
+      parts,
       kept: [],
     }));
   });

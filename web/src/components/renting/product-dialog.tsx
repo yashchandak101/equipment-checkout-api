@@ -11,26 +11,48 @@ import { Dialog, DialogButtons } from "@/components/ui/dialog";
 import { Checkbox, Field, FormError, Input, Select, TextArea } from "@/components/ui/field";
 import { linesOf } from "@/lib/lists";
 import { toField, toPaise } from "@/lib/money";
+import { type Inside, KitEditor, useAlone } from "./kit-editor";
 
 type Product = Schemas["Product"];
-type Props = { open: boolean; product?: Product | null; onClose: () => void };
+type Rate = Schemas["ProductRequest"]["gst_percent"];
+type Props = { open: boolean; product?: Product | null; isKit?: boolean; onClose: () => void };
 
-export function ProductDialog({ open, product, onClose }: Props) {
+const USUAL_RATE = 18;
+const RATES: { percent: Rate; name: string }[] = [
+  { percent: 18, name: "18%, such as cameras" },
+  { percent: 5, name: "5%, such as drones" },
+  { percent: 40, name: "40%" },
+  { percent: 0, name: "No GST" },
+];
+
+/** A product has items of its own. A kit is put together from other products. */
+export function ProductDialog({ open, product, isKit = false, onClose }: Props) {
   return (
     <Dialog
       open={open}
       onOpenChange={(isOpen) => !isOpen && onClose()}
-      title={product ? `Change ${product.name}` : "Add a product"}
-      description={product ? undefined : "Afterwards you choose which items belong to it."}
+      title={product ? `Change ${product.name}` : isKit ? "Add a kit" : "Add a product"}
+      description={
+        isKit
+          ? "One price for several things. You put them together when someone rents the kit, so nothing has to wait for it on the shelf."
+          : product
+            ? undefined
+            : "Afterwards you choose which items belong to it."
+      }
     >
-      <ProductForm product={product ?? null} onClose={onClose} />
+      <ProductForm product={product ?? null} isKit={isKit} onClose={onClose} />
     </Dialog>
   );
 }
 
-function ProductForm({ product, onClose }: { product: Product | null; onClose: () => void }) {
+type FormProps = { product: Product | null; isKit: boolean; onClose: () => void };
+
+function ProductForm({ product, isKit, onClose }: FormProps) {
   const { data: categories = [] } = useQuery(queries.categories());
   const [wrong, setWrong] = useState<Record<string, string>>({});
+  const [contents, setContents] = useState<Inside[]>(product?.contents ?? []);
+  const [rate, setRate] = useState<number | null>(product?.gst_percent ?? null);
+  const alone = useAlone(contents);
   const save = useChange({
     run: (body: Schemas["ProductRequest"]) =>
       unwrap(
@@ -57,6 +79,7 @@ function ProductForm({ product, onClose }: { product: Product | null; onClose: (
         : {}),
       ...(deposit === null ? { deposit: "Enter an amount, or leave it empty." } : {}),
       ...(read("worth") && worth === null ? { worth: "Enter an amount, or leave it empty." } : {}),
+      ...(isKit && contents.length === 0 ? { contents: "Add at least one thing." } : {}),
     };
     setWrong(problems);
     if (daily !== null && deposit !== null && Object.keys(problems).length === 0) {
@@ -67,9 +90,12 @@ function ProductForm({ product, onClose }: { product: Product | null; onClose: (
         daily_price: daily,
         weekly_price: weekly,
         deposit,
-        parts: linesOf(read("parts")),
-        worth,
+        gst_percent: Number(read("gst_percent")) as Rate,
         is_published: form.get("is_published") === "on",
+        // What's in a kit has its own batteries and its own price.
+        ...(isKit
+          ? { contents: contents.map(({ product, quantity }) => ({ product, quantity })) }
+          : { parts: linesOf(read("parts")), worth }),
       });
     }
   };
@@ -85,7 +111,7 @@ function ProductForm({ product, onClose }: { product: Product | null; onClose: (
             required
             maxLength={120}
             defaultValue={product?.name}
-            placeholder="Sony FX3"
+            placeholder={isKit ? "Interview kit" : "Sony FX3"}
           />
         )}
       </Field>
@@ -107,8 +133,20 @@ function ProductForm({ product, onClose }: { product: Product | null; onClose: (
           </Select>
         )}
       </Field>
+      {isKit && (
+        <KitEditor
+          contents={contents}
+          onChange={setContents}
+          except={product?.slug}
+          error={problems.contents}
+        />
+      )}
       <div className="grid gap-5 sm:grid-cols-3">
-        <Field label="₹ a day" error={problems.daily_price}>
+        <Field
+          label="₹ a day"
+          hint={contents.length > 0 ? `${alone.price} one by one` : undefined}
+          error={problems.daily_price}
+        >
           {(control) => (
             <Input
               {...control}
@@ -140,33 +178,60 @@ function ProductForm({ product, onClose }: { product: Product | null; onClose: (
           )}
         </Field>
       </div>
-      <div className="grid gap-5 sm:grid-cols-[2fr_1fr]">
-        <Field
-          label="What belongs to it"
-          hint="One on each line. You tick these off when it leaves and when it comes back."
-          error={problems.parts}
-        >
-          {(control) => (
-            <TextArea
-              {...control}
-              name="parts"
-              rows={4}
-              defaultValue={product?.parts.join("\n")}
-              placeholder={"Battery\nCharger\nBody cap"}
-            />
-          )}
-        </Field>
-        <Field label="₹ for a new one" hint="For the agreement." error={problems.worth}>
-          {(control) => (
-            <Input
-              {...control}
-              name="worth"
-              inputMode="decimal"
-              defaultValue={toField(product?.worth ?? null)}
-            />
-          )}
-        </Field>
-      </div>
+      {!isKit && (
+        <div className="grid gap-5 sm:grid-cols-[2fr_1fr]">
+          <Field
+            label="What belongs to it"
+            hint="One on each line. You tick these off when it leaves and when it comes back."
+            error={problems.parts}
+          >
+            {(control) => (
+              <TextArea
+                {...control}
+                name="parts"
+                rows={4}
+                defaultValue={product?.parts.join("\n")}
+                placeholder={"Battery\nCharger\nBody cap"}
+              />
+            )}
+          </Field>
+          <Field label="₹ for a new one" hint="For the agreement." error={problems.worth}>
+            {(control) => (
+              <Input
+                {...control}
+                name="worth"
+                inputMode="decimal"
+                defaultValue={toField(product?.worth ?? null)}
+              />
+            )}
+          </Field>
+        </div>
+      )}
+      <Field
+        label="GST"
+        hint={
+          isKit
+            ? "Things for one price usually have the highest rate of all of them. Ask your accountant."
+            : "Renting something out has the same rate as selling it."
+        }
+        error={problems.gst_percent}
+      >
+        {(control) => (
+          <Select
+            {...control}
+            name="gst_percent"
+            value={rate ?? alone.rate ?? USUAL_RATE}
+            onChange={(event) => setRate(Number(event.target.value))}
+            className="sm:max-w-64"
+          >
+            {RATES.map(({ percent, name }) => (
+              <option key={percent} value={percent}>
+                {name}
+              </option>
+            ))}
+          </Select>
+        )}
+      </Field>
       <Field label="Description" hint="What it's good for.">
         {(control) => (
           <TextArea

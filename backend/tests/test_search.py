@@ -6,6 +6,7 @@ from django.db import connection
 from companies.erase import erase_company
 from core.models import Asset
 from rentals.models import Product
+from rentals.services import set_contents
 from search import documents, engine, indexing
 from search.models import Change, Kind
 from search.services import find
@@ -134,6 +135,15 @@ class TestSearching:
     def test_something_new_can_be_found_before_the_index_knows_it(self, manager):
         make_asset(name="Zeppelin")
         assert search(manager, "zeppelin") == ["Zeppelin"]
+
+    def test_something_new_is_there_next_to_what_the_index_knows(self, manager):
+        make_asset(name="Canon C70")
+        assert sorted(search(manager, "canon")) == ["Canon C70", "Canon R5"]
+        # It's not in the answer only because it changed.
+        make_asset(name="Zeppelin")
+        assert sorted(search(manager, "canon")) == ["Canon C70", "Canon R5"]
+        update()
+        assert sorted(search(manager, "canon")) == ["Canon C70", "Canon R5"]
 
     def test_says_when_it_is_only_guessing(self, manager):
         client = api(manager)
@@ -302,6 +312,22 @@ class TestTheShop:
         assert self.names(q="cannon") == ["Canon R5"]
         assert self.names(q="uav") == ["Mapping drone"]
         assert self.names() == ["Canon R5", "Mapping drone", "Sony FX3"]
+
+    def test_a_kit_is_found_by_what_is_in_it(self, shop, index):
+        camera = make_product("Canon R5")
+        kit = make_product("Wedding kit", items=0)
+        set_contents(kit, {camera.slug: 1})
+        for _ in range(2):  # Before the index knows it, and after that.
+            assert sorted(self.names(q="canon")) == ["Canon R5", "Wedding kit"]
+            update()
+        camera.name = "Nikon Z8"
+        camera.save()
+        update()
+        assert self.names(q="canon") == []
+        assert sorted(self.names(q="nikon")) == ["Nikon Z8", "Wedding kit"]
+        set_contents(kit, {})
+        update()
+        assert self.names(q="nikon") == ["Nikon Z8"]
 
     def test_what_is_hidden_stays_hidden(self, shop, index):
         product = make_product("Canon R5")

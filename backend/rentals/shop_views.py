@@ -29,12 +29,12 @@ from money.models import PracticeOrder, Refund
 from money.providers import practice
 from money.services import checkout_details, provider_for
 
-from . import agreements, exceptions, payments, services
+from . import agreements, exceptions, fees, payments, services
 from .agreements import Signature
-from .calendar import free_per_day, items_of
+from .calendar import free_per_day, totals_of
 from .models import Product, Rental, Shop, shop_of
 from .quotes import Offer, check_days, offers_for, quote, today_at
-from .search import find_products
+from .search import find_products, products_with_contents
 from .serializers import (
     AgreementDraftSerializer,
     AgreementSerializer,
@@ -53,6 +53,7 @@ from .serializers import (
     RentInput,
     ShopFrontSerializer,
     SignatureInput,
+    in_state,
 )
 
 CALENDAR_DAYS = 90
@@ -122,14 +123,14 @@ class ShopProductView(ShopView):
     def get(self, request: Request, shop: str, product: str) -> Response:
         """One product, and how many are free on each of the next 90 days."""
         found = get_object_or_404(
-            Product.objects.select_related("category"),
+            products_with_contents(),
             company_id=self.shop.company_id,
             slug=product,
             is_published=True,
         )
         free = free_per_day(self.shop, [found], today_at(self.shop), CALENDAR_DAYS)
         calendar = [{"day": day, "free": count} for day, count in free[found.pk].items()]
-        total = len(items_of([found.pk])[found.pk])
+        total = totals_of([found])[found.pk]
         answer = {"offer": Offer(found, total=total), "calendar": calendar}
         return Response(ProductDetailSerializer(answer).data)
 
@@ -169,7 +170,7 @@ class RentView(ShopView):
             wanted={line["product"]: line["quantity"] for line in data["lines"]},
             first_day=data["first_day"],
             last_day=data["last_day"],
-            customer=data["customer"] | {"state": data["state"]},
+            customer=in_state(data["customer"], data["state"]),
             request_key=key,
         )
         answer = RentalLinkSerializer({"token": rental.link_token})
@@ -190,13 +191,16 @@ class RentalLinkView(CustomerView):
 
     def answer(self) -> Response:
         rentals = Rental.objects.select_related("customer", "company").prefetch_related(
-            "lines__product__category", "invoices", "agreements__witness"
+            "lines__product__category",
+            "lines__contents__product__category",
+            "invoices",
+            "agreements__witness",
         )
         rental: Any = rentals.get(pk=self.rental.pk)
         rental.company_shop = shop_of(rental.company)
         rental.all_refunds = Refund.objects.filter(payment__rental=rental).order_by("pk")
-        fee, _ = services.kept_when_cancelled(rental, rental.company_shop, rental.paid)
-        rental.cancellation_fee = fee
+        fee = fees.kept_when_cancelled(rental, rental.company_shop, rental.paid)
+        rental.cancellation_fee = fee.amount
         rental.to_pay = max(0, rental.owed)
         rental.upi_link = upi_link(rental, rental.company_shop)
         rental.can_sign = agreements.to_sign_at_home(rental) is not None

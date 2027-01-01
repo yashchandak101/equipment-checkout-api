@@ -14,6 +14,7 @@ from rest_framework.decorators import action
 from rest_framework.permissions import BasePermission
 from rest_framework.request import Request
 from rest_framework.response import Response
+from rest_framework.serializers import BaseSerializer
 from rest_framework.views import APIView
 
 from common.errors import REFUSAL
@@ -25,8 +26,9 @@ from companies.roles import Can
 from money.models import Refund
 
 from . import agreements, identity, messages, services
-from .calendar import items_of
+from .calendar import totals_of
 from .models import Agreement, Customer, Product, Rental, shop_of
+from .picking import needs_of
 from .quotes import check_days, offers_for, quote
 from .search import find_products, scanned_item
 from .serializers import (
@@ -51,6 +53,7 @@ from .serializers import (
     RentalRowSerializer,
     ShopSerializer,
     TakenInput,
+    in_state,
 )
 
 
@@ -81,7 +84,9 @@ class ProductViewSet(
     mixins.UpdateModelMixin,
     viewsets.GenericViewSet[Product],
 ):
-    queryset = Product.objects.select_related("category").prefetch_related("items")
+    queryset = Product.objects.select_related("category").prefetch_related(
+        "items", "contents__product"
+    )
     serializer_class = ProductSerializer
     permission_classes = [requires(Can.MANAGE_RENTALS)]
     pagination_class = None
@@ -101,6 +106,20 @@ class ProductViewSet(
         tags = set(valid(ProductItemsInput, request)["asset_tags"])
         services.set_items(product, tags)
         return Response(self.get_serializer(self.get_queryset().get(pk=product.pk)).data)
+
+    def perform_create(self, serializer: BaseSerializer[Product]) -> None:
+        self.save(serializer)
+
+    def perform_update(self, serializer: BaseSerializer[Product]) -> None:
+        self.save(serializer)
+
+    @transaction.atomic
+    def save(self, serializer: BaseSerializer[Product]) -> None:
+        contents = serializer.validated_data.pop("contents", None)
+        product = serializer.save()
+        if contents is not None:
+            wanted = {one["product"]["slug"]: one["quantity"] for one in contents}
+            services.set_contents(product, wanted)
 
 
 class RentalFilter(django_filters.FilterSet):
@@ -148,6 +167,7 @@ class RentalViewSet(CompanyScoped, viewsets.ReadOnlyModelViewSet[Rental]):
             "company", "made_by", "customer__id_seen_by"
         ).prefetch_related(
             "lines__product__category",
+            "lines__contents__product__category",
             "checkouts__asset",
             "checkouts__photos",
             "payments__refunds",
@@ -161,6 +181,7 @@ class RentalViewSet(CompanyScoped, viewsets.ReadOnlyModelViewSet[Rental]):
     def answer(self, reference: str) -> Response:
         rental: Any = self.get_queryset().get(reference=reference)
         rental.active_bookings = rental.reservations.active().select_related("asset__product")
+        rental.needs = needs_of(rental.lines.all())
         rental.needs_id = identity.is_needed(rental)
         rental.needs_signature = agreements.to_sign_at_home(rental) is not None
         return Response(RentalDetailSerializer(rental).data)
@@ -186,7 +207,7 @@ class RentalViewSet(CompanyScoped, viewsets.ReadOnlyModelViewSet[Rental]):
             known = Customer.objects.filter(company_id=access.company_id)
             customer = get_object_or_404(known, pk=data["customer_id"])
         else:
-            customer = customer | {"state": data.get("state", shop.state)}
+            customer = in_state(customer, data.get("state", shop.state))
         with transaction.atomic():
             rental = services.rent_at_counter(
                 shop,
@@ -226,8 +247,8 @@ class RentalViewSet(CompanyScoped, viewsets.ReadOnlyModelViewSet[Rental]):
                 shop.company_id, data.get("q", ""), data.get("category"), for_staff=True
             )
         # Something without a single item would only be in the way.
-        items = items_of(product.pk for product in products)
-        products = [product for product in products if items[product.pk]]
+        totals = totals_of(products)
+        products = [product for product in products if totals[product.pk]]
         if "first_day" in data:
             check_days(shop, data["first_day"], data["last_day"], at_counter=True)
         offers = offers_for(shop, products, data.get("first_day"), data.get("last_day"))

@@ -18,12 +18,13 @@ import { ContactList, PhoneNumber, WhatsAppMenu } from "@/components/renting/con
 import { HandOverDialog } from "@/components/renting/hand-over-dialog";
 import { StatusTag } from "@/components/renting/status";
 import { useHere, useNow } from "@/components/shell/context";
-import { AmountRow, AmountRows } from "@/components/shop/amounts";
+import { AmountRow, AmountRows, signed } from "@/components/shop/amounts";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogButtons } from "@/components/ui/dialog";
 import { sayProblem } from "@/components/ui/messages";
 import { ItemLink, PageHeader } from "@/components/ui/page";
 import { daysText, periodText, today } from "@/lib/days";
+import { countOf, toPack } from "@/lib/kits";
 import { listText } from "@/lib/lists";
 import { rupees } from "@/lib/money";
 import { STATES } from "@/lib/states";
@@ -150,18 +151,23 @@ function Items({ rental }: { rental: Rental }) {
   return (
     <Part title="Items">
       <ul className="border-b border-rule">
-        {rental.lines.map((line) => (
+        {toPack(rental.lines, rental.booked_items).map(({ line, packed }) => (
           <li key={line.product} className="flex justify-between gap-4 border-t border-rule py-3">
             <span>
-              {line.quantity > 1 && `${line.quantity} × `}
-              {line.name}
-              {!isOut && (
-                <span className="tag-text block text-soft">
-                  {rental.booked_items
-                    .filter(({ product }) => product === line.product)
-                    .map(({ asset_tag }) => asset_tag)
-                    .join(", ")}
-                </span>
+              {countOf(line)}
+              {line.contents.length > 0 ? (
+                <ul aria-label={`In ${line.name}`} className="mt-1 text-soft">
+                  {packed.map((one) => (
+                    <li key={one.product}>
+                      {countOf(one)}{" "}
+                      {!isOut && <span className="tag-text">{one.tags.join(", ")}</span>}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                !isOut && (
+                  <span className="tag-text block text-soft">{packed[0]?.tags.join(", ")}</span>
+                )
               )}
             </span>
             <span className="figures">{rupees(line.rent)}</span>
@@ -330,14 +336,15 @@ function Bill({ rental }: { rental: Rental }) {
     { name: "Late fee", amount: rental.late_fee },
     { name: "Damage", amount: rental.damage_fee },
     { name: "GST on the late fee", amount: rental.fee_gst },
+    { name: "Rounding of the fee", amount: rental.fee_rounding },
     { name: "Paid", amount: rental.owed > 0 ? rental.paid : 0 },
-    { name: "Still open", amount: rental.owed },
-  ].filter(({ amount }) => amount > 0);
+    { name: "Still open", amount: Math.max(0, rental.owed) },
+  ].filter(({ amount }) => amount !== 0);
   return rows.length > 0 ? (
     <dl className="mt-4 flex flex-col gap-1.5 border-t border-rule pt-4">
       {rows.map(({ name, amount }) => (
         <AmountRow key={name} name={name} isTotal={name === "Still open"}>
-          {rupees(amount)}
+          {signed(amount)}
         </AmountRow>
       ))}
     </dl>

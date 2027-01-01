@@ -16,8 +16,6 @@ import { rupees, toPaise } from "@/lib/money";
 type Rental = Schemas["RentalDetail"];
 type Props = { rental: Rental; open: boolean; onClose: () => void };
 
-const GST = 0.18;
-
 export function CloseRentalDialog({ rental, open, onClose }: Props) {
   return (
     <Dialog
@@ -37,8 +35,7 @@ function CloseForm({ rental, onClose }: Omit<Props, "open">) {
     row.missing.map((part) => `${part} of ${row.asset_tag}`),
   );
   const damageFee = damage.trim() ? toPaise(damage) : 0;
-  const isTaxed = rental.cgst + rental.igst > 0;
-  const lateFee = rental.late_fee + (isTaxed ? Math.round(rental.late_fee * GST) : 0);
+  const lateFee = rental.late_fee + rental.fee_gst + rental.fee_rounding;
   const left = rental.deposit - rental.owed - lateFee - (damageFee ?? 0);
   const [paysBack, setPaysBack] = useState(usualWay(rental));
   const close = useChange({
@@ -83,7 +80,7 @@ function CloseForm({ rental, onClose }: Omit<Props, "open">) {
         <AmountRow name="Deposit">{rupees(rental.deposit)}</AmountRow>
         {rental.owed > 0 && <AmountRow name="Not paid yet">−{rupees(rental.owed)}</AmountRow>}
         {lateFee > 0 && (
-          <AmountRow name={isTaxed ? "Late fee, with GST" : "Late fee"}>
+          <AmountRow name={rental.fee_gst > 0 ? "Late fee, with GST" : "Late fee"}>
             −{rupees(lateFee)}
           </AmountRow>
         )}

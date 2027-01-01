@@ -34,6 +34,7 @@ class Account(models.TextChoices):
     FEES = "fees", "Late and cancellation fees"
     DAMAGES = "damages", "Paid for damage"
     PROVIDER_COST = "provider_cost", "Payment provider's charges"
+    ROUNDING = "rounding", "Rounding to whole rupees"
 
 
 class Entry(CompanyOwned):

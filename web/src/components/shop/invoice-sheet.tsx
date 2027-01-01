@@ -1,17 +1,31 @@
 import { PrintButton } from "@/components/ui/print-button";
 import { periodText } from "@/lib/days";
 import { rupees } from "@/lib/money";
+import { type Taxed, taxRows } from "@/lib/taxes";
+import { signed } from "./amounts";
 
 type Party = { name: string; address: string; state: string; gstin: string };
 
-/** What the API kept when the invoice was made. */
+type Line = {
+  text: string;
+  quantity: number;
+  days: number | null;
+  amount: number;
+  contents?: string;
+  gst_percent?: number;
+};
+
+/** What the API kept when the invoice was made. The first ones knew less about themselves. */
 export type InvoiceContent = {
   seller: Party;
   buyer: Party;
+  place_of_supply?: string;
   reference: string;
   first_day: string;
   last_day: string;
-  lines: { text: string; quantity: number; days: number | null; amount: number }[];
+  lines: Line[];
+  taxes?: Taxed[];
+  rounding?: number;
   amount: number;
   cgst: number;
   sgst: number;
@@ -21,6 +35,8 @@ export type InvoiceContent = {
 
 /** The code for renting out equipment without someone to operate it. */
 const SAC = "9973";
+/** Until products had a rate of their own, everything had this one. */
+const USUAL_GST = 18;
 
 const withYear = (date: string, timeZone: string) =>
   new Intl.DateTimeFormat("en-IN", { dateStyle: "long", timeZone }).format(Date.parse(date));
@@ -29,12 +45,14 @@ type Props = { number: string; date: string; timeZone: string; content: InvoiceC
 
 export function InvoiceSheet({ number, date, timeZone, content }: Props) {
   const { seller, buyer, lines } = content;
-  const taxes = [
-    { name: "CGST 9%", amount: content.cgst },
-    { name: "SGST 9%", amount: content.sgst },
-    { name: "IGST 18%", amount: content.igst },
-  ].filter(({ amount }) => amount > 0);
-  const amountCell = "figures py-2.5 pl-4 text-right";
+  const { rounding = 0 } = content;
+  const sums = [
+    ...taxRows(content.taxes ?? [{ ...content, percent: USUAL_GST }]),
+    ...(rounding === 0 ? [] : [{ name: "Rounding", amount: rounding }]),
+  ];
+  const isTaxed = Boolean(seller.gstin);
+  const columns = isTaxed ? 5 : 4;
+  const amountCell = "figures py-2.5 pl-4 text-right align-top";
   return (
     <main className="mx-auto my-8 max-w-3xl bg-paper p-8 text-sm print:m-0 print:max-w-none print:p-[14mm] sm:p-12">
       <div className="mb-8 flex items-start justify-between gap-6">
@@ -53,6 +71,12 @@ export function InvoiceSheet({ number, date, timeZone, content }: Props) {
           <dd>{content.reference}</dd>
           <dt className="text-soft">For</dt>
           <dd>{periodText(content.first_day, content.last_day)}</dd>
+          {isTaxed && (
+            <>
+              <dt className="text-soft">Supplied in</dt>
+              <dd>{content.place_of_supply?.replace("-", " ") ?? buyer.state}</dd>
+            </>
+          )}
         </dl>
       </div>
       <table className="w-full">
@@ -60,6 +84,7 @@ export function InvoiceSheet({ number, date, timeZone, content }: Props) {
           <tr>
             <th className="py-2 font-semibold">What</th>
             <th className="py-2 pl-4 font-semibold">SAC</th>
+            {isTaxed && <th className="py-2 pl-4 text-right font-semibold">GST</th>}
             <th className="py-2 pl-4 text-right font-semibold">Items</th>
             <th className="py-2 pl-4 text-right font-semibold">Days</th>
             <th className="py-2 pl-4 text-right font-semibold">Amount</th>
@@ -67,26 +92,30 @@ export function InvoiceSheet({ number, date, timeZone, content }: Props) {
         </thead>
         <tbody>
           {lines.map((line) => (
-            <tr key={line.text} className="border-b border-rule">
-              <td className="py-2.5">{line.text}</td>
-              <td className="py-2.5 pl-4">{SAC}</td>
+            <tr key={`${line.text} ${line.gst_percent}`} className="border-b border-rule">
+              <td className="py-2.5">
+                {line.text}
+                {line.contents && <span className="block text-soft">{line.contents}</span>}
+              </td>
+              <td className="py-2.5 pl-4 align-top">{SAC}</td>
+              {isTaxed && <td className={amountCell}>{line.gst_percent ?? USUAL_GST}%</td>}
               <td className={amountCell}>{line.quantity}</td>
               <td className={amountCell}>{line.days ?? ""}</td>
-              <td className={amountCell}>{rupees(line.amount)}</td>
+              <td className={amountCell}>{signed(line.amount)}</td>
             </tr>
           ))}
         </tbody>
         <tfoot>
-          {taxes.map(({ name, amount }) => (
+          {sums.map(({ name, amount }) => (
             <tr key={name}>
-              <th colSpan={4} className="py-1.5 text-right font-normal">
+              <th colSpan={columns} className="py-1.5 text-right font-normal">
                 {name}
               </th>
-              <td className="figures py-1.5 pl-4 text-right">{rupees(amount)}</td>
+              <td className="figures py-1.5 pl-4 text-right">{signed(amount)}</td>
             </tr>
           ))}
           <tr className="text-base">
-            <th colSpan={4} className="py-2 text-right font-semibold">
+            <th colSpan={columns} className="py-2 text-right font-semibold">
               Total
             </th>
             <td className="figures py-2 pl-4 text-right font-semibold">{rupees(content.total)}</td>

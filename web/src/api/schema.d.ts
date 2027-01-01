@@ -2439,9 +2439,10 @@ export interface components {
          *     * `fees` - Late and cancellation fees
          *     * `damages` - Paid for damage
          *     * `provider_cost` - Payment provider's charges
+         *     * `rounding` - Rounding to whole rupees
          * @enum {string}
          */
-        Account: "cash" | "provider" | "bank" | "receivable" | "advances" | "deposits" | "refunds" | "cgst" | "sgst" | "igst" | "rent" | "fees" | "damages" | "provider_cost";
+        Account: "cash" | "provider" | "bank" | "receivable" | "advances" | "deposits" | "refunds" | "cgst" | "sgst" | "igst" | "rent" | "fees" | "damages" | "provider_cost" | "rounding";
         AgreedItem: {
             name: string;
             parts: string[];
@@ -2483,6 +2484,8 @@ export interface components {
             promise: string;
             reference: string;
             rent: number;
+            /** @default 0 */
+            rounding: number;
             shop: components["schemas"]["ShopThen"];
             tax: number;
             terms: string;
@@ -2804,6 +2807,8 @@ export interface components {
         };
         CounterOffer: {
             category: string;
+            /** @description Only kits have some. */
+            contents: components["schemas"]["KitContent"][];
             daily_price: number;
             /** @description For each item. */
             deposit: number;
@@ -2987,6 +2992,8 @@ export interface components {
             ends_at: string;
             /** Format: int64 */
             fee_gst: number;
+            /** Format: int64 */
+            fee_rounding: number;
             /** Format: date */
             first_day: string;
             /** Format: date-time */
@@ -3008,12 +3015,16 @@ export interface components {
              * @description After the discount.
              */
             rent: number;
+            /** @description So that the total is in whole rupees. */
+            rounding: number;
             /** Format: int64 */
             sgst: number;
             shop: components["schemas"]["ShopFront"];
             /** Format: date-time */
             starts_at: string;
             status: components["schemas"]["RentalStatus"];
+            /** @description The tax again, for each rate. The highest one comes first. */
+            readonly taxes: components["schemas"]["Taxed"][];
             /** @description What's open right now. */
             to_pay: number;
             readonly total: number;
@@ -3235,6 +3246,7 @@ export interface components {
          * @enum {string}
          */
         EventType: "checkout.created" | "checkout.returned" | "checkout.overdue" | "reservation.created" | "reservation.cancelled" | "reservation.expired" | "asset.maintenance_finished" | "asset.added" | "asset.changed" | "assets.imported" | "rental.confirmed" | "rental.handed_over" | "rental.signed" | "rental.extended" | "rental.returned" | "rental.closed" | "rental.cancelled" | "payment.taken" | "payment.undone" | "payment.paid_back" | "customer.id_seen" | "customer.id_looked_at" | "customer.id_forgotten" | "alert.started" | "alert.ended" | "company.created" | "person.added" | "person.invited" | "person.joined" | "person.changed" | "api_key.created" | "api_key.revoked";
+        /** @description For everything with a bill, see prices.py. */
         Extension: {
             cgst: number;
             igst: number;
@@ -3242,7 +3254,11 @@ export interface components {
             last_day: string;
             /** @description On top of what they pay already. */
             rent: number;
+            /** @description So that the total is in whole rupees. */
+            rounding: number;
             sgst: number;
+            /** @description The tax again, for each rate. The highest one comes first. */
+            readonly taxes: components["schemas"]["Taxed"][];
             total: number;
         };
         ForgotPasswordInputRequest: {
@@ -3254,6 +3270,14 @@ export interface components {
             day: string;
             free: number;
         };
+        /**
+         * @description * `0` - 0
+         *     * `5` - 5
+         *     * `18` - 18
+         *     * `40` - 40
+         * @enum {integer}
+         */
+        GstPercentEnum: 0 | 5 | 18 | 40;
         HandOverInputRequest: {
             asset_tags: string[];
             /**
@@ -3322,6 +3346,29 @@ export interface components {
              */
             file: string;
         };
+        InKit: {
+            readonly name: string;
+            /** @description Its slug. */
+            product: string;
+            quantity: number;
+        };
+        InKitRequest: {
+            /** @description Its slug. */
+            product: string;
+            quantity: number;
+        };
+        /** @description Something that's in a kit. */
+        Inside: {
+            /** @description Customers can also rent it by itself. */
+            in_shop: boolean;
+            name: string;
+            /** @description What comes with it. */
+            parts: string[];
+            product: string;
+            /** @description In one kit. */
+            quantity: number;
+            shape: components["schemas"]["Shape"];
+        };
         Invitation: {
             /** Format: date-time */
             expires_at: string;
@@ -3355,6 +3402,25 @@ export interface components {
              * @description For how much of the time it was out.
              */
             share: number;
+        };
+        /** @description Something that's in a kit. */
+        KitContent: {
+            /** @description For one of them, by itself. */
+            daily_price: number;
+            /** @description Customers can also rent it by itself. */
+            in_shop: boolean;
+            name: string;
+            /** @description What comes with it. */
+            parts: string[];
+            product: string;
+            /** @description In one kit. */
+            quantity: number;
+            shape: components["schemas"]["Shape"];
+        };
+        KitUse: {
+            kit: string;
+            rent: number;
+            rentals: number;
         };
         /** @description Someone who rented before. Their email may be empty, and the phone number never is. */
         KnownCustomer: {
@@ -3560,6 +3626,18 @@ export interface components {
             counted_at: string;
             months: components["schemas"]["Month"][];
         };
+        /**
+         * @description So many items of one product have to leave the shelf. What's in a kit is in here, and the
+         *     kit isn't.
+         */
+        Need: {
+            name: string;
+            /** @description What comes with it. */
+            parts: string[];
+            product: string;
+            quantity: number;
+            shape: components["schemas"]["Shape"];
+        };
         NewApiKey: {
             /** Format: date-time */
             readonly created_at: string;
@@ -3624,6 +3702,8 @@ export interface components {
         NullEnum: null;
         Offer: {
             category: string;
+            /** @description Only kits have some. */
+            contents: components["schemas"]["KitContent"][];
             daily_price: number;
             /** @description For each item. */
             deposit: number;
@@ -3993,6 +4073,8 @@ export interface components {
         };
         PatchedProductRequest: {
             category?: string;
+            /** @description Makes it a kit: something that you put together from other products when someone rents it. Without any contents, it's a normal product. */
+            contents?: components["schemas"]["InKitRequest"][];
             /** Format: int64 */
             daily_price?: number;
             /**
@@ -4001,6 +4083,16 @@ export interface components {
              */
             deposit?: number;
             description?: string;
+            /**
+             * @description Renting something out has the same rate as selling it.
+             *
+             *     * `0` - 0
+             *     * `5` - 5
+             *     * `18` - 18
+             *     * `40` - 40
+             * @default 18
+             */
+            gst_percent: components["schemas"]["GstPercentEnum"];
             is_published?: boolean;
             name?: string;
             /** @description What belongs to each item and can get lost, such as a battery. */
@@ -4321,6 +4413,8 @@ export interface components {
         };
         Product: {
             category: string;
+            /** @description Makes it a kit: something that you put together from other products when someone rents it. Without any contents, it's a normal product. */
+            contents: components["schemas"]["InKit"][];
             /** Format: int64 */
             daily_price: number;
             /**
@@ -4329,6 +4423,16 @@ export interface components {
              */
             deposit: number;
             description: string;
+            /**
+             * @description Renting something out has the same rate as selling it.
+             *
+             *     * `0` - 0
+             *     * `5` - 5
+             *     * `18` - 18
+             *     * `40` - 40
+             * @default 18
+             */
+            gst_percent: components["schemas"]["GstPercentEnum"];
             readonly id: number;
             is_published: boolean;
             readonly items: string[];
@@ -4361,10 +4465,15 @@ export interface components {
              * @description At most ten minutes ago.
              */
             counted_at: string;
+            /** @description The same rent again, for each kit. */
+            kits: components["schemas"]["KitUse"][];
+            /** @description With the rent of kits, split between the things in them. */
             products: components["schemas"]["ProductUse"][];
         };
         ProductRequest: {
             category: string;
+            /** @description Makes it a kit: something that you put together from other products when someone rents it. Without any contents, it's a normal product. */
+            contents?: components["schemas"]["InKitRequest"][];
             /** Format: int64 */
             daily_price: number;
             /**
@@ -4373,6 +4482,16 @@ export interface components {
              */
             deposit?: number;
             description?: string;
+            /**
+             * @description Renting something out has the same rate as selling it.
+             *
+             *     * `0` - 0
+             *     * `5` - 5
+             *     * `18` - 18
+             *     * `40` - 40
+             * @default 18
+             */
+            gst_percent: components["schemas"]["GstPercentEnum"];
             is_published?: boolean;
             name: string;
             /** @description What belongs to each item and can get lost, such as a battery. */
@@ -4428,6 +4547,7 @@ export interface components {
             conversation?: string | null;
             question: string;
         };
+        /** @description For everything with a bill, see prices.py. */
         Quote: {
             cgst: number;
             days: number;
@@ -4437,7 +4557,11 @@ export interface components {
             igst: number;
             lines: components["schemas"]["QuotedLine"][];
             rent: number;
+            /** @description So that the total is in whole rupees. */
+            rounding: number;
             sgst: number;
+            /** @description The tax again, for each rate. The highest one comes first. */
+            readonly taxes: components["schemas"]["Taxed"][];
             total: number;
         };
         QuotedLine: {
@@ -4583,6 +4707,7 @@ export interface components {
          * @enum {string}
          */
         RefundStatus: "PENDING" | "BY_HAND" | "DONE" | "FAILED";
+        /** @description For everything with a bill, see prices.py. */
         RentalDetail: {
             agreements: components["schemas"]["Signed"][];
             booked_items: components["schemas"]["BookedItem"][];
@@ -4610,6 +4735,8 @@ export interface components {
             ends_at: string;
             /** Format: int64 */
             fee_gst: number;
+            /** Format: int64 */
+            fee_rounding: number;
             /** Format: date */
             first_day: string;
             /** Format: date-time */
@@ -4635,6 +4762,7 @@ export interface components {
             link_token: string;
             /** @description Who did it at the counter. Empty if the customer did it online. */
             made_by: string | null;
+            needs: components["schemas"]["Need"][];
             /** @description Someone has to look at their ID before they get anything. */
             needs_id: boolean;
             /** @description They haven't signed for the booked items yet, and your shop wants that. */
@@ -4652,6 +4780,8 @@ export interface components {
             rent: number;
             /** Format: date-time */
             returned_at: string | null;
+            /** @description So that the total is in whole rupees. */
+            rounding: number;
             /** Format: int64 */
             sgst: number;
             /** Format: date-time */
@@ -4659,6 +4789,8 @@ export interface components {
             status: components["schemas"]["RentalStatus"];
             /** @description Such as '2 x Sony FX3, Tripod'. */
             readonly summary: string;
+            /** @description The tax again, for each rate. The highest one comes first. */
+            readonly taxes: components["schemas"]["Taxed"][];
             readonly total: number;
         };
         RentalLink: {
@@ -4704,6 +4836,8 @@ export interface components {
          */
         RentalStatus: "HELD" | "CONFIRMED" | "OUT" | "BACK" | "CLOSED" | "CANCELLED" | "EXPIRED";
         RentedLine: {
+            /** @description Only kits have some. */
+            contents: components["schemas"]["Inside"][];
             /** Format: int64 */
             daily_price: number;
             /** Format: int64 */
@@ -5060,6 +5194,15 @@ export interface components {
             without?: {
                 [key: string]: string[];
             };
+        };
+        /** @description Everything with the same rate of GST. */
+        Taxed: {
+            /** @description Without the tax. */
+            amount: number;
+            cgst: number;
+            igst: number;
+            percent: number;
+            sgst: number;
         };
         TokenInputRequest: {
             token: string;

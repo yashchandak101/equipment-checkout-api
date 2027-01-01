@@ -18,11 +18,13 @@ from companies.tenancy import for_all_companies
 from core import services as lending
 from core.models import Asset, CheckOut, Reservation
 from money import books
-from money.models import Payment, PracticeOrder, Provider, Refund, arrives_in
+from money.models import Invoice, Payment, PracticeOrder, Provider, Refund, arrives_in
 from money.providers import practice
 from money.services import send_refund
 from rentals import payments, services
 from rentals.models import Product, Rental, shop_of
+from rentals.picking import lines_of, needs_of
+from rentals.prices import Bill
 from rentals.tasks import release_unpaid
 
 from .factories import home, make_asset, make_category, make_employee
@@ -36,6 +38,17 @@ by_hand = st.sampled_from(["cash", "upi"])
 maybe_by_hand = st.sampled_from([None, None, "cash", "upi"])
 # In percent of what's open. Over 100 is refused.
 share = st.sampled_from([0, 10, 50, 100, 100, 101])
+# A kit is a camera and a drone. So it can need the last camera, or one more of them.
+wish = st.sampled_from(
+    [
+        {"camera": 1},
+        {"camera": 2},
+        {"drone": 1},
+        {"kit": 1},
+        {"kit": 1, "camera": 1},
+        {"kit": 1, "drone": 1},
+    ]
+)
 
 
 def when(*status):
@@ -63,16 +76,26 @@ class RentalDesk(RuleBasedStateMachine):
         self.shop = shop_of(home())
         self.shop.gstin = "23ABCDE1234F1Z5"
         self.shop.save()
-        self.product = Product.objects.create(
-            company=home(),
-            name="Camera",
-            slug="camera",
-            category=make_category(home()),
-            daily_price=999_99,
-            deposit=1500_00,
-            is_published=True,
+        camera, drone, kit = (
+            Product.objects.create(
+                company=home(),
+                name=name,
+                slug=name,
+                category=make_category(home()),
+                daily_price=price,
+                gst_percent=percent,
+                deposit=1500_00,
+                is_published=True,
+            )
+            for name, price, percent in [
+                ("camera", 999_99, 18),
+                ("drone", 1499_99, 5),
+                ("kit", 2222_22, 18),
+            ]
         )
-        self.items = [make_asset(product=self.product) for _ in range(ITEMS)]
+        services.set_contents(kit, {"camera": 1, "drone": 1})
+        self.items = [make_asset(product=camera) for _ in range(ITEMS)]
+        self.items += [make_asset(product=drone) for _ in range(ITEMS - 1)]
 
     def teardown(self):
         transaction.set_rollback(True)
@@ -95,21 +118,21 @@ class RentalDesk(RuleBasedStateMachine):
 
     @initialize(days=st.integers(1, 4))
     def someone_rents(self, days):
-        self.rent(first=0, days=days, quantity=1, state=1, pays=True)
+        self.rent(first=0, days=days, wanted={"kit": 1}, state=1, pays=True)
 
     @rule(
         first=st.integers(0, 3),
         days=st.integers(1, 4),
-        quantity=st.integers(1, 2),
+        wanted=wish,
         state=pick,
         pays=mostly,
     )
-    def rent(self, first, days, quantity, state, pays):
+    def rent(self, first, days, wanted, state, pays):
         today = services.today_at(self.shop)
         rental = self.attempt(
             services.hold,
             self.shop,
-            wanted={"camera": quantity},
+            wanted=wanted,
             first_day=today + timedelta(days=first),
             last_day=today + timedelta(days=first + days - 1),
             customer={
@@ -130,18 +153,18 @@ class RentalDesk(RuleBasedStateMachine):
     @rule(
         first=st.integers(0, 2),
         days=st.integers(1, 3),
-        quantity=st.integers(1, 2),
+        wanted=wish,
         discount=st.sampled_from([0, 0, 333_33]),
         deposit=st.sampled_from([None, None, 0, 200_00]),
         pays=share,
         provider=by_hand,
     )
-    def rent_at_the_counter(self, first, days, quantity, discount, deposit, pays, provider):
+    def rent_at_the_counter(self, first, days, wanted, discount, deposit, pays, provider):
         today = services.today_at(self.shop)
         rental = self.attempt(
             services.rent_at_counter,
             self.shop,
-            wanted={"camera": quantity},
+            wanted=wanted,
             first_day=today + timedelta(days=first),
             last_day=today + timedelta(days=first + days - 1),
             customer={
@@ -213,9 +236,11 @@ class RentalDesk(RuleBasedStateMachine):
     def hand_over(self, number, other, as_booked, pays_later):
         """With the booked items, or with whatever is on the shelf."""
         if rental := self.one_of(Rental.objects.filter(status=Status.CONFIRMED), number):
-            quantity = rental.lines.get().quantity
-            tags = [item.asset_tag for item in self.items]
-            tags = (tags[other % ITEMS :] + tags[: other % ITEMS])[:quantity]
+            tags = []
+            for need in needs_of(lines_of(rental)):
+                mine = [one.asset_tag for one in self.items if one.product == need.product]
+                start = other % len(mine)
+                tags += (mine[start:] + mine[:start])[: need.quantity]
             if as_booked:
                 tags = [booking.asset.asset_tag for booking in rental.reservations.active()]
             how = {"actor": self.employee, "pays_later": pays_later}
@@ -239,7 +264,7 @@ class RentalDesk(RuleBasedStateMachine):
 
     @rule(number=pick, first=st.integers(0, 5))
     def employee_takes_or_books_one(self, number, first):
-        item = self.items[number % ITEMS]
+        item = self.items[number % len(self.items)]
         who = {"asset_tag": item.asset_tag, "employee_code": self.employee.employee_code}
         if first == 0:
             due = {"due_at": self.clock + timedelta(days=2)}
@@ -297,6 +322,21 @@ class RentalDesk(RuleBasedStateMachine):
         assert not Refund.objects.filter(status="FAILED").exists()
 
     @invariant()
+    def the_invoices_say_what_the_books_say(self):
+        contents = [invoice.content for invoice in Invoice.objects.all()]
+        for content in contents:
+            bill = Bill.from_data(content["taxes"], content["rounding"])
+            assert sum(line["amount"] for line in content["lines"]) == bill.amount
+            assert (content["amount"], content["total"]) == (bill.amount, bill.total)
+        money = books.balances(home().pk)
+        for account in ("cgst", "sgst", "igst", "rounding"):
+            assert money[account] == -sum(content[account] for content in contents)
+        for rental in Rental.objects.all():
+            assert (rental.bill.amount, rental.bill.gst.total) == (rental.rent, rental.tax)
+            # Nobody has coins for 78 paise.
+            assert (rental.total - rental.deposit) % 100 == 0
+
+    @invariant()
     def nothing_is_in_two_places(self):
         for item in Asset.objects.all():
             out = list(item.checkouts.filter(returned_at=None))
@@ -311,8 +351,9 @@ class RentalDesk(RuleBasedStateMachine):
     @invariant()
     def every_rental_has_its_items(self):
         for rental in Rental.objects.filter(status__in=[Status.HELD, Status.CONFIRMED]):
-            booked = Reservation.objects.active().filter(rental=rental)
-            assert booked.count() == rental.lines.get().quantity
+            booked = Reservation.objects.active().filter(rental=rental).select_related("asset")
+            needs = {need.product.pk: need.quantity for need in needs_of(lines_of(rental))}
+            assert Counter(booking.asset.product_id for booking in booked) == needs
             assert {(b.starts_at, b.ends_at) for b in booked} == {
                 (rental.starts_at, rental.ends_at)
             }

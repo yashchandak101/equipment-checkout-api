@@ -117,14 +117,15 @@ def load(kind: str, ids: Iterable[int]) -> Iterator[tuple[int, Document]]:
                 )
         case Kind.PRODUCT:
             products = Product.objects.select_related("category").filter(pk__in=ids)
-            for product in products:
+            for product in products.prefetch_related("contents__product"):
+                inside = [content.product.name for content in product.contents.all()]
                 yield (
                     product.pk,
                     _document(
                         product.company_id,
                         kind,
                         title=product.name,
-                        text=[product.description, product.category.name],
+                        text=[product.description, product.category.name, *inside],
                         is_public=product.is_published,
                     ),
                 )

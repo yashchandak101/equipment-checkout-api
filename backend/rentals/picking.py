@@ -4,17 +4,19 @@ Everything in here needs the products to be locked, see `lock_products`. That ma
 rents the same thing take turns, which is what lets bookings move between identical items.
 """
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections import Counter
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
 from django.db import IntegrityError, transaction
+from django.db.models import QuerySet
 
 from core.models import Asset, Reservation
 
 from . import exceptions
 from .allocation import Busy, Period, plan
-from .calendar import busy_times, items_of
+from .calendar import busy_times, contents_of, everything_in, items_of
 from .models import Product, Rental, RentalLine
 
 
@@ -26,8 +28,21 @@ class Need:
     quantity: int
 
 
+def lines_of(rental: Rental) -> QuerySet[RentalLine]:
+    return rental.lines.select_related("product").prefetch_related("contents__product")
+
+
 def needs_of(lines: Iterable[RentalLine]) -> list[Need]:
-    return [Need(line.product, line.quantity) for line in lines]
+    """What has to leave the shelf. Someone can rent a kit with a camera in it, and another one of
+    the same camera, so this adds them up."""
+    products: dict[int, Product] = {}
+    counts: Counter[int] = Counter()
+    for line in lines:
+        inside = [(one.product, one.quantity) for one in line.contents.all()]
+        for product, quantity in inside or [(line.product, 1)]:
+            products[product.pk] = product
+            counts[product.pk] += quantity * line.quantity
+    return [Need(product, counts[pk]) for pk, product in products.items()]
 
 
 def lock_products(company_id: int, **which: Any) -> list[Product]:
@@ -35,11 +50,38 @@ def lock_products(company_id: int, **which: Any) -> list[Product]:
     return list(products.filter(**which).order_by("pk"))
 
 
+def lock_wanted(
+    company_id: int, slugs: Collection[str], *, only_published: bool = False
+) -> list[Product]:
+    """The products that someone wants to rent. What's in a kit gets locked too."""
+    wanted = Product.objects.filter(company_id=company_id, slug__in=slugs)
+    locked = lock_products(company_id, pk__in=everything_in(contents_of(wanted)) | pks_of(wanted))
+    found = [
+        product
+        for product in locked
+        if product.slug in slugs and (product.is_published or not only_published)
+    ]
+    # The locks may have waited for someone who changed a kit.
+    if everything_in(contents_of(found)) - pks_of(locked):
+        raise exceptions.NotEnoughLeft("Someone just changed this kit. Please try again.")
+    return found
+
+
+def pks_of(products: Iterable[Product]) -> set[int]:
+    return {product.pk for product in products}
+
+
+def lock_needs(rental: Rental) -> list[Need]:
+    needs = needs_of(lines_of(rental))
+    lock_products(rental.company_id, pk__in=[need.product.pk for need in needs])
+    return needs
+
+
 def keep_items(rental: Rental) -> None:
     """Books an item for everything in the rental, and moves other bookings to make room if
     that's needed."""
     period = Period(rental.starts_at, rental.ends_at)
-    needs = needs_of(rental.lines.select_related("product"))
+    needs = needs_of(lines_of(rental))
     items = items_of(need.product.pk for need in needs)
     moves: dict[int, int] = {}
     chosen: list[int] = []

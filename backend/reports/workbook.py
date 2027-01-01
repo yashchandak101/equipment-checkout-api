@@ -34,6 +34,9 @@ def write_workbook(company: Company, period: Period, *, with_income: bool) -> by
         hours_sheet(writer, numbers.busy_hours(company, period))
         if with_income:
             products_sheet(writer, numbers.products(company, period))
+            kits = numbers.kits(company, period)
+            if len(kits):
+                kits_sheet(writer, kits)
     return file.getvalue()
 
 
@@ -113,6 +116,13 @@ def products_sheet(writer: Any, products: pd.DataFrame) -> None:
     )
     table["Rent"] /= 100
     add_sheet(writer, "Products", table, {"Rent": RUPEES})
+
+
+def kits_sheet(writer: Any, kits: pd.DataFrame) -> None:
+    """The products have this rent too, so nobody should add up both sheets."""
+    table = kits.set_axis(["Kit", "Rentals", "Rent, also in Products"], axis=1)
+    table["Rent, also in Products"] /= 100
+    add_sheet(writer, "Kits", table, {"Rent, also in Products": RUPEES})
 
 
 def add_sheet(writer: Any, name: str, table: pd.DataFrame, formats: dict[str, str]) -> Worksheet:

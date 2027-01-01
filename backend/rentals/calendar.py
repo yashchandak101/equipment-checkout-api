@@ -1,15 +1,38 @@
 """When items are taken, whoever takes them: customers, employees or the workshop."""
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import date, timedelta
 
 from common import clock
 from core.models import Asset, CheckOut, Reservation
 
 from .allocation import Busy, Period
-from .models import Product, Rental, Shop
+from .models import KitContent, Product, Rental, Shop
 
 BOOKED_AHEAD_DAYS = 180
+
+
+def contents_of(products: Iterable[Product]) -> dict[int, dict[int, int]]:
+    """What has to leave the shelf for one of each: the product itself, or what's in the kit."""
+    found: dict[int, dict[int, int]] = {product.pk: {} for product in products}
+    rows = KitContent.objects.filter(kit__in=found).values_list("kit", "product", "quantity")
+    for kit, product, quantity in rows:
+        found[kit][product] = quantity
+    return {product: inside or {product: 1} for product, inside in found.items()}
+
+
+def totals_of(products: Iterable[Product]) -> dict[int, int]:
+    """How many there are of each. For a kit, as many as you could put together."""
+    contents = contents_of(products)
+    items = items_of(everything_in(contents))
+    return {
+        product: min(len(items[one]) // quantity for one, quantity in inside.items())
+        for product, inside in contents.items()
+    }
+
+
+def everything_in(contents: Mapping[int, Mapping[int, int]]) -> set[int]:
+    return {product for inside in contents.values() for product in inside}
 
 
 def items_of(product_ids: Iterable[int]) -> dict[int, list[int]]:
@@ -49,20 +72,28 @@ def free_per_day(shop: Shop, products: Sequence[Product], first: date, days: int
     """How many of each product are free on each day.
 
     A rental of several days fits if every one of its days has enough: bookings move to other
-    items to make room, see allocation.py.
+    items to make room, see allocation.py. And there's a kit for as long as there's enough of
+    everything in it.
     """
-    items = items_of(product.pk for product in products)
+    contents = contents_of(products)
+    items = items_of(everything_in(contents))
     product_of = {item: product for product, mine in items.items() for item in mine}
     calendar = [first + timedelta(days=number) for number in range(days)]
     hours = [Period(*shop.hours_from(day, day)) for day in calendar]
-    taken = {product.pk: [set[int]() for _ in calendar] for product in products}
+    taken = {product: [set[int]() for _ in calendar] for product in items}
     for busy in busy_times(list(product_of)):
         for index, period in enumerate(hours):
             if busy.period.overlaps(period):
                 taken[product_of[busy.item]][index].add(busy.item)
     return {
-        product: {day: len(mine) - len(taken[product][index]) for index, day in enumerate(calendar)}
-        for product, mine in items.items()
+        product: {
+            day: min(
+                (len(items[one]) - len(taken[one][index])) // quantity
+                for one, quantity in inside.items()
+            )
+            for index, day in enumerate(calendar)
+        }
+        for product, inside in contents.items()
     }
 
 

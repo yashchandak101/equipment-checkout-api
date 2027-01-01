@@ -1,32 +1,31 @@
 import type { ReactNode } from "react";
 import { cx } from "@/lib/cx";
 import { rupees } from "@/lib/money";
+import { type Taxed, taxRows } from "@/lib/taxes";
 
 type Amounts = {
   discount: number;
   rent: number;
-  cgst: number;
-  sgst: number;
-  igst: number;
+  taxes: Taxed[];
+  rounding: number;
   deposit: number;
   total: number;
 };
 
 /** The sum at the bottom of a bill. Taxes that don't apply aren't there. */
-export function AmountRows({ discount, rent, cgst, sgst, igst, deposit, total }: Amounts) {
+export function AmountRows({ discount, rent, taxes, rounding, deposit, total }: Amounts) {
   const rows = [
     { name: "Rent", amount: rent + discount },
     { name: "Discount", amount: -discount },
-    { name: "CGST, 9%", amount: cgst },
-    { name: "SGST, 9%", amount: sgst },
-    { name: "IGST, 18%", amount: igst },
+    ...taxRows(taxes),
+    { name: "Rounding", amount: rounding },
     { name: "Deposit, paid back at the end", amount: deposit },
   ].filter(({ amount }) => amount !== 0);
   return (
     <dl className="flex flex-col gap-1.5">
       {rows.map(({ name, amount }) => (
         <AmountRow key={name} name={name}>
-          {amount < 0 ? `−${rupees(-amount)}` : rupees(amount)}
+          {signed(amount)}
         </AmountRow>
       ))}
       <AmountRow name="Total" isTotal>
@@ -35,6 +34,10 @@ export function AmountRows({ discount, rent, cgst, sgst, igst, deposit, total }:
     </dl>
   );
 }
+
+/** With a real minus sign, which is as wide as a plus. */
+export const signed = (amount: number): string =>
+  amount < 0 ? `−${rupees(-amount)}` : rupees(amount);
 
 type RowProps = { name: ReactNode; isTotal?: boolean; children: ReactNode };
 

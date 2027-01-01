@@ -5,10 +5,11 @@ import { serverApi } from "@/api/server";
 import { loadShop } from "@/api/shop";
 import { DaysForm } from "@/components/shop/days-form";
 import { Quantity } from "@/components/shop/quantity";
-import { StockPegs } from "@/components/shop/stock-pegs";
+import { KitPegs, StockPegs } from "@/components/shop/stock-pegs";
 import { FormError } from "@/components/ui/field";
 import { cx } from "@/lib/cx";
 import { countDays, daysText, isDay, periodText } from "@/lib/days";
+import { insideText } from "@/lib/kits";
 import { rupees } from "@/lib/money";
 import { type Chosen, shopAddress } from "@/lib/shop-address";
 
@@ -87,10 +88,14 @@ export default async function Page({ params, searchParams }: Props) {
 type OfferProps = { shop: string; offer: Schemas["Offer"]; chosen: Chosen };
 
 function Offer({ shop, offer, chosen: { from, until } }: OfferProps) {
-  const { slug, name, shape, total, free, rent, daily_price } = offer;
+  const { slug, name, shape, total, free, rent, daily_price, contents } = offer;
   return (
     <li className="flex flex-col overflow-hidden rounded-lg bg-paper ring-1 ring-rule">
-      <StockPegs shape={shape} total={total} free={free} />
+      {contents.length > 0 ? (
+        <KitPegs contents={contents} isFree={(free ?? total) > 0} />
+      ) : (
+        <StockPegs shape={shape} total={total} free={free} />
+      )}
       <div className="flex grow flex-col gap-1 p-4">
         <h2 className="text-base font-semibold">
           <Link
@@ -101,6 +106,7 @@ function Offer({ shop, offer, chosen: { from, until } }: OfferProps) {
             {name}
           </Link>
         </h2>
+        {contents.length > 0 && <p>{insideText(contents)}</p>}
         <p className="text-soft">
           {free === null ? (total === 1 ? "We have one" : `We have ${total}`) : freeText(free)}
         </p>

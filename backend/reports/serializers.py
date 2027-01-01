@@ -82,9 +82,18 @@ class ProductUseSerializer(serializers.Serializer):
     )
 
 
+class KitUseSerializer(serializers.Serializer):
+    kit = serializers.CharField()
+    rentals = serializers.IntegerField()
+    rent = serializers.IntegerField()
+
+
 class ProductReportSerializer(serializers.Serializer):
     counted_at = serializers.DateTimeField(help_text="At most ten minutes ago.")
-    products = ProductUseSerializer(many=True)
+    products = ProductUseSerializer(
+        many=True, help_text="With the rent of kits, split between the things in them."
+    )
+    kits = KitUseSerializer(many=True, help_text="The same rent again, for each kit.")
 
 
 class WorkbookSerializer(serializers.ModelSerializer):

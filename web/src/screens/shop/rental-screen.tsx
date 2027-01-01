@@ -7,7 +7,7 @@ import { api } from "@/api/browser";
 import { messageOf, unwrap } from "@/api/problem";
 import type { Schemas } from "@/api/queries";
 import { ShapeIcon } from "@/components/board/shapes";
-import { AmountRow, AmountRows } from "@/components/shop/amounts";
+import { AmountRow, AmountRows, signed } from "@/components/shop/amounts";
 import { type Proof, usePayment } from "@/components/shop/payment";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Dialog, DialogButtons } from "@/components/ui/dialog";
@@ -15,6 +15,7 @@ import { FormError } from "@/components/ui/field";
 import { QrCode } from "@/components/ui/qr-code";
 import { cx } from "@/lib/cx";
 import { hourText, periodText } from "@/lib/days";
+import { countOf, insideText } from "@/lib/kits";
 import { listText } from "@/lib/lists";
 import { rupees } from "@/lib/money";
 import { dateTime, duration } from "@/lib/time";
@@ -79,12 +80,11 @@ export function RentalScreen({ token, initial, startedAt }: Props) {
                   <ShapeIcon shape={line.shape} className="size-9 text-enamel" />
                 </span>
                 <span className="grow">
-                  <span className="font-semibold">
-                    {line.quantity > 1 && `${line.quantity} × `}
-                    {line.name}
-                  </span>
-                  {line.parts.length > 0 && (
-                    <span className="block text-soft">With {listText(line.parts)}</span>
+                  <span className="font-semibold">{countOf(line)}</span>
+                  {line.contents.length + line.parts.length > 0 && (
+                    <span className="block text-soft">
+                      With {insideText(line.contents) || listText(line.parts)}
+                    </span>
                   )}
                 </span>
                 <span className="figures">{rupees(line.rent)}</span>
@@ -219,17 +219,18 @@ function explanationOf(rental: Rental, now: number): string {
   }
 }
 
-function Fees({ rental: { late_fee, damage_fee, fee_gst } }: { rental: Rental }) {
+function Fees({ rental: { late_fee, damage_fee, fee_gst, fee_rounding } }: { rental: Rental }) {
   const rows = [
     { name: "Brought back late", amount: late_fee },
     { name: "Damage", amount: damage_fee },
     { name: "GST on the late fee", amount: fee_gst },
-  ].filter(({ amount }) => amount > 0);
+    { name: "Rounding of the fee", amount: fee_rounding },
+  ].filter(({ amount }) => amount !== 0);
   return rows.length > 0 ? (
     <dl className="flex flex-col gap-1.5 border-t border-rule pt-4">
       {rows.map(({ name, amount }) => (
         <AmountRow key={name} name={name}>
-          {rupees(amount)}
+          {signed(amount)}
         </AmountRow>
       ))}
     </dl>

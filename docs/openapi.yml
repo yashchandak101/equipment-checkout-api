@@ -4976,6 +4976,7 @@ components:
       - fees
       - damages
       - provider_cost
+      - rounding
       type: string
       description: |-
         * `cash` - In the cash box
@@ -4992,6 +4993,7 @@ components:
         * `fees` - Late and cancellation fees
         * `damages` - Paid for damage
         * `provider_cost` - Payment provider's charges
+        * `rounding` - Rounding to whole rupees
     AgreedItem:
       type: object
       properties:
@@ -5093,6 +5095,9 @@ components:
           type: integer
         tax:
           type: integer
+        rounding:
+          type: integer
+          default: 0
         deposit:
           type: integer
         total:
@@ -5111,6 +5116,7 @@ components:
       - promise
       - reference
       - rent
+      - rounding
       - shop
       - tax
       - terms
@@ -5915,6 +5921,11 @@ components:
           items:
             type: string
           description: What comes with it.
+        contents:
+          type: array
+          items:
+            $ref: '#/components/schemas/KitContent'
+          description: Only kits have some.
         total:
           type: integer
           description: How many there are.
@@ -5933,6 +5944,7 @@ components:
           description: The tag of the item, if you searched for one.
       required:
       - category
+      - contents
       - daily_price
       - deposit
       - description
@@ -6232,6 +6244,15 @@ components:
           maximum: 9223372036854775807
           minimum: 0
           format: int64
+        taxes:
+          type: array
+          items:
+            $ref: '#/components/schemas/Taxed'
+          readOnly: true
+          description: The tax again, for each rate. The highest one comes first.
+        rounding:
+          type: integer
+          description: So that the total is in whole rupees.
         deposit:
           type: integer
           maximum: 9223372036854775807
@@ -6254,6 +6275,11 @@ components:
           type: integer
           maximum: 9223372036854775807
           minimum: 0
+          format: int64
+        fee_rounding:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
           format: int64
         to_pay:
           type: integer
@@ -6298,6 +6324,7 @@ components:
       - email
       - ends_at
       - fee_gst
+      - fee_rounding
       - first_day
       - held_until
       - igst
@@ -6309,10 +6336,12 @@ components:
       - reference
       - refunds
       - rent
+      - rounding
       - sgst
       - shop
       - starts_at
       - status
+      - taxes
       - to_pay
       - total
       - upi_link
@@ -6833,7 +6862,17 @@ components:
         * `api_key.revoked` - API key revoked
     Extension:
       type: object
+      description: For everything with a bill, see prices.py.
       properties:
+        rounding:
+          type: integer
+          description: So that the total is in whole rupees.
+        taxes:
+          type: array
+          items:
+            $ref: '#/components/schemas/Taxed'
+          readOnly: true
+          description: The tax again, for each rate. The highest one comes first.
         last_day:
           type: string
           format: date
@@ -6853,7 +6892,9 @@ components:
       - igst
       - last_day
       - rent
+      - rounding
       - sgst
+      - taxes
       - total
     ForgotPasswordInputRequest:
       type: object
@@ -6876,6 +6917,18 @@ components:
       required:
       - day
       - free
+    GstPercentEnum:
+      enum:
+      - 0
+      - 5
+      - 18
+      - 40
+      type: integer
+      description: |-
+        * `0` - 0
+        * `5` - 5
+        * `18` - 18
+        * `40` - 40
     HandOverInputRequest:
       type: object
       properties:
@@ -7026,6 +7079,67 @@ components:
           type: integer
       required:
       - added
+    InKit:
+      type: object
+      properties:
+        product:
+          type: string
+          description: Its slug.
+          pattern: ^[-a-zA-Z0-9_]+$
+        name:
+          type: string
+          readOnly: true
+        quantity:
+          type: integer
+          maximum: 50
+          minimum: 1
+      required:
+      - name
+      - product
+      - quantity
+    InKitRequest:
+      type: object
+      properties:
+        product:
+          type: string
+          minLength: 1
+          description: Its slug.
+          pattern: ^[-a-zA-Z0-9_]+$
+        quantity:
+          type: integer
+          maximum: 50
+          minimum: 1
+      required:
+      - product
+      - quantity
+    Inside:
+      type: object
+      description: Something that's in a kit.
+      properties:
+        product:
+          type: string
+        in_shop:
+          type: boolean
+          description: Customers can also rent it by itself.
+        name:
+          type: string
+        shape:
+          $ref: '#/components/schemas/Shape'
+        parts:
+          type: array
+          items:
+            type: string
+          description: What comes with it.
+        quantity:
+          type: integer
+          description: In one kit.
+      required:
+      - in_shop
+      - name
+      - parts
+      - product
+      - quantity
+      - shape
     Invitation:
       type: object
       properties:
@@ -7106,6 +7220,51 @@ components:
       - id
       - name
       - share
+    KitContent:
+      type: object
+      description: Something that's in a kit.
+      properties:
+        product:
+          type: string
+        in_shop:
+          type: boolean
+          description: Customers can also rent it by itself.
+        name:
+          type: string
+        shape:
+          $ref: '#/components/schemas/Shape'
+        parts:
+          type: array
+          items:
+            type: string
+          description: What comes with it.
+        quantity:
+          type: integer
+          description: In one kit.
+        daily_price:
+          type: integer
+          description: For one of them, by itself.
+      required:
+      - daily_price
+      - in_shop
+      - name
+      - parts
+      - product
+      - quantity
+      - shape
+    KitUse:
+      type: object
+      properties:
+        kit:
+          type: string
+        rentals:
+          type: integer
+        rent:
+          type: integer
+      required:
+      - kit
+      - rent
+      - rentals
     KnownCustomer:
       type: object
       description: Someone who rented before. Their email may be empty, and the phone
@@ -7570,6 +7729,31 @@ components:
       required:
       - counted_at
       - months
+    Need:
+      type: object
+      description: |-
+        So many items of one product have to leave the shelf. What's in a kit is in here, and the
+        kit isn't.
+      properties:
+        product:
+          type: string
+        name:
+          type: string
+        shape:
+          $ref: '#/components/schemas/Shape'
+        parts:
+          type: array
+          items:
+            type: string
+          description: What comes with it.
+        quantity:
+          type: integer
+      required:
+      - name
+      - parts
+      - product
+      - quantity
+      - shape
     NewApiKey:
       type: object
       properties:
@@ -7772,6 +7956,11 @@ components:
           items:
             type: string
           description: What comes with it.
+        contents:
+          type: array
+          items:
+            $ref: '#/components/schemas/KitContent'
+          description: Only kits have some.
         total:
           type: integer
           description: How many there are.
@@ -7785,6 +7974,7 @@ components:
           description: For one, on the chosen days.
       required:
       - category
+      - contents
       - daily_price
       - deposit
       - description
@@ -8487,6 +8677,17 @@ components:
           minimum: 0
           format: int64
           description: For each item. Paid back.
+        gst_percent:
+          allOf:
+          - $ref: '#/components/schemas/GstPercentEnum'
+          default: 18
+          description: |-
+            Renting something out has the same rate as selling it.
+
+            * `0` - 0
+            * `5` - 5
+            * `18` - 18
+            * `40` - 40
         parts:
           type: array
           items:
@@ -8504,6 +8705,12 @@ components:
           description: What a new one costs. It's in the agreement.
         is_published:
           type: boolean
+        contents:
+          type: array
+          items:
+            $ref: '#/components/schemas/InKitRequest'
+          description: 'Makes it a kit: something that you put together from other
+            products when someone rents it. Without any contents, it''s a normal product.'
     PatchedRackRequest:
       type: object
       properties:
@@ -9193,6 +9400,17 @@ components:
           minimum: 0
           format: int64
           description: For each item. Paid back.
+        gst_percent:
+          allOf:
+          - $ref: '#/components/schemas/GstPercentEnum'
+          default: 18
+          description: |-
+            Renting something out has the same rate as selling it.
+
+            * `0` - 0
+            * `5` - 5
+            * `18` - 18
+            * `40` - 40
         parts:
           type: array
           items:
@@ -9214,11 +9432,19 @@ components:
           items:
             type: string
           readOnly: true
+        contents:
+          type: array
+          items:
+            $ref: '#/components/schemas/InKit'
+          description: 'Makes it a kit: something that you put together from other
+            products when someone rents it. Without any contents, it''s a normal product.'
       required:
       - category
+      - contents
       - daily_price
       - deposit
       - description
+      - gst_percent
       - id
       - is_published
       - items
@@ -9263,8 +9489,15 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ProductUse'
+          description: With the rent of kits, split between the things in them.
+        kits:
+          type: array
+          items:
+            $ref: '#/components/schemas/KitUse'
+          description: The same rent again, for each kit.
       required:
       - counted_at
+      - kits
       - products
     ProductRequest:
       type: object
@@ -9297,6 +9530,17 @@ components:
           minimum: 0
           format: int64
           description: For each item. Paid back.
+        gst_percent:
+          allOf:
+          - $ref: '#/components/schemas/GstPercentEnum'
+          default: 18
+          description: |-
+            Renting something out has the same rate as selling it.
+
+            * `0` - 0
+            * `5` - 5
+            * `18` - 18
+            * `40` - 40
         parts:
           type: array
           items:
@@ -9314,6 +9558,12 @@ components:
           description: What a new one costs. It's in the agreement.
         is_published:
           type: boolean
+        contents:
+          type: array
+          items:
+            $ref: '#/components/schemas/InKitRequest'
+          description: 'Makes it a kit: something that you put together from other
+            products when someone rents it. Without any contents, it''s a normal product.'
       required:
       - category
       - daily_price
@@ -9414,7 +9664,17 @@ components:
       - question
     Quote:
       type: object
+      description: For everything with a bill, see prices.py.
       properties:
+        rounding:
+          type: integer
+          description: So that the total is in whole rupees.
+        taxes:
+          type: array
+          items:
+            $ref: '#/components/schemas/Taxed'
+          readOnly: true
+          description: The tax again, for each rate. The highest one comes first.
         days:
           type: integer
         lines:
@@ -9444,7 +9704,9 @@ components:
       - igst
       - lines
       - rent
+      - rounding
       - sgst
+      - taxes
       - total
     QuoteInputRequest:
       type: object
@@ -9798,6 +10060,7 @@ components:
       - state
     RentalDetail:
       type: object
+      description: For everything with a bill, see prices.py.
       properties:
         reference:
           type: string
@@ -9894,6 +10157,15 @@ components:
           maximum: 9223372036854775807
           minimum: 0
           format: int64
+        taxes:
+          type: array
+          items:
+            $ref: '#/components/schemas/Taxed'
+          readOnly: true
+          description: The tax again, for each rate. The highest one comes first.
+        rounding:
+          type: integer
+          description: So that the total is in whole rupees.
         deposit:
           type: integer
           maximum: 9223372036854775807
@@ -9909,6 +10181,11 @@ components:
           maximum: 9223372036854775807
           minimum: 0
           format: int64
+        fee_rounding:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          format: int64
         made_by:
           type: string
           nullable: true
@@ -9919,6 +10196,10 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/RentedLine'
+        needs:
+          type: array
+          items:
+            $ref: '#/components/schemas/Need'
         booked_items:
           type: array
           items:
@@ -9969,6 +10250,7 @@ components:
       - ended_at
       - ends_at
       - fee_gst
+      - fee_rounding
       - first_day
       - handed_over_at
       - held_until
@@ -9981,6 +10263,7 @@ components:
       - lines
       - link_token
       - made_by
+      - needs
       - needs_id
       - needs_signature
       - owed
@@ -9989,10 +10272,12 @@ components:
       - reference
       - rent
       - returned_at
+      - rounding
       - sgst
       - starts_at
       - status
       - summary
+      - taxes
       - total
     RentalLink:
       type: object
@@ -10095,6 +10380,11 @@ components:
           items:
             type: string
           description: What comes with it.
+        contents:
+          type: array
+          items:
+            $ref: '#/components/schemas/Inside'
+          description: Only kits have some.
         quantity:
           type: integer
           maximum: 32767
@@ -10115,6 +10405,7 @@ components:
           minimum: 0
           format: int64
       required:
+      - contents
       - daily_price
       - deposit
       - name
@@ -10857,6 +11148,27 @@ components:
             Everything else that belongs to an item goes along.'
       required:
       - asset_tags
+    Taxed:
+      type: object
+      description: Everything with the same rate of GST.
+      properties:
+        percent:
+          type: integer
+        amount:
+          type: integer
+          description: Without the tax.
+        cgst:
+          type: integer
+        sgst:
+          type: integer
+        igst:
+          type: integer
+      required:
+      - amount
+      - cgst
+      - igst
+      - percent
+      - sgst
     TokenInputRequest:
       type: object
       properties:

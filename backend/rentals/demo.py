@@ -78,6 +78,20 @@ PARTS = {
     "Camera drone": (["3 batteries", "Charger", "Controller", "4 propellers"], 190_000),
     "Mini drone": (["2 batteries", "Charger", "Controller"], 75_000),
 }
+# The price for a day and a week, the deposit, and what's in it. One by one, it costs more.
+KITS = {
+    "Interview kit": (
+        (2700, 13500, 20000),
+        {"Fuji X-T5": 1, "50mm f/1.4": 1, "LED panel 60W": 2, "Wireless mic set": 1},
+        "A camera, two lights and two wireless microphones. Everything for one person in front of"
+        " the camera, and it fits into one bag.",
+    ),
+    "Podcast kit": (
+        (750, 3750, 6000),
+        {"Field recorder": 1, "Shotgun mic": 1},
+        "Record a conversation anywhere, with a sound that people like to listen to.",
+    ),
+}
 TERMS = """\
 1. Check the items before you leave. If something is wrong, tell us right away.
 2. Nobody else uses the items, and they stay in Madhya Pradesh unless we agreed on more.
@@ -89,7 +103,7 @@ ABOUT = (
     " Everything is cleaned and tested before you pick it up."
 )
 # These items are only for customers, so nobody at the company had them in the last weeks.
-FOR_CUSTOMERS = {"CAM-008", "LEN-007", "LIG-007", "AUD-007", "DRO-004"}
+FOR_CUSTOMERS = {"CAM-008", "LEN-007", "LIG-007", "AUD-006", "AUD-007", "AUD-008", "DRO-004"}
 
 
 def open_shop(company: Company, assets: list[Asset], manager: Employee) -> None:
@@ -113,6 +127,8 @@ def open_shop(company: Company, assets: list[Asset], manager: Employee) -> None:
             daily_price=daily * 100,
             weekly_price=weekly * 100 if weekly else None,
             deposit=deposit * 100,
+            # Since September 2025, all drones have 5%, with a camera or without one.
+            gst_percent=5 if "drone" in name else 18,
             parts=PARTS[name][0],
             worth=PARTS[name][1] * 100,
             is_published=True,
@@ -124,6 +140,21 @@ def open_shop(company: Company, assets: list[Asset], manager: Employee) -> None:
     for asset in assets:
         asset.product = product_of.get(asset.name)
     Asset.objects.bulk_update(assets, ["product"])
+    for name, ((daily, weekly, deposit), contents, description) in KITS.items():
+        kit = Product.objects.create(
+            company=company,
+            name=name,
+            slug=free_slug(company.pk, name),
+            description=description,
+            category=product_of[next(iter(contents))].category,
+            daily_price=daily * 100,
+            weekly_price=weekly * 100,
+            deposit=deposit * 100,
+            is_published=True,
+        )
+        services.set_contents(
+            kit, {product_of[one].slug: quantity for one, quantity in contents.items()}
+        )
     if name_of(company) == Provider.PRACTICE:
         Play(shop, {asset.asset_tag: asset for asset in assets}, manager).run()
 
@@ -131,7 +162,7 @@ def open_shop(company: Company, assets: list[Asset], manager: Employee) -> None:
 class Visit(NamedTuple):
     """One rental. "-3" is three days ago."""
 
-    tag: str
+    tags: str
     customer: str
     first: int
     days: int
@@ -143,6 +174,7 @@ class Visit(NamedTuple):
     by_hand: Provider | None = None
     # In rupees. The others paid everything.
     paid: int | None = None
+    kit: str = ""
 
 
 VISITS = [
@@ -152,6 +184,7 @@ VISITS = [
     Visit("DRO-004", "Nandini Rao", first=-45, days=3, back=-42),
     Visit("CAM-008", "Vikram Desai", first=-38, days=3, back=-36, damage=1200),
     Visit("AUD-007", "Ira Joshi", first=-29, days=4, back=-26, by_hand=Provider.UPI),
+    Visit("AUD-008 AUD-006", "Ira Joshi", first=-21, days=3, back=-19, kit="Podcast kit"),
     Visit("LEN-007", "Dev Malhotra", first=-17, days=7, back=-11),
     Visit("DRO-004", "Meher Shah", first=-12, days=2, back=-11),
     # What's going on right now: a late one, one that came back late, and a few without problems.
@@ -217,7 +250,10 @@ class Play:
         return min(moment, self.now)
 
     def rent(self, visit: Visit) -> Rental:
-        product = self.assets[visit.tag].product
+        items = [self.assets[tag] for tag in visit.tags.split()]
+        product = items[0].product
+        if visit.kit:
+            product = Product.objects.get(company=self.shop.company, name=visit.kit)
         assert product is not None  # noqa: S101
         first = self.today + timedelta(days=visit.first)
         email = f"{visit.customer.split()[0].lower()}@{self.shop.company.slug}.example"
@@ -234,7 +270,7 @@ class Play:
                 "gstin": "",
                 "state": self.shop.state,
             },
-            "request_key": f"demo-{visit.tag}-{first}",
+            "request_key": f"demo-{items[0].asset_tag}-{first}",
         }
         if visit.by_hand:
             rental = services.rent_at_counter(self.shop, **wish, actor=self.manager)
@@ -245,7 +281,8 @@ class Play:
         rental = services.hold(self.shop, **wish)
         # Another one may be with a colleague right now. This one is always here, so that a visitor
         # can hand it over.
-        rental.reservations.update(asset=self.assets[visit.tag])
+        for item in items:
+            rental.reservations.filter(asset__product=item.product).update(asset=item)
         payment = services.next_payment(rental)
         practice.pay(PracticeOrder.objects.get(order_number=payment.order_number))
         ask_provider(payment)
@@ -258,10 +295,11 @@ class Play:
             kind = chance.choice([IdKind.DRIVING, IdKind.AADHAAR, IdKind.PASSPORT])
             ending = f"{chance.randrange(10_000):04}"
             identity.saw_id(customer.pk, kind=kind, ending=ending, actor=self.manager)
-        content, _ = agreements.draft(rental, [visit.tag], {})
+        tags = visit.tags.split()
+        content, _ = agreements.draft(rental, tags, {})
         services.hand_over(
             rental.pk,
-            [visit.tag],
+            tags,
             actor=self.manager,
             pays_later=bool(visit.paid),
             signature={

@@ -274,6 +274,25 @@ function Products({ days }: { days: ReportDays }) {
           Show all {data.products.length} products
         </Button>
       )}
+      {data.kits.length > 0 && (
+        <>
+          <h3 className="mt-8 font-semibold">Kits</h3>
+          <p className="text-xs text-soft">
+            Above, their rent counts for the things in them, by what those cost one by one.
+          </p>
+          <ul className="mt-2 max-w-md border-b border-rule">
+            {data.kits.map(({ kit, rentals, rent }) => (
+              <li key={kit} className="flex justify-between gap-4 border-t border-rule py-2">
+                <span>
+                  {kit}
+                  <span className="text-soft">, {rentals === 1 ? "once" : `${rentals} times`}</span>
+                </span>
+                <span className="figures">{rupees(rent)}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
     </section>
   );
 }

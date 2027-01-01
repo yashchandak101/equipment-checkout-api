@@ -1,5 +1,5 @@
 import type { Schemas } from "@/api/queries";
-import { AmountRow } from "@/components/shop/amounts";
+import { AmountRow, signed } from "@/components/shop/amounts";
 import { PrintButton } from "@/components/ui/print-button";
 import { periodText } from "@/lib/days";
 import { listText } from "@/lib/lists";
@@ -10,7 +10,7 @@ type Content = Schemas["AgreementText"];
 
 /** What they sign, word for word. Whatever isn't in the content mustn't be added here. */
 export function AgreementText({ content }: { content: Content }) {
-  const { shop, customer, items, rent, tax, deposit, total } = content;
+  const { shop, customer, items, rent, tax, rounding, deposit, total } = content;
   return (
     <div className="flex flex-col gap-5">
       <div className="grid gap-4 sm:grid-cols-2 print:grid-cols-2">
@@ -49,6 +49,7 @@ export function AgreementText({ content }: { content: Content }) {
       <dl className="flex flex-col gap-1.5">
         <AmountRow name="Rent">{rupees(rent)}</AmountRow>
         {tax > 0 && <AmountRow name="GST">{rupees(tax)}</AmountRow>}
+        {rounding !== 0 && <AmountRow name="Rounding">{signed(rounding)}</AmountRow>}
         {deposit > 0 && <AmountRow name="Deposit">{rupees(deposit)}</AmountRow>}
         <AmountRow name="Total" isTotal>
           {rupees(total)}

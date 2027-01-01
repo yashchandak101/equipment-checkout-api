@@ -35,6 +35,7 @@ const ACCOUNTS: Record<Account, string> = {
   fees: "Late and cancellation fees",
   damages: "Damage",
   provider_cost: "The provider's charges",
+  rounding: "Rounding to whole rupees",
 };
 const GROUPS: { title: string; accounts: Account[] }[] = [
   { title: "What you have", accounts: ["cash", "bank", "provider", "receivable"] },
@@ -42,7 +43,10 @@ const GROUPS: { title: string; accounts: Account[] }[] = [
     title: "What isn't yours",
     accounts: ["advances", "deposits", "refunds", "cgst", "sgst", "igst"],
   },
-  { title: "What you earned", accounts: ["rent", "fees", "damages", "provider_cost"] },
+  {
+    title: "What you earned",
+    accounts: ["rent", "fees", "damages", "provider_cost", "rounding"],
+  },
 ];
 /**
  * In the books, both sides of an entry add up to zero, so what a company owes and earns is

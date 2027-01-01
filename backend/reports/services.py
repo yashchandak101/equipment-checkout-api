@@ -74,11 +74,15 @@ def use_report(company: Company, days: int) -> dict[str, Any]:
 
 def product_report(company: Company, days: int) -> dict[str, Any]:
     def work() -> dict[str, Any]:
-        table = numbers.products(company, numbers.last_days(company, days))
+        period = numbers.last_days(company, days)
         columns = ["product_id", "product", "items", "rentals", "rent", "days_all_out"]
-        return {"counted_at": timezone.now(), "products": records(table, *columns)}
+        return {
+            "counted_at": timezone.now(),
+            "products": records(numbers.products(company, period), *columns),
+            "kits": records(numbers.kits(company, period), "kit", "rentals", "rent"),
+        }
 
-    return remembered(f"report:products:{company.pk}:{days}", work)
+    return remembered(f"report:products-and-kits:{company.pk}:{days}", work)
 
 
 def records(table: pd.DataFrame, *columns: str) -> list[dict[str, Any]]:

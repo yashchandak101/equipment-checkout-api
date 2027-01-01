@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { cache } from "react";
 import { unwrap } from "@/api/problem";
 import { serverApi } from "@/api/server";
@@ -6,11 +7,12 @@ import { loadShop, missing } from "@/api/shop";
 import { DaysForm } from "@/components/shop/days-form";
 import { FreeDays } from "@/components/shop/free-days";
 import { Quantity } from "@/components/shop/quantity";
-import { StockPegs } from "@/components/shop/stock-pegs";
+import { KitPegs, StockPegs } from "@/components/shop/stock-pegs";
 import { countDays, daysText, isDay } from "@/lib/days";
+import { countOf, oneByOne } from "@/lib/kits";
 import { listText } from "@/lib/lists";
 import { rupees } from "@/lib/money";
-import type { Chosen } from "@/lib/shop-address";
+import { type Chosen, shopAddress } from "@/lib/shop-address";
 
 type Props = {
   params: Promise<{ shop: string; product: string }>;
@@ -42,18 +44,28 @@ export default async function Page({ params, searchParams }: Props) {
   const hasDays = isDay(from) && isDay(until) && until >= from;
   const wanted = hasDays ? calendar.filter(({ day }) => day >= from && day <= until) : [];
   const free = wanted.length > 0 ? Math.min(...wanted.map((row) => row.free)) : null;
+  const isKit = offer.contents.length > 0;
+  const alone = oneByOne(offer.contents);
 
   return (
     <>
       <div className="pegboard">
         <div className="mx-auto max-w-6xl px-4 py-10 sm:px-8">
           <h1 className="title mb-8 text-3xl sm:text-5xl">{offer.name}</h1>
-          <StockPegs
-            shape={offer.shape}
-            total={offer.total}
-            free={free}
-            size="size-20 sm:size-28"
-          />
+          {isKit ? (
+            <KitPegs
+              contents={offer.contents}
+              isFree={(free ?? offer.total) > 0}
+              size="size-14 sm:size-24"
+            />
+          ) : (
+            <StockPegs
+              shape={offer.shape}
+              total={offer.total}
+              free={free}
+              size="size-20 sm:size-28"
+            />
+          )}
           <div className="mt-8">
             <DaysForm shop={shop} chosen={chosen} page={`/${product}`} />
           </div>
@@ -63,7 +75,14 @@ export default async function Page({ params, searchParams }: Props) {
         <section aria-label="Price">
           <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-base">
             <dt className="text-soft">A day</dt>
-            <dd className="figures font-semibold">{rupees(offer.daily_price)}</dd>
+            <dd className="figures font-semibold">
+              {rupees(offer.daily_price)}
+              {alone > offer.daily_price && (
+                <span className="font-normal text-soft">
+                  , instead of {rupees(alone)} one by one
+                </span>
+              )}
+            </dd>
             {offer.weekly_price && (
               <>
                 <dt className="text-soft">A week</dt>
@@ -81,6 +100,31 @@ export default async function Page({ params, searchParams }: Props) {
           </dl>
           {offer.description && (
             <p className="mt-6 max-w-prose text-base whitespace-pre-line">{offer.description}</p>
+          )}
+          {isKit && (
+            <div className="mt-8">
+              <h2 className="title mb-3 text-xl">What's in it</h2>
+              <ul className="border-b border-rule text-base">
+                {offer.contents.map((one) => (
+                  <li key={one.product} className="border-t border-rule py-2.5">
+                    {one.in_shop ? (
+                      <Link
+                        href={shopAddress(slug, { from, until }, `/${one.product}`)}
+                        prefetch={false}
+                        className="underline underline-offset-3"
+                      >
+                        {countOf(one)}
+                      </Link>
+                    ) : (
+                      countOf(one)
+                    )}
+                    {one.parts.length > 0 && (
+                      <span className="block text-sm text-soft">With {listText(one.parts)}</span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
           <div className="mt-8 flex flex-wrap items-center gap-4">
             <Quantity

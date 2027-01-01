@@ -80,3 +80,9 @@ GST_CODES = {
     State.ANDHRA_PRADESH: "37",
     State.LADAKH: "38",
 }
+
+
+def place_of_supply(state: str) -> str:
+    """Such as "23-Madhya Pradesh", as the government writes it."""
+    found = State(state)
+    return f"{GST_CODES[found]}-{found.label}"

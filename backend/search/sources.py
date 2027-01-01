@@ -107,8 +107,13 @@ SOURCES = {
 }
 
 
-def in_their_order(company_id: int, wanted: list[tuple[Kind, int]]) -> list[Hit]:
+def in_their_order(company_id: int, words: str, found: services.Found) -> list[Hit]:
     """Loads the rows from PostgreSQL. The index may still know some that are gone."""
+    wanted = list(found.hits)
+    for kind in {kind for kind, _ in found.too_new}:
+        matching = SOURCES[kind].rows().filter(SOURCES[kind].matching(words), company_id=company_id)
+        new = found.with_new_ones(kind, matching)[len(found.of(kind)) :]
+        wanted = wanted[: LIMIT - len(new)] + [(kind, object_id) for object_id in new[:LIMIT]]
     hits: dict[tuple[Kind, int], Hit] = {}
     for kind in {kind for kind, _ in wanted}:
         ids = [object_id for this, object_id in wanted if this == kind]
@@ -129,8 +134,10 @@ def search_by_ourselves(company_id: int, words: str, kinds: list[Kind]) -> list[
 def find_rows(company_id: int, words: str, kind: Kind, limit: int = LIMIT) -> list[Any]:
     """The records themselves, for code that needs more than a line to show."""
     rows = SOURCES[kind].rows().filter(company_id=company_id)
+    matching = rows.filter(SOURCES[kind].matching(words))
     found = services.find(company_id, words, [kind], limit=limit)
     if found is None:
-        return list(rows.filter(SOURCES[kind].matching(words))[:limit])
-    by_id = rows.in_bulk(found.of(kind))
-    return [by_id[number] for number in found.of(kind) if number in by_id]
+        return list(matching[:limit])
+    ids = found.with_new_ones(kind, matching)
+    by_id = rows.in_bulk(ids)
+    return [by_id[number] for number in ids if number in by_id][:limit]

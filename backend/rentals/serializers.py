@@ -1,6 +1,6 @@
 """Every amount is in paise: 1050 means ₹10.50."""
 
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 from django.core.validators import MinValueValidator
 from django.utils.text import slugify
@@ -21,6 +21,7 @@ from photos.serializers import PhotoIds
 from .messages import to_the_shop
 from .models import (
     GSTIN,
+    USUAL_GST,
     Agreement,
     Contact,
     Customer,
@@ -30,10 +31,15 @@ from .models import (
     RentalLine,
     Shop,
 )
-from .quotes import Offer
+from .prices import GST_RATES
+from .quotes import Offer, Quote
 from .states import GST_CODES, State
 
+if TYPE_CHECKING:
+    from .services import Extension
+
 MOST_OF_ONE = 50
+MOST_IN_A_KIT = 20
 # Ten crore rupees. Nobody rents that, but everyone hits a key too often sometimes.
 MOST_MONEY = 100_000_000_00
 
@@ -96,6 +102,27 @@ class ShopFrontSerializer(serializers.ModelSerializer):
         return ShopCategorySerializer(used.distinct().order_by("name"), many=True).data
 
 
+class InsideSerializer(serializers.Serializer):
+    """Something that's in a kit."""
+
+    product = serializers.CharField(source="product.slug")
+    in_shop = serializers.BooleanField(
+        source="product.is_published", help_text="Customers can also rent it by itself."
+    )
+    name = serializers.CharField(source="product.name")
+    shape = serializers.ChoiceField(source="product.category.shape", choices=Shape.choices)
+    parts = serializers.ListField(
+        source="product.parts", child=serializers.CharField(), help_text="What comes with it."
+    )
+    quantity = serializers.IntegerField(help_text="In one kit.")
+
+
+class KitContentSerializer(InsideSerializer):
+    daily_price = serializers.IntegerField(
+        source="product.daily_price", help_text="For one of them, by itself."
+    )
+
+
 class OfferSerializer(serializers.Serializer):
     slug = serializers.CharField(source="product.slug")
     name = serializers.CharField(source="product.name")
@@ -107,6 +134,9 @@ class OfferSerializer(serializers.Serializer):
     deposit = serializers.IntegerField(source="product.deposit", help_text="For each item.")
     parts = serializers.ListField(
         source="product.parts", child=serializers.CharField(), help_text="What comes with it."
+    )
+    contents = KitContentSerializer(
+        source="product.contents.all", many=True, help_text="Only kits have some."
     )
     total = serializers.IntegerField(help_text="How many there are.")
     free = serializers.IntegerField(
@@ -166,6 +196,31 @@ class QuoteInput(DaysInput):
         return lines
 
 
+class TaxedSerializer(serializers.Serializer):
+    """Everything with the same rate of GST."""
+
+    percent = serializers.IntegerField()
+    amount = serializers.IntegerField(help_text="Without the tax.")
+    cgst = serializers.IntegerField()
+    sgst = serializers.IntegerField()
+    igst = serializers.IntegerField()
+
+
+class WithTaxes(serializers.Serializer):
+    """For everything with a bill, see prices.py."""
+
+    rounding = serializers.IntegerField(
+        source="bill.rounding", help_text="So that the total is in whole rupees."
+    )
+    taxes = serializers.SerializerMethodField(
+        help_text="The tax again, for each rate. The highest one comes first."
+    )
+
+    @extend_schema_field(TaxedSerializer(many=True))
+    def get_taxes(self, source: Quote | Extension | Rental) -> Any:
+        return source.bill.as_data()
+
+
 class QuotedLineSerializer(serializers.Serializer):
     product = serializers.CharField(source="product.slug")
     name = serializers.CharField(source="product.name")
@@ -174,7 +229,7 @@ class QuotedLineSerializer(serializers.Serializer):
     deposit = serializers.IntegerField()
 
 
-class QuoteSerializer(serializers.Serializer):
+class QuoteSerializer(WithTaxes):
     days = serializers.IntegerField()
     lines = QuotedLineSerializer(many=True)
     discount = serializers.IntegerField(help_text="Already taken off the rent.")
@@ -209,11 +264,27 @@ class RentInput(QuoteInput):
     customer = CustomerInput()
 
 
+def check_state_of(gstin: str, state: str) -> None:
+    """Which tax it is depends on the state. For a registered company, its number says which."""
+    if gstin and gstin[:2] != GST_CODES[State(state)]:
+        raise serializers.ValidationError({"gstin": ["This number is from another state."]})
+
+
+def in_state(customer: dict[str, Any], state: str) -> dict[str, Any]:
+    """Someone new, together with where they live."""
+    try:
+        check_state_of(customer["gstin"], state)
+    except serializers.ValidationError as error:
+        raise serializers.ValidationError({"customer": error.detail}) from error
+    return customer | {"state": state}
+
+
 class RentalLinkSerializer(serializers.Serializer):
     token = serializers.CharField(help_text="Opens this rental. Whoever has it is the customer.")
 
 
 class RentedLineSerializer(serializers.ModelSerializer):
+    contents = InsideSerializer(many=True, help_text="Only kits have some.")
     name = serializers.CharField(source="product.name")
     product = serializers.CharField(source="product.slug")
     shape = serializers.ChoiceField(source="product.category.shape", choices=Shape.choices)
@@ -223,7 +294,17 @@ class RentedLineSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = RentalLine
-        fields = ["product", "name", "shape", "parts", "quantity", "daily_price", "rent", "deposit"]
+        fields = [
+            "product",
+            "name",
+            "shape",
+            "parts",
+            "contents",
+            "quantity",
+            "daily_price",
+            "rent",
+            "deposit",
+        ]
 
 
 class RefundSerializer(serializers.ModelSerializer):
@@ -273,6 +354,7 @@ class AgreementTextSerializer(serializers.Serializer):
     items = AgreedItemSerializer(many=True)
     rent = serializers.IntegerField()
     tax = serializers.IntegerField()
+    rounding = serializers.IntegerField(default=0)
     deposit = serializers.IntegerField()
     total = serializers.IntegerField()
     promise = serializers.CharField()
@@ -337,11 +419,11 @@ class SignatureInput(serializers.Serializer):
         return strokes
 
 
-AMOUNTS = ["discount", "rent", "cgst", "sgst", "igst", "deposit", "total"]
-FEES = ["late_fee", "damage_fee", "fee_gst"]
+AMOUNTS = ["discount", "rent", "cgst", "sgst", "igst", "taxes", "rounding", "deposit", "total"]
+FEES = ["late_fee", "damage_fee", "fee_gst", "fee_rounding"]
 
 
-class CustomerRentalSerializer(serializers.ModelSerializer):
+class CustomerRentalSerializer(WithTaxes, serializers.ModelSerializer):
     """A rental, as the customer sees it."""
 
     shop = ShopFrontSerializer(source="company_shop")
@@ -464,15 +546,30 @@ class ShopSerializer(serializers.ModelSerializer):
         shop = cast(Shop, self.instance)
         if data.get("closes_at", shop.closes_at) <= data.get("opens_at", shop.opens_at):
             raise serializers.ValidationError({"closes_at": "It has to close after it opens."})
-        gstin = data.get("gstin", shop.gstin)
-        if gstin and gstin[:2] != GST_CODES[data.get("state", shop.state)]:
-            raise serializers.ValidationError({"gstin": "This number is from another state."})
+        check_state_of(data.get("gstin", shop.gstin), data.get("state", shop.state))
         return data
+
+
+class InKitSerializer(serializers.Serializer):
+    product = serializers.SlugField(source="product.slug", help_text="Its slug.")
+    name = serializers.CharField(source="product.name", read_only=True)
+    quantity = serializers.IntegerField(min_value=1, max_value=MOST_OF_ONE)
 
 
 class ProductSerializer(serializers.ModelSerializer):
     category = OwnRecordField("slug", queryset=Category.objects.all())
+    gst_percent = serializers.ChoiceField(
+        choices=GST_RATES,
+        default=USUAL_GST,
+        help_text="Renting something out has the same rate as selling it.",
+    )
     items: Any = serializers.SlugRelatedField("asset_tag", many=True, read_only=True)
+    contents = InKitSerializer(
+        many=True,
+        required=False,
+        help_text="Makes it a kit: something that you put together from other products when"
+        " someone rents it. Without any contents, it's a normal product.",
+    )
 
     class Meta:
         model = Product
@@ -485,12 +582,21 @@ class ProductSerializer(serializers.ModelSerializer):
             "daily_price",
             "weekly_price",
             "deposit",
+            "gst_percent",
             "parts",
             "worth",
             "is_published",
             "items",
+            "contents",
         ]
         read_only_fields = ["slug"]
+
+    def validate_contents(self, contents: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        if len({one["product"]["slug"] for one in contents}) != len(contents):
+            raise serializers.ValidationError("Every product can only be here once.")
+        if len(contents) > MOST_IN_A_KIT:
+            raise serializers.ValidationError(f"A kit has {MOST_IN_A_KIT} things at most.")
+        return contents
 
     def create(self, data: dict[str, Any]) -> Product:
         company_id = access_of(self.context["request"]).company_id
@@ -537,6 +643,12 @@ class CustomerSerializer(serializers.ModelSerializer):
             "note",
             "is_blocked",
         ]
+
+    def validate(self, data: dict[str, Any]) -> dict[str, Any]:
+        known = cast(Customer, self.instance)
+        if "gstin" in data or "state" in data:
+            check_state_of(data.get("gstin", known.gstin), data.get("state", known.state))
+        return data
 
 
 class IdCheckSerializer(serializers.ModelSerializer):
@@ -675,15 +787,29 @@ class MessageSerializer(serializers.Serializer):
     whatsapp = serializers.CharField(help_text="Opens WhatsApp with this text.")
 
 
+class NeedSerializer(serializers.Serializer):
+    """So many items of one product have to leave the shelf. What's in a kit is in here, and the
+    kit isn't."""
+
+    product = serializers.CharField(source="product.slug")
+    name = serializers.CharField(source="product.name")
+    shape = serializers.ChoiceField(source="product.category.shape", choices=Shape.choices)
+    parts = serializers.ListField(
+        source="product.parts", child=serializers.CharField(), help_text="What comes with it."
+    )
+    quantity = serializers.IntegerField()
+
+
 class BookedItemSerializer(serializers.Serializer):
     asset_tag = serializers.CharField(source="asset.asset_tag")
     asset_id = serializers.IntegerField()
     product = serializers.CharField(source="asset.product.slug", default=None, allow_null=True)
 
 
-class RentalDetailSerializer(RentalRowSerializer):
+class RentalDetailSerializer(WithTaxes, RentalRowSerializer):
     customer = CustomerWithIdSerializer()
     lines = RentedLineSerializer(many=True)
+    needs = NeedSerializer(many=True)
     booked_items = BookedItemSerializer(many=True, source="active_bookings")
     checkouts = CheckOutSerializer(many=True)
     payments = PaymentSerializer(many=True)
@@ -717,9 +843,11 @@ class RentalDetailSerializer(RentalRowSerializer):
             *[name for name in AMOUNTS if name != "total"],
             "damage_fee",
             "fee_gst",
+            "fee_rounding",
             "made_by",
             "customer",
             "lines",
+            "needs",
             "booked_items",
             "checkouts",
             "payments",
@@ -831,7 +959,7 @@ class LastDayInput(serializers.Serializer):
     last_day = serializers.DateField()
 
 
-class ExtensionSerializer(serializers.Serializer):
+class ExtensionSerializer(WithTaxes):
     last_day = serializers.DateField()
     rent = serializers.IntegerField(help_text="On top of what they pay already.")
     cgst = serializers.IntegerField(source="gst.cgst")

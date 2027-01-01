@@ -11,6 +11,7 @@ import { ShopDialog } from "@/components/renting/shop-dialog";
 import { useHere } from "@/components/shell/context";
 import { Button, buttonClass } from "@/components/ui/button";
 import { cell, headCell, Nothing, PageHeader } from "@/components/ui/page";
+import { insideText } from "@/lib/kits";
 import { rupees } from "@/lib/money";
 
 type Product = Schemas["Product"];
@@ -19,7 +20,7 @@ export function ShopScreen() {
   const { can } = useHere();
   const { data: shop } = useSuspenseQuery(queries.shop());
   const { data: products } = useSuspenseQuery(queries.products());
-  const [isAdding, setIsAdding] = useState(false);
+  const [adding, setAdding] = useState<"product" | "kit" | null>(null);
   const [editing, setEditing] = useState<Product | null>(null);
   const [assigning, setAssigning] = useState<Product | null>(null);
   const [isChangingShop, setIsChangingShop] = useState(false);
@@ -49,7 +50,8 @@ export function ShopScreen() {
                 </Button>
               </>
             )}
-            <Button look="main" onClick={() => setIsAdding(true)}>
+            {products.length > 1 && <Button onClick={() => setAdding("kit")}>Add a kit</Button>}
+            <Button look="main" onClick={() => setAdding("product")}>
               Add a product
             </Button>
           </>
@@ -87,14 +89,20 @@ export function ShopScreen() {
                 </td>
                 <td className={`${cell} figures max-sm:hidden`}>{rupees(product.deposit)}</td>
                 <td className={cell}>
-                  <button
-                    type="button"
-                    onClick={() => setAssigning(product)}
-                    className="cursor-pointer text-left underline underline-offset-3"
-                  >
-                    {product.items.length === 0 ? "Choose items" : countText(product.items.length)}
-                    <span className="sr-only"> of {product.name}</span>
-                  </button>
+                  {product.contents.length > 0 ? (
+                    <span className="block max-w-72">{insideText(product.contents)}</span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setAssigning(product)}
+                      className="cursor-pointer text-left underline underline-offset-3"
+                    >
+                      {product.items.length === 0
+                        ? "Choose items"
+                        : countText(product.items.length)}
+                      <span className="sr-only"> of {product.name}</span>
+                    </button>
+                  )}
                 </td>
                 <td className={`${cell} text-right`}>
                   <Button size="small" onClick={() => setEditing(product)}>
@@ -106,11 +114,13 @@ export function ShopScreen() {
           </tbody>
         </table>
       )}
-      <ProductDialog open={isAdding} onClose={() => setIsAdding(false)} />
+      <ProductDialog open={adding === "product"} onClose={() => setAdding(null)} />
+      <ProductDialog open={adding === "kit"} isKit onClose={() => setAdding(null)} />
       <ProductDialog
         key={editing?.id}
         open={editing !== null}
         product={editing}
+        isKit={Boolean(editing?.contents.length)}
         onClose={() => setEditing(null)}
       />
       <ItemsDialog key={assigning?.slug} product={assigning} onClose={() => setAssigning(null)} />

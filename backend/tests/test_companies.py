@@ -24,7 +24,16 @@ from events.models import Event, WebhookDelivery, WebhookEndpoint
 from events.services import new_event, record
 from money import books
 from money.models import Account, Entry, Mismatch, Payment, Payout, Refund
-from rentals.models import Agreement, Contact, Customer, Product, Rental, RentalLine
+from rentals.models import (
+    Agreement,
+    Contact,
+    Customer,
+    KitContent,
+    LineContent,
+    Product,
+    Rental,
+    RentalLine,
+)
 from reports.models import Workbook
 from search.models import Change
 from storeroom.models import Rack, Spot
@@ -92,7 +101,7 @@ def rival():
         request_key="secret",
         held_until=in_days(1),
     )
-    RentalLine.objects.create(
+    line = RentalLine.objects.create(
         company=company,
         rental=rental,
         product=product,
@@ -100,6 +109,17 @@ def rival():
         daily_price=100_00,
         rent=200_00,
         deposit=0,
+    )
+    kit = Product.objects.create(
+        company=company,
+        name="Secret kit",
+        slug="secret-kit",
+        category=asset.category,
+        daily_price=100_00,
+    )
+    KitContent.objects.create(company=company, kit=kit, product=product, quantity=1)
+    LineContent.objects.create(
+        company=company, line=line, product=product, quantity=1, daily_price=100_00
     )
     asset.product = product
     asset.save(update_fields=["product"])

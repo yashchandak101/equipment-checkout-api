@@ -19,6 +19,7 @@ from django.utils import timezone
 
 from companies.models import Company, CompanyOwned
 
+from .prices import Bill, Gst, Taxed
 from .states import State
 
 if TYPE_CHECKING:
@@ -30,6 +31,9 @@ GSTIN = RegexValidator(
 UPI_ID = RegexValidator(
     r"^[\w.-]{2,60}@[A-Za-z][A-Za-z0-9]{1,18}$", "A UPI ID looks like name@bank."
 )
+
+
+USUAL_GST = 18
 
 
 class Shop(CompanyOwned):
@@ -126,6 +130,11 @@ class Product(CompanyOwned):
     worth = models.PositiveBigIntegerField(
         null=True, blank=True, help_text="What a new one costs. It's in the agreement."
     )
+    gst_percent = models.PositiveSmallIntegerField(
+        default=USUAL_GST,
+        db_default=USUAL_GST,
+        help_text="Renting something out has the same rate as selling it.",
+    )
     is_published = models.BooleanField(default=False)
     created_at = models.DateTimeField(default=timezone.now, editable=False)
     updated_at = models.DateTimeField(auto_now=True)
@@ -139,6 +148,30 @@ class Product(CompanyOwned):
 
     def __str__(self) -> str:
         return self.name
+
+
+class KitContent(CompanyOwned):
+    """What's in a kit. A kit is a product without items of its own: someone puts it together
+    from others when a customer comes. So nobody has to keep a camera back just for the kit."""
+
+    kit = models.ForeignKey(
+        Product, on_delete=models.CASCADE, related_name="contents", db_constraint=False
+    )
+    product = models.ForeignKey(
+        Product, on_delete=models.PROTECT, related_name="kits", db_constraint=False
+    )
+    quantity = models.PositiveSmallIntegerField(validators=[MinValueValidator(1)])
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [
+            models.UniqueConstraint(fields=["kit", "product"], name="product_once_per_kit"),
+            models.CheckConstraint(condition=Q(quantity__gt=0), name="kit_content_has_items"),
+            models.CheckConstraint(condition=~Q(kit=F("product")), name="kit_isnt_in_itself"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.quantity} x {self.product} in {self.kit}"
 
 
 class IdKind(models.TextChoices):
@@ -222,11 +255,9 @@ class RentalQuerySet(models.QuerySet["Rental"]):
     def with_open_bills(self) -> RentalQuerySet:
         """Who still has to pay something. It's the same sum as `Rental.owed`."""
         status = Rental.Status
-        rent = F("rent") + F("cgst") + F("sgst") + F("igst")
-        charged = Case(
-            When(status=status.CLOSED, then=rent + F("late_fee") + F("damage_fee") + F("fee_gst")),
-            default=rent + F("deposit"),
-        )
+        rent = F("rent") + F("cgst") + F("sgst") + F("igst") + F("rounding")
+        fees = F("late_fee") + F("damage_fee") + F("fee_gst") + F("fee_rounding")
+        charged = Case(When(status=status.CLOSED, then=rent + fees), default=rent + F("deposit"))
         running = self.exclude(status__in=[status.HELD, status.CANCELLED, status.EXPIRED])
         return (
             running.with_paid()
@@ -277,11 +308,18 @@ class Rental(CompanyOwned):
     sgst = models.PositiveBigIntegerField(default=0)
     igst = models.PositiveBigIntegerField(default=0)
     deposit = models.PositiveBigIntegerField()
+    # The tax on the rent again, with its rates, see Bill in prices.py.
+    taxes = models.JSONField(default=list, db_default=[], editable=False)
+    rounding = models.BigIntegerField(
+        default=0, db_default=0, help_text="So that the total is in whole rupees."
+    )
 
     # What came on top at the end.
     late_fee = models.PositiveBigIntegerField(default=0)
     damage_fee = models.PositiveBigIntegerField(default=0)
     fee_gst = models.PositiveBigIntegerField(default=0)
+    fee_taxes = models.JSONField(default=list, db_default=[], editable=False)
+    fee_rounding = models.BigIntegerField(default=0, db_default=0)
 
     # The browser's own key, so that pressing "Pay" twice makes one rental.
     request_key = models.CharField(max_length=64, editable=False)
@@ -335,13 +373,21 @@ class Rental(CompanyOwned):
         return self.cgst + self.sgst + self.igst
 
     @property
+    def bill(self) -> Bill:
+        """The rent and the tax on it. Before rates differed, all of it had the usual one."""
+        if self.taxes or not self.rent:
+            return Bill.from_data(self.taxes, self.rounding)
+        percent = USUAL_GST if self.tax else 0
+        return Bill((Taxed(percent, self.rent, Gst(self.cgst, self.sgst, self.igst)),))
+
+    @property
     def total(self) -> int:
-        return self.rent + self.tax + self.deposit
+        return self.rent + self.tax + self.rounding + self.deposit
 
     @property
     def fees(self) -> int:
         """What came on top at the end, with the tax on it."""
-        return self.late_fee + self.damage_fee + self.fee_gst
+        return self.late_fee + self.damage_fee + self.fee_gst + self.fee_rounding
 
     @property
     def charged(self) -> int:
@@ -349,7 +395,7 @@ class Rental(CompanyOwned):
         if self.status in (Rental.Status.CANCELLED, Rental.Status.EXPIRED):
             return 0
         if self.status == Rental.Status.CLOSED:
-            return self.rent + self.tax + self.fees
+            return self.rent + self.tax + self.rounding + self.fees
         return self.total
 
     @property
@@ -393,15 +439,43 @@ class RentalLine(CompanyOwned):
     # For one item, as it was when they rented it. A day too late costs this much too.
     daily_price = models.PositiveBigIntegerField()
     weekly_price = models.PositiveBigIntegerField(null=True)
+    gst_percent = models.PositiveSmallIntegerField(default=USUAL_GST, db_default=USUAL_GST)
     # For all items and days on this line.
     rent = models.PositiveBigIntegerField()
     deposit = models.PositiveBigIntegerField()
+    # Its part of the rental's discount, which isn't taken off the rent here.
+    discount = models.PositiveBigIntegerField(default=0, db_default=0)
 
     class Meta:
         ordering = ["id"]
         constraints = [
             models.UniqueConstraint(fields=["rental", "product"], name="product_once_per_rental"),
             models.CheckConstraint(condition=Q(quantity__gt=0), name="line_has_items"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.quantity} x {self.product}"
+
+
+class LineContent(CompanyOwned):
+    """What was in the kit when they rented it. The shop can change the kit, but not a rental."""
+
+    line = models.ForeignKey(
+        RentalLine, on_delete=models.CASCADE, related_name="contents", db_constraint=False
+    )
+    product = models.ForeignKey(
+        Product, on_delete=models.PROTECT, related_name="+", db_constraint=False
+    )
+    quantity = models.PositiveSmallIntegerField(
+        validators=[MinValueValidator(1)], help_text="In one kit."
+    )
+    daily_price = models.PositiveBigIntegerField(help_text="For one item, if only that is late.")
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [
+            models.UniqueConstraint(fields=["line", "product"], name="product_once_per_line"),
+            models.CheckConstraint(condition=Q(quantity__gt=0), name="line_content_has_items"),
         ]
 
     def __str__(self) -> str:
