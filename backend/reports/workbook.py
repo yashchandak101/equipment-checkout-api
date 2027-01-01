@@ -12,7 +12,7 @@ from openpyxl.worksheet.properties import PageSetupProperties
 from openpyxl.worksheet.worksheet import Worksheet
 
 from companies.models import Company
-from core.spreadsheets import without_formulas
+from spreadsheets.exporting import without_formulas
 
 from . import numbers
 from .numbers import Period

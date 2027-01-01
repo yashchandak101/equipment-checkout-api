@@ -24,7 +24,7 @@ from .models import ApiKey, Company, Invitation, digest
 from .roles import Can, Role
 from .tenancy import for_all_companies, for_company
 
-FIRST_CATEGORIES = ["Cameras", "Laptops", "Sensors", "Tools", "Vehicles"]
+FIRST_CATEGORIES = ["Cameras", "Lenses", "Lights", "Audio", "Tripods", "Drones", "Accessories"]
 
 
 def person_event(event_type: Event.Type, person: Employee, actor: Employee | None) -> Event:

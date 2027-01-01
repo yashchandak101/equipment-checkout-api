@@ -36,6 +36,7 @@ const FOR_COLLEAGUES = {
     "/rentals/new",
     "/customers",
     "/shop",
+    "/new-products",
     "/money",
     "/reports",
     "/account",

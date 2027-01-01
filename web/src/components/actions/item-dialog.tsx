@@ -38,7 +38,7 @@ function ItemForm({ item, onOpenChange }: Props) {
     category: item?.category ?? "",
     location: item?.location ?? "",
     serial_number: item?.serial_number ?? "",
-    purchase_date: item?.purchase_date ?? toFieldValue(now, timeZone).slice(0, 10),
+    purchase_date: item ? (item.purchase_date ?? "") : toFieldValue(now, timeZone).slice(0, 10),
   });
 
   const save = useChange({
@@ -60,7 +60,11 @@ function ItemForm({ item, onOpenChange }: Props) {
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    save.mutate({ ...form, location: form.location || null });
+    save.mutate({
+      ...form,
+      location: form.location || null,
+      purchase_date: form.purchase_date || null,
+    });
   }
 
   return (
@@ -77,12 +81,16 @@ function ItemForm({ item, onOpenChange }: Props) {
         )}
       </Field>
       <div className="grid gap-5 sm:grid-cols-2">
-        <Field label="Tag" hint="What's written on its label." error={errors.asset_tag}>
+        <Field
+          label="Tag"
+          hint={item ? "What's written on its label." : "Leave it empty for the next number."}
+          error={errors.asset_tag}
+        >
           {(control) => (
             <Input
               {...control}
               {...connect("asset_tag")}
-              required
+              required={Boolean(item)}
               maxLength={32}
               placeholder="CAM-014"
             />
@@ -113,7 +121,7 @@ function ItemForm({ item, onOpenChange }: Props) {
           )}
         </Field>
         <Field label="Bought on" error={errors.purchase_date}>
-          {(control) => <Input {...control} {...connect("purchase_date")} type="date" required />}
+          {(control) => <Input {...control} {...connect("purchase_date")} type="date" />}
         </Field>
       </div>
       <Field label="Serial number" hint="Optional." error={errors.serial_number}>

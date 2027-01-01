@@ -32,6 +32,7 @@ from photos.services import attach
 
 from . import exceptions
 from .models import Asset, CheckOut, Employee, Reservation
+from .tags import new_tags
 
 MAX_ACTIVE_RESERVATIONS = 5
 MAX_BOOKING_AHEAD = timedelta(days=90)
@@ -97,12 +98,21 @@ def reservation_event(
 
 
 @transaction.atomic
-def add_asset(company_id: int, *, actor: Employee | None = None, **fields: Any) -> Asset:
-    try:
-        with transaction.atomic():
-            asset = Asset.objects.create(company_id=company_id, **fields)
-    except IntegrityError as error:
-        raise exceptions.AssetTagTaken() from error
+def add_asset(
+    company_id: int, *, actor: Employee | None = None, asset_tag: str = "", **fields: Any
+) -> Asset:
+    """Without a tag, it gets the next number of its category."""
+    for tries_left in reversed(range(3)):
+        tag = asset_tag or new_tags(company_id)(fields["category"].name)
+        try:
+            with transaction.atomic():
+                asset = Asset.objects.create(company_id=company_id, asset_tag=tag, **fields)
+            break
+        except IntegrityError as error:
+            # Two people who add something at once can get the same number. One of them gets
+            # the next one then.
+            if asset_tag or not tries_left:
+                raise exceptions.AssetTagTaken() from error
     record([asset_event(Event.Type.ASSET_ADDED, asset, actor)])
     return asset
 

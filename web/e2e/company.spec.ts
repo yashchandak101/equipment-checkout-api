@@ -17,22 +17,34 @@ test("a new company starts from its spreadsheet", async ({ page }) => {
   await page.getByRole("button", { name: "Create company" }).click();
   await expect(page.getByRole("heading", { name: "Your board is empty" })).toBeVisible();
 
-  const heading = "Asset tag,Name,Category,Purchase date\n";
-  const upload = (rows: string) =>
+  // Nobody made this list for a computer.
+  const upload = (...rows: string[]) =>
     page.getByLabel("The file to import").setInputFiles({
-      name: "equipment.csv",
+      name: "rates.csv",
       mimeType: "text/csv",
-      buffer: Buffer.from(heading + rows),
+      buffer: Buffer.from(
+        ["Our rates for 2027,,,", "Item,Nos.,Rent / Day,Remarks", ...rows].join("\n"),
+      ),
     });
   await page.getByRole("button", { name: "Import from a spreadsheet" }).click();
-  await upload("GEN-1,Generator,Power,2024-13-45\nGEN-2,Generator,Power,2024-02-01\n");
-  await page.getByRole("button", { name: "Import", exact: true }).click();
-  await expect(page.getByText("Row 2, purchase date: Use YYYY-MM-DD.")).toBeVisible();
+  await upload("GENERATORS,,,", "Honda EU70is,two,2500,");
+  await expect(page.getByText("Row 4, quantity: Use a whole number, up to 500.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Import", exact: true })).toBeDisabled();
 
-  await upload("GEN-1,Generator,Power,2024-01-01\nGEN-2,Generator,Power,2024-02-01\n");
-  await page.getByRole("button", { name: "Import", exact: true }).click();
-  await expect(page.getByText("Imported 2 items.")).toBeVisible();
-  await expect(page.getByRole("region", { name: "Power" })).toContainText("2 of 2 here");
+  await upload("GENERATORS,,,", 'Honda EU70is,2,"Rs. 2,500/-",', "CABLES,,,", "Cable drum,6,,old");
+  await expect(page.getByText("8 items in Generators and Cables")).toBeVisible();
+  await expect(page.getByText("Kitroom leaves out: Remarks.")).toBeVisible();
+  await page.getByRole("button", { name: "Import 8 items" }).click();
+  await expect(page.getByText("Imported 8 items. 1 thing is in your shop now.")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Cables" })).toContainText("6 of 6 here");
+
+  await page.goto("/shop");
+  await page.getByRole("button", { name: "Open the shop" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("heading", { name: "Your shop is open" })).toBeVisible();
+  await page.getByRole("link", { name: "Visit the shop" }).click();
+  await expect(page.getByRole("link", { name: "Honda EU70is" })).toBeVisible();
+  await expect(page.getByText("₹2,500")).toBeVisible();
 });
 
 test("signing out ends the session, and signing in goes back to the page", async ({ page }) => {

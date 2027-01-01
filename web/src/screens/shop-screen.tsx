@@ -26,10 +26,12 @@ export function ShopScreen() {
   });
   const { data: shelf } = useSuspenseQuery(queries.shelf());
   const waiting = shelf.things.length + shelf.more;
+  // That's the next step once there's something in it.
+  const canOpen = !shop.is_open && products.length > 0 && can("manage_company");
   const [adding, setAdding] = useState<"product" | "kit" | null>(null);
   const [editing, setEditing] = useState<Product | null>(null);
   const [assigning, setAssigning] = useState<Product | null>(null);
-  const [isChangingShop, setIsChangingShop] = useState(false);
+  const [shopDialog, setShopDialog] = useState<"settings" | "opening" | null>(null);
   const [isChangingPapers, setIsChangingPapers] = useState(false);
 
   return (
@@ -51,15 +53,18 @@ export function ShopScreen() {
             {can("manage_company") && (
               <>
                 <Button onClick={() => setIsChangingPapers(true)}>Agreement and ID</Button>
-                <Button onClick={() => setIsChangingShop(true)}>
-                  {shop.is_open ? "Shop settings" : "Open the shop"}
-                </Button>
+                <Button onClick={() => setShopDialog("settings")}>Shop settings</Button>
               </>
             )}
             {products.length > 1 && <Button onClick={() => setAdding("kit")}>Add a kit</Button>}
-            <Button look="main" onClick={() => setAdding("product")}>
+            <Button look={canOpen ? "plain" : "main"} onClick={() => setAdding("product")}>
               Add a product
             </Button>
+            {canOpen && (
+              <Button look="main" onClick={() => setShopDialog("opening")}>
+                Open the shop
+              </Button>
+            )}
           </>
         }
       />
@@ -154,7 +159,12 @@ export function ShopScreen() {
         onClose={() => setEditing(null)}
       />
       <ItemsDialog key={assigning?.slug} product={assigning} onClose={() => setAssigning(null)} />
-      <ShopDialog shop={shop} open={isChangingShop} onClose={() => setIsChangingShop(false)} />
+      <ShopDialog
+        shop={shop}
+        open={shopDialog !== null}
+        isOpening={shopDialog === "opening"}
+        onClose={() => setShopDialog(null)}
+      />
       <PapersDialog
         shop={shop}
         open={isChangingPapers}

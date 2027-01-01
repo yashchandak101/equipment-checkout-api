@@ -117,10 +117,17 @@ def use_of_items(company: Company, period: Period) -> pd.DataFrame:
         last_used=Max(until),
     )
     items = Asset.objects.filter(company=company).values(
-        "id", "asset_tag", "name", "category__name", "product_id", "purchase_date"
+        "id", "asset_tag", "name", "category__name", "product_id", "purchase_date", "created_at"
     )
     table = table_of(
-        items, "id", "asset_tag", "name", "category__name", "product_id", "purchase_date"
+        items,
+        "id",
+        "asset_tag",
+        "name",
+        "category__name",
+        "product_id",
+        "purchase_date",
+        "created_at",
     ).merge(
         table_of(out, "asset_id", "checkouts", "time_out", "last_used"),
         how="left",
@@ -132,7 +139,9 @@ def use_of_items(company: Company, period: Period) -> pd.DataFrame:
     table["time_out"] = pd.to_timedelta(table["time_out"]).fillna(pd.Timedelta(0))
     table["last_used"] = pd.to_datetime(table["last_used"], utc=True)
     # It can only have been out since they have it. A few hours more or less don't matter.
-    bought = inside(pd.to_datetime(table.pop("purchase_date"), utc=True), period)
+    # Without a date, it counts from when someone wrote it down.
+    bought = pd.to_datetime(table.pop("purchase_date"), utc=True)
+    bought = inside(bought.fillna(pd.to_datetime(table.pop("created_at"), utc=True)), period)
     table["time_here"] = pd.Timestamp(end) - bought
     table["share"] = share_of(table["time_out"], table["time_here"])
     return table

@@ -238,7 +238,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Adds equipment from a file. If any row has a problem, nothing is saved. */
+        /**
+         * @description Adds equipment from a file. Only the names have to be in it. What has a price for a
+         *     day gets into the shop too. If any row has a problem, nothing is saved.
+         */
         post: operations["assets_import_create"];
         delete?: never;
         options?: never;
@@ -2689,6 +2692,7 @@ export interface components {
             permissions?: components["schemas"]["Permission"][];
         };
         Asset: {
+            /** @description A new item without one gets the next number of its category. */
             asset_tag: string;
             category: string;
             /** Format: date-time */
@@ -2697,14 +2701,18 @@ export interface components {
             readonly label_code: string;
             location: string | null;
             name: string;
-            /** Format: date */
-            purchase_date: string;
+            /**
+             * Format: date
+             * @description If someone still knows.
+             */
+            purchase_date: string | null;
             serial_number: string;
             readonly status: components["schemas"]["AssetStatus"];
             /** Format: date-time */
             readonly updated_at: string;
         };
         AssetDetail: {
+            /** @description A new item without one gets the next number of its category. */
             asset_tag: string;
             category: string;
             /** Format: date-time */
@@ -2714,20 +2722,27 @@ export interface components {
             readonly label_code: string;
             location: string | null;
             name: string;
-            /** Format: date */
-            purchase_date: string;
+            /**
+             * Format: date
+             * @description If someone still knows.
+             */
+            purchase_date: string | null;
             serial_number: string;
             readonly status: components["schemas"]["AssetStatus"];
             /** Format: date-time */
             readonly updated_at: string;
         };
         AssetRequest: {
-            asset_tag: string;
+            /** @description A new item without one gets the next number of its category. */
+            asset_tag?: string;
             category: string;
             location?: string | null;
             name: string;
-            /** Format: date */
-            purchase_date: string;
+            /**
+             * Format: date
+             * @description If someone still knows.
+             */
+            purchase_date?: string | null;
             serial_number?: string;
         };
         /**
@@ -3590,7 +3605,17 @@ export interface components {
             readonly url: string;
         };
         Imported: {
+            /** @description How many items. */
             added: number;
+            categories: string[];
+            /** @description How many items got a tag from Kitroom. */
+            new_tags: number;
+            /** @description Headings in the file that mean nothing here. */
+            not_used: string[];
+            /** @description How many things had a price. */
+            products: number;
+            /** @description What customers can't rent yet. */
+            without_price: string[];
         };
         ImportInputRequest: {
             /**
@@ -3598,6 +3623,11 @@ export interface components {
              * @description An .xlsx or .csv file, up to 5 MB.
              */
             file: string;
+            /**
+             * @description Says what would happen, and saves nothing.
+             * @default false
+             */
+            only_check: boolean;
         };
         InKit: {
             readonly name: string;
@@ -4286,12 +4316,16 @@ export interface components {
             password: string;
         };
         PatchedAssetRequest: {
+            /** @description A new item without one gets the next number of its category. */
             asset_tag?: string;
             category?: string;
             location?: string | null;
             name?: string;
-            /** Format: date */
-            purchase_date?: string;
+            /**
+             * Format: date
+             * @description If someone still knows.
+             */
+            purchase_date?: string | null;
             serial_number?: string;
         };
         PatchedCategoryRequest: {
@@ -4761,6 +4795,27 @@ export interface components {
         };
         ProductItemsInputRequest: {
             asset_tags: string[];
+        };
+        ProductPrices: {
+            /** Format: int64 */
+            daily_price: number;
+            /**
+             * Format: int64
+             * @description For each item. Paid back.
+             */
+            deposit: number;
+            /** @description Renting something out has the same rate as selling it. */
+            gst_percent: number;
+            /**
+             * Format: int64
+             * @description For seven days. Leave it out for no discount.
+             */
+            weekly_price: number | null;
+            /**
+             * Format: int64
+             * @description What a new one costs. It's in the agreement.
+             */
+            worth: number | null;
         };
         ProductReport: {
             /**
@@ -5627,6 +5682,8 @@ export interface components {
             asset_tags: string[];
             category: string;
             name: string;
+            /** @description If your shop has the same thing already. Then these items join it. */
+            prices: components["schemas"]["ProductPrices"] | null;
         };
         UnusedItem: {
             asset_tag: string;
@@ -6277,6 +6334,14 @@ export interface operations {
             };
         };
         responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Imported"];
+                };
+            };
             201: {
                 headers: {
                     [name: string]: unknown;

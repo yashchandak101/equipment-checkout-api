@@ -8,6 +8,8 @@ urlpatterns = [
     path("metrics", metrics, name="metrics"),
     path("api/v1/", include("common.urls")),
     path("api/v1/", include("companies.urls")),
+    # Before the equipment, where "import" would be the number of an item.
+    path("api/v1/", include("spreadsheets.urls")),
     path("api/v1/", include("core.urls")),
     path("api/v1/", include("events.urls")),
     path("api/v1/", include("live.urls")),

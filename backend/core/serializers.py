@@ -95,6 +95,18 @@ class AssetSerializer(serializers.ModelSerializer):
             "updated_at",
         ]
         read_only_fields = ["status", "label_code"]
+        extra_kwargs = {
+            "asset_tag": {
+                "required": False,
+                "allow_blank": True,
+                "help_text": "A new item without one gets the next number of its category.",
+            }
+        }
+
+    def validate_asset_tag(self, tag: str) -> str:
+        if self.partial and not tag:
+            raise serializers.ValidationError("Every item needs a tag.")
+        return tag
 
 
 class AssetDetailSerializer(AssetSerializer):

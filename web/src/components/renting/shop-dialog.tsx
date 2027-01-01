@@ -14,24 +14,30 @@ import { STATE_CHOICES } from "@/lib/states";
 import { type ClosedDays, ClosedDaysFields, holidaysOf } from "./closed-days";
 
 type Shop = Schemas["Shop"];
-type Props = { shop: Shop; open: boolean; onClose: () => void };
+type Props = {
+  shop: Shop;
+  open: boolean;
+  /** Someone pressed "Open the shop", so that box is ticked already. */
+  isOpening?: boolean;
+  onClose: () => void;
+};
 
-export function ShopDialog({ shop, open, onClose }: Props) {
+export function ShopDialog({ shop, open, isOpening = false, onClose }: Props) {
   return (
     <Dialog
       open={open}
       onOpenChange={(isOpen) => !isOpen && onClose()}
-      title="Shop settings"
+      title={isOpening ? "Open the shop" : "Shop settings"}
       description="Customers see these, and your invoices use them."
     >
-      <ShopForm shop={shop} onClose={onClose} />
+      <ShopForm shop={shop} isOpening={isOpening} onClose={onClose} />
     </Dialog>
   );
 }
 
-function ShopForm({ shop, onClose }: Omit<Props, "open">) {
+function ShopForm({ shop, isOpening, onClose }: Omit<Props, "open">) {
   const { timeZone } = useHere();
-  const [isOpen, setIsOpen] = useState(shop.is_open);
+  const [isOpen, setIsOpen] = useState(shop.is_open || Boolean(isOpening));
   const [closed, setClosed] = useState<ClosedDays>({
     weekdays: shop.closed_weekdays,
     holidays: shop.holidays,
@@ -39,7 +45,8 @@ function ShopForm({ shop, onClose }: Omit<Props, "open">) {
   });
   const save = useChange({
     run: (body: Schemas["PatchedShopRequest"]) => unwrap(api.PATCH("/api/v1/shop/", { body })),
-    success: ({ is_open }) => (is_open ? "The shop is open." : "The shop is closed."),
+    success: ({ is_open }) =>
+      is_open === shop.is_open ? "Saved." : is_open ? "The shop is open." : "The shop is closed.",
     onDone: onClose,
   });
   const submit = (event: FormEvent<HTMLFormElement>) => {

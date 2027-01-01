@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { FormError, Input, Select } from "@/components/ui/field";
 import { Nothing, PageHeader } from "@/components/ui/page";
 import { cx } from "@/lib/cx";
+import { toField } from "@/lib/money";
 import { RATES, readPrices, tagsText, USUAL_RATE } from "@/lib/shelf";
 
 type Unpriced = Schemas["Unpriced"];
@@ -20,14 +21,15 @@ const AMOUNTS = [
   { field: "weekly_price", name: "₹ a week" },
   { field: "deposit", name: "₹ deposit" },
   { field: "worth", name: "₹ for a new one" },
-];
+] as const;
 const COLUMNS = "lg:grid-cols-[minmax(0,1fr)_repeat(5,7rem)]";
 
 /** Everything that customers can't rent yet, with a place for its price. */
 export function NewProductsScreen() {
   const router = useRouter();
   const { data: shelf } = useSuspenseQuery(queries.shelf());
-  const [count, setCount] = useState(0);
+  // If the shop has the same thing already, its prices are there from the start.
+  const [count, setCount] = useState(shelf.things.filter(({ prices }) => prices).length);
   const [wrong, setWrong] = useState<Record<string, string>>({});
   const save = useChange({
     run: (products: Schemas["PricedRequest"][]) =>
@@ -126,7 +128,7 @@ const Things = memo(function Things({ things, wrong }: ThingsProps) {
         ))}
       </div>
       <ul>
-        {things.map(({ name, category, asset_tags }, index) => (
+        {things.map(({ name, category, asset_tags, prices }, index) => (
           <li
             key={asset_tags[0]}
             className={cx(
@@ -139,6 +141,7 @@ const Things = memo(function Things({ things, wrong }: ThingsProps) {
               <p className="text-soft">
                 {nameOf(category)}, {tagsText(asset_tags)}
               </p>
+              {prices && <p>Your shop has this already, so they join it.</p>}
             </div>
             {AMOUNTS.map(({ field, name: label }) => {
               const problem = wrong[`${index}.${field}`];
@@ -152,6 +155,7 @@ const Things = memo(function Things({ things, wrong }: ThingsProps) {
                     name={`${index}.${field}`}
                     inputMode="decimal"
                     autoComplete="off"
+                    defaultValue={toField(prices?.[field] ?? null)}
                     aria-invalid={problem ? true : undefined}
                   />
                   {problem && (
@@ -164,7 +168,10 @@ const Things = memo(function Things({ things, wrong }: ThingsProps) {
               <span className="text-xs text-soft lg:sr-only">
                 GST<span className="sr-only"> for {name}</span>
               </span>
-              <Select name={`${index}.gst_percent`} defaultValue={USUAL_RATE}>
+              <Select
+                name={`${index}.gst_percent`}
+                defaultValue={prices?.gst_percent ?? USUAL_RATE}
+              >
                 {RATES.map(({ percent }) => (
                   <option key={percent} value={percent}>
                     {percent === 0 ? "No GST" : `${percent}%`}

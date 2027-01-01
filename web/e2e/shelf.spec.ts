@@ -38,7 +38,7 @@ test("nobody comes on a day when the shop is closed", async ({ demo: page }) => 
   const settings = page.getByRole("dialog");
   await settings.getByLabel("Closed on").fill(day(9));
   await settings.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByText("The shop is open.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
 
   await page.getByRole("link", { name: "Visit the shop" }).click();
   await expect(page.getByText(/Closed on \d+ \w+\./)).toBeVisible();

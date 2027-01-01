@@ -20,7 +20,7 @@ On a phone, you scan an item's label to take it or bring it back. That also work
 
 In the shop, customers pick their days, pay a deposit, and pick things up. Kitroom works out the price, the GST and the late fees, writes the invoices, and pays the deposit back.
 
-A new shop starts with the list that it has already: import the Excel file, write all the prices into one table, say on which days you're closed, and open it.
+A new shop starts with the price list that it has already. Kitroom [makes sense of it](backend/spreadsheets/reading.py), even if the headings are called "Nos." and "Rent / Day", a price is "1,500/-", and "LIGHTS" stands in a row of its own. It says what it understood before it saves anything, and then the shop can open.
 
 ![At the counter: days, items, a customer who came before, and what they pay now](docs/images/counter.webp)
 
@@ -163,6 +163,7 @@ flowchart LR
 | [`backend/companies`](backend/companies) | Companies, people, roles, signing in, API keys, and the walls between companies |
 | [`backend/rentals`](backend/rentals) | The shop, prices, and a rental from the first click to the returned deposit |
 | [`backend/money`](backend/money) | Payments, refunds, invoices, the cash box, and books where both sides add up |
+| [`backend/spreadsheets`](backend/spreadsheets) | Excel lists, in and out |
 | [`backend/search`](backend/search) | One search for everything, and how the index follows the database |
 | [`backend/tracking`](backend/tracking) | The map: positions from Kafka, alerts, and where old ones are kept |
 | [`backend/storeroom`](backend/storeroom) | Racks, hooks, and what belongs on them |

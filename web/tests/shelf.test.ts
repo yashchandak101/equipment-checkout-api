@@ -3,9 +3,9 @@ import { closedText, isClosed, nationalHolidays, nextOpenDay } from "@/lib/open-
 import { readPrices, tagsText } from "@/lib/shelf";
 
 const THINGS = [
-  { name: "Boom pole", category: "audio", asset_tags: ["AUD-004", "AUD-009"] },
-  { name: "Mapping drone", category: "drones", asset_tags: ["DRN-002"] },
-  { name: "Dell XPS 15", category: "laptops", asset_tags: ["LAP-002"] },
+  { name: "Boom pole", category: "audio", asset_tags: ["AUD-004", "AUD-009"], prices: null },
+  { name: "Mapping drone", category: "drones", asset_tags: ["DRN-002"], prices: null },
+  { name: "Dell XPS 15", category: "laptops", asset_tags: ["LAP-002"], prices: null },
 ];
 
 function form(fields: Record<string, string>): FormData {

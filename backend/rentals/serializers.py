@@ -33,7 +33,7 @@ from .models import (
 )
 from .prices import GST_RATES
 from .quotes import Offer, Quote, today_at
-from .shelf import MOST_AT_ONCE, free_slugs
+from .shelf import MOST_AT_ONCE, PRICES, free_slugs
 from .states import GST_CODES, State
 
 if TYPE_CHECKING:
@@ -647,10 +647,21 @@ class ProductItemsInput(serializers.Serializer):
     asset_tags = serializers.ListField(child=serializers.CharField(max_length=32), max_length=500)
 
 
+class ProductPricesSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Product
+        fields = PRICES
+
+
 class UnpricedSerializer(serializers.Serializer):
     name = serializers.CharField()
     category = serializers.SlugField()
     asset_tags = serializers.ListField(child=serializers.CharField())
+    prices = ProductPricesSerializer(
+        source="product",
+        allow_null=True,
+        help_text="If your shop has the same thing already. Then these items join it.",
+    )
 
 
 class ShelfSerializer(serializers.Serializer):

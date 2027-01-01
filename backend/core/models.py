@@ -101,7 +101,7 @@ class Asset(CompanyOwned):
     )
     serial_number = models.CharField(max_length=64, blank=True)
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.AVAILABLE)
-    purchase_date = models.DateField()
+    purchase_date = models.DateField(null=True, blank=True, help_text="If someone still knows.")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

@@ -77,7 +77,7 @@ export function ItemScreen({ id }: { id: number }) {
             <Detail name="Serial number">
               <span className="figures">{item.serial_number || "None"}</span>
             </Detail>
-            <Detail name="Bought on">{longDate(item.purchase_date)}</Detail>
+            {item.purchase_date && <Detail name="Bought on">{longDate(item.purchase_date)}</Detail>}
             <Detail name="Added on">{dateTime(item.created_at, timeZone, now)}</Detail>
           </dl>
           <p className="border-t border-rule pt-3">

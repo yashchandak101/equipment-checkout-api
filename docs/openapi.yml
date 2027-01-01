@@ -604,8 +604,9 @@ paths:
   /api/v1/assets/import/:
     post:
       operationId: assets_import_create
-      description: Adds equipment from a file. If any row has a problem, nothing is
-        saved.
+      description: |-
+        Adds equipment from a file. Only the names have to be in it. What has a price for a
+        day gets into the shop too. If any row has a problem, nothing is saved.
       tags:
       - assets
       requestBody:
@@ -618,6 +619,12 @@ paths:
       - apiKey: []
       - token: []
       responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Imported'
+          description: ''
         '201':
           content:
             application/json:
@@ -5515,6 +5522,7 @@ components:
           readOnly: true
         asset_tag:
           type: string
+          description: A new item without one gets the next number of its category.
           maxLength: 32
         label_code:
           type: string
@@ -5537,6 +5545,8 @@ components:
         purchase_date:
           type: string
           format: date
+          nullable: true
+          description: If someone still knows.
         created_at:
           type: string
           format: date-time
@@ -5565,6 +5575,7 @@ components:
           readOnly: true
         asset_tag:
           type: string
+          description: A new item without one gets the next number of its category.
           maxLength: 32
         label_code:
           type: string
@@ -5587,6 +5598,8 @@ components:
         purchase_date:
           type: string
           format: date
+          nullable: true
+          description: If someone still knows.
         created_at:
           type: string
           format: date-time
@@ -5618,7 +5631,7 @@ components:
       properties:
         asset_tag:
           type: string
-          minLength: 1
+          description: A new item without one gets the next number of its category.
           maxLength: 32
         name:
           type: string
@@ -5637,11 +5650,11 @@ components:
         purchase_date:
           type: string
           format: date
+          nullable: true
+          description: If someone still knows.
       required:
-      - asset_tag
       - category
       - name
-      - purchase_date
     AssetStatus:
       enum:
       - AVAILABLE
@@ -7541,6 +7554,10 @@ components:
           type: string
           format: binary
           description: An .xlsx or .csv file, up to 5 MB.
+        only_check:
+          type: boolean
+          default: false
+          description: Says what would happen, and saves nothing.
       required:
       - file
     Imported:
@@ -7548,8 +7565,34 @@ components:
       properties:
         added:
           type: integer
+          description: How many items.
+        products:
+          type: integer
+          description: How many things had a price.
+        without_price:
+          type: array
+          items:
+            type: string
+          description: What customers can't rent yet.
+        new_tags:
+          type: integer
+          description: How many items got a tag from Kitroom.
+        categories:
+          type: array
+          items:
+            type: string
+        not_used:
+          type: array
+          items:
+            type: string
+          description: Headings in the file that mean nothing here.
       required:
       - added
+      - categories
+      - new_tags
+      - not_used
+      - products
+      - without_price
     InKit:
       type: object
       properties:
@@ -9013,7 +9056,7 @@ components:
       properties:
         asset_tag:
           type: string
-          minLength: 1
+          description: A new item without one gets the next number of its category.
           maxLength: 32
         name:
           type: string
@@ -9032,6 +9075,8 @@ components:
         purchase_date:
           type: string
           format: date
+          nullable: true
+          description: If someone still knows.
     PatchedCategoryRequest:
       type: object
       properties:
@@ -10074,6 +10119,45 @@ components:
           maxItems: 500
       required:
       - asset_tags
+    ProductPrices:
+      type: object
+      properties:
+        daily_price:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 100
+          format: int64
+        weekly_price:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          nullable: true
+          description: For seven days. Leave it out for no discount.
+        deposit:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          description: For each item. Paid back.
+        worth:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          nullable: true
+          description: What a new one costs. It's in the agreement.
+        gst_percent:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          description: Renting something out has the same rate as selling it.
+      required:
+      - daily_price
+      - deposit
+      - gst_percent
+      - weekly_price
+      - worth
     ProductReport:
       type: object
       properties:
@@ -12084,10 +12168,17 @@ components:
           type: array
           items:
             type: string
+        prices:
+          allOf:
+          - $ref: '#/components/schemas/ProductPrices'
+          nullable: true
+          description: If your shop has the same thing already. Then these items join
+            it.
       required:
       - asset_tags
       - category
       - name
+      - prices
     UnusedItem:
       type: object
       properties:

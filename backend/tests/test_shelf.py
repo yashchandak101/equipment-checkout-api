@@ -65,8 +65,14 @@ def test_items_with_the_same_name_become_one_product():
                 "name": "Canon C70",
                 "category": "cameras",
                 "asset_tags": ["CAM-1", "CAM-2", "CAM-3"],
+                "prices": None,
             },
-            {"name": "Aputure 600d", "category": "lights", "asset_tags": ["LGT-1"]},
+            {
+                "name": "Aputure 600d",
+                "category": "lights",
+                "asset_tags": ["LGT-1"],
+                "prices": None,
+            },
         ],
         "more": 0,
     }
@@ -143,12 +149,28 @@ def test_a_price_of_nothing_is_a_mistake():
     assert add().status_code == 400
 
 
+def test_one_more_of_the_same_joins_the_product_that_is_there():
+    """Otherwise customers would see it twice."""
+    product = make_product(name="Canon C70", weekly_price=6000_00)
+    for tag, name in [("CAM-2", "canon c70"), ("CAM-3", "Canon C70 ")]:
+        make_asset(asset_tag=tag, name=name)
+    [thing] = api(make_manager()).get(SHELF).data["things"]
+    assert thing["prices"]["daily_price"] == 1000_00
+    assert thing["prices"]["weekly_price"] == 6000_00
+
+    answer = add(priced("Canon C70", "CAM-2"), priced("canon c70", "CAM-3", weekly_price=None))
+
+    assert [one["slug"] for one in answer.data] == ["canon-c70"]
+    product.refresh_from_db()
+    assert (product.daily_price, product.weekly_price, product.deposit) == (500_00, None, 5000_00)
+    assert product.items.count() == 4
+
+
 def test_two_things_with_one_name_have_their_own_addresses():
-    make_product(name="Canon C70")
-    for tag in ["CAM-2", "CAM-3"]:
-        make_asset(asset_tag=tag)
-    answer = add(priced("Canon C70", "CAM-2"), priced("Canon C70", "CAM-3"))
-    assert [product["slug"] for product in answer.data] == ["canon-c70-2", "canon-c70-3"]
+    make_asset(asset_tag="LGT-1", name="Stand", category=kind("lights"))
+    make_asset(asset_tag="AUD-1", name="Stand", category=kind("audio"))
+    answer = add(priced("Stand", "LGT-1"), priced("Stand", "AUD-1"))
+    assert sorted(product["slug"] for product in answer.data) == ["stand", "stand-2"]
 
 
 def test_members_cannot_change_what_the_shop_has():
@@ -174,6 +196,39 @@ def test_another_company_keeps_its_shelf_to_itself():
     answer = add(priced("Mine now", "SECRET-1"))
     assert answer.data["detail"] == "There's no item with the tag SECRET-1."
     assert not Product.objects.exists()
+
+
+# --- Tags that nobody has to think of ---------------------------------------------------------
+
+
+def add_item(name, **more):
+    data = {"name": name, "category": "cameras", **more}
+    return api(make_manager()).post("/api/v1/assets/", data)
+
+
+def test_a_new_item_gets_the_next_number_of_its_category():
+    make_asset(asset_tag="CAM-009", category=kind("cameras"))
+    first, second = add_item("Sony FX3"), add_item("Sony FX3", asset_tag="")
+    assert [first.data["asset_tag"], second.data["asset_tag"]] == ["CAM-010", "CAM-011"]
+    assert first.data["purchase_date"] is None
+
+
+def test_an_item_keeps_its_tag():
+    item = make_asset(asset_tag="CAM-009", category=kind("cameras"))
+    answer = api(make_manager()).patch(f"/api/v1/assets/{item.pk}/", {"asset_tag": ""})
+    assert answer.status_code == 400
+    assert add_item("Sony FX3", asset_tag="CAM-009").status_code == 409
+
+
+@pytest.mark.django_db(transaction=True)
+def test_people_who_add_something_at_once_get_different_numbers():
+    kind("cameras")
+    boss = make_owner()
+    data = {"name": "Sony FX3", "category": "cameras"}
+    answers = all_at_once([lambda: api(boss).post("/api/v1/assets/", data).status_code] * 3)
+    assert answers == [201] * 3
+    tags = Asset.objects.values_list("asset_tag", flat=True).order_by("asset_tag")
+    assert list(tags) == ["CAM-001", "CAM-002", "CAM-003"]
 
 
 # --- Days on which the shop is closed ---------------------------------------------------------

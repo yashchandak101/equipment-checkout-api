@@ -618,7 +618,8 @@ class TestSignUpAndSignIn:
         assert me["email"] == "asha@mehta.example"
         assert me["role"] == "OWNER"
         assert set(me["permissions"]) == set(Can)
-        assert len(self.bearer(response).get("/api/v1/categories/").json()) == 5
+        categories = self.bearer(response).get("/api/v1/categories/").json()
+        assert {"Cameras", "Lights", "Audio"} < {one["name"] for one in categories}
 
     def test_the_same_company_name_gets_another_address(self):
         self.sign_up()
