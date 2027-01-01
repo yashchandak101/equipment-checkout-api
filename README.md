@@ -24,6 +24,14 @@ In the shop, customers pick their days, pay a deposit, and pick things up. Kitro
 
 Expensive things can have a tracker. The map shows where they are, where they've been, and warns you when something leaves that nobody has checked out.
 
+![The assistant: an answer with the passage of the manual that it comes from, and a booking that waits for a button](docs/images/ask.webp)
+
+Or just ask. The assistant knows who has what and what's free, and it has read the manuals. It can prepare a booking, but only you can press the button. Claude can answer, or a model on your own machine. [How often they're right](docs/assistant.md#how-often-its-right) is measured.
+
+![Reports: what was taken, what came back late, what it earned, and when it's busy](docs/images/reports.webp)
+
+Reports show what gets used and what only gathers dust. Managers also hear what will [probably come back late](docs/predictions.md), and why, while there's still time to ask.
+
 Storing all that is easy. The hard part is staying right when two people ask for the same item in the same second, when a payment arrives twice or not at all, when a phone loses its connection halfway, or when a hundred companies share one database.
 
 ## Try it
@@ -49,6 +57,12 @@ That starts what Kitroom needs. This also starts what makes it better: the live 
 
 ```bash
 docker compose --env-file full.env up --build
+```
+
+In both, a few rules play the language model, so that the assistant works without a key. This adds a real one, which runs on your own machine. It's a download of 4 GB, and without a graphics card, an answer takes a minute or two:
+
+```bash
+docker compose --env-file ai.env up --build
 ```
 
 The API has [its own pages](http://localhost:8000/api/v1/docs/), where you can try every request.
@@ -80,6 +94,7 @@ Open the web app at that address, press your name and choose "Use it on your pho
 | Cassandra hangs | A map that goes on, and a history that catches up | [Two readers](backend/tracking/consumer.py) that don't know each other |
 | A new version replaces the old one | Nothing that anyone notices | [Programs that finish first](deploy/helm/kitroom/templates/_program.tpl), and [migrations that only add](backend/tests/test_migrations.py) |
 | The server burns down | A new one from last night's backup, with one command | [Backups that get restored every week](deploy/ansible/roles/backups) to see whether they're any good |
+| A manual tells the assistant to book something | At worst, a button that nobody asked for | [Tools that only prepare](backend/assistant/tools.py), and that run as the person who asks |
 | A live connection drops | A screen that reconnects and catches up | [One hub per process](backend/live/hub.py), and a reload after every gap |
 | A script gets into the page | No tokens to steal | [Cookies that scripts can't read](web/src/proxy.ts), and a strict content policy |
 
@@ -92,6 +107,7 @@ flowchart TD
     browser(["Colleagues and customers"]) -->|pages and requests| web["Web app and shop<br/>Next.js"]
     browser <-->|live changes| live["Live server<br/>Django Channels"]
     programs([Other programs]) -->|API keys| api
+    programs -->|"MCP, if it's an AI"| live
     web -->|adds the access token| api["API<br/>Django REST Framework"]
     phone(["Phone app<br/>React Native"]) -->|"what happened,<br/>now or two days ago"| api
     phone -->|photos| s3[("S3")]
@@ -105,6 +121,7 @@ flowchart TD
     api <-->|"orders, proof,<br/>refunds, payouts"| bank(["Razorpay"])
     api -.->|searches| search[("Elasticsearch")]
     worker -->|what changed| search
+    worker <-->|questions| model(["Claude, or a model<br/>of your own"])
 ```
 
 Dotted lines are only shortcuts. If Redis is down, screens stop updating by themselves and webhooks wait in PostgreSQL, but nothing is lost. If Elasticsearch is down, PostgreSQL searches.
@@ -134,6 +151,10 @@ flowchart LR
 | [`backend/tracking`](backend/tracking) | The map: positions from Kafka, alerts, and where old ones are kept |
 | [`backend/storeroom`](backend/storeroom) | Racks, hooks, and what belongs on them |
 | [`backend/photos`](backend/photos) | Photos of an item's condition: uploads, smaller copies, clean-up |
+| [`backend/assistant`](backend/assistant) | Questions, the tools that look things up, and changes that wait for a button. The same tools for other AI programs |
+| [`backend/documents`](backend/documents) | Manuals: reading PDF and Word files, and finding the passage that answers a question |
+| [`backend/reports`](backend/reports) | What gets used, what comes back late and what earns, also as an Excel file |
+| [`backend/predictions`](backend/predictions) | Who will probably be late, and the reason |
 | [`backend/events`](backend/events) | The history of everything, and webhooks |
 | [`backend/live`](backend/live) | Tells open screens what changed |
 | [`backend/common`](backend/common) | Idempotency keys, errors, rate limits, logs, traces and health checks |
@@ -165,6 +186,7 @@ With 20 companies and 2 million check-outs, on one 2-core machine that also ran 
 | 100 people at once, typical response | 21 ms |
 | 100 people at once, 95% answered within | 75 ms |
 | Reports from trackers, through one gateway | over 12,000 a second |
+| The passage that answers a question, out of 5,000 | 52 ms |
 
 The gateway shared 4 cores with Kafka and everything else. The [load test](docs/load-test.md) has the method, the limits and how to run it yourself.
 
@@ -181,6 +203,7 @@ cd mobile && npm ci && npm test && npm run export && npm run e2e
 - **Walls between companies:** every address in the API is asked for another company's records, and has to answer "not found".
 - **In a real browser:** Chrome does what people do, on a desktop and a phone, checks that another screen follows, and looks for barriers for people with disabilities.
 - **On a phone:** the same Chrome plays a phone with a camera that sees QR codes. It takes and returns things without a connection, gets closed, and comes back. On an [emulated Android phone](mobile/e2e/android/run.sh), the real app does that too.
+- **With real language models:** when the assistant changes, three small ones answer [100 questions](backend/assistant/evaluation/questions.toml) with known answers. It counts what they looked up, whether the right name is in the answer, and whether exactly the right change was prepared.
 - **From the outside:** CI starts everything in Docker, uses it like a client would, freezes Redis, RabbitMQ and Cassandra one after the other, and does that again.
 - **While it changes:** [one test](.github/workflows/kubernetes.yml) replaces every program in a real cluster while people work, and [another one](.github/workflows/server.yml) does that on a single server, burns it down, and restores it from a backup. No request may fail.
 

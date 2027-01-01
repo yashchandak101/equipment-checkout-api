@@ -74,6 +74,33 @@ By default they stay on the server, and burn with it. So give them
 | Someone deleted something important | On the server: `sudo kitroom-restore everything`. That also undoes everything since then |
 | The server is gone | Rent a new one, change its address in `inventory.yml` and at your domain, and run `ansible-playbook restore.yml` |
 
+### Who answers questions
+
+By default, a practice model, which only knows a few kinds of sentences. For real answers, give
+`inventory.yml` one of these, and run the playbook again:
+
+| | Where your questions go | `kitroom_ai` |
+| --- | --- | --- |
+| Claude | To Anthropic | `anthropic_key` |
+| Another service that speaks OpenAI's language | To that service | `url`, `model` and `key` |
+| A model of your own, with [Ollama](https://ollama.com) | Nowhere | `url` and `model`, as below |
+
+```yaml
+kitroom_ai:
+  url: http://10.0.0.5:11434/v1
+  model: qwen3.5:4b
+  options: { reasoning_effort: none, temperature: 0, presence_penalty: 0 }
+  seconds: 600 # How long an answer may take. Without a graphics card, it needs more.
+  # So that manuals are found by what they mean, and not only by their words.
+  embeddings_url: http://10.0.0.5:11434/v1
+  embeddings_model: embeddinggemma
+```
+
+[We measured](../assistant.md#how-often-its-right) how often the small ones are right. Companies
+have to switch the assistant on, and each one may use 2 million tokens a month. In the cluster, the
+same settings are in [`values.yaml`](../../deploy/helm/kitroom/values.yaml), and the keys go into
+the secret.
+
 ## Kubernetes on AWS
 
 > **Be warned:** this part has never built anything real, because that costs money every hour. Its

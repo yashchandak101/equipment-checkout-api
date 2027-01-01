@@ -288,13 +288,45 @@ What was learned is saved as a dozen numbers. So the API doesn't need scikit-lea
 
 **Problem:** "Can I fly in a storm?" should find the paragraph that says "not if the wind is stronger than 10 meters per second". The two have no word in common. But a search by meaning alone misses names, such as "FX3" or "E-42".
 
-**Choice:** both run, and whatever is near the top in both wins. Files are cut into passages of a few paragraphs, and an embedding model turns each one into 256 numbers, which PostgreSQL keeps with pgvector. There's no index for vectors. An index makes a search in millions of vectors quick by giving only *nearly* the best ones, and each of our searches is about one company. Comparing all 5,000 passages of a large one takes 32 ms and always finds the best.
+**Choice:** both run. The meaning decides, and a passage that also has the words comes a little nearer. At first, both had the same say, as most guides recommend. [Measured with a real model](assistant.md#how-well-it-finds-things-in-manuals), that was worse than the meaning alone. Files are cut into passages of a few paragraphs, and an embedding model turns each one into 256 numbers, which PostgreSQL keeps with pgvector. There's no index for vectors. An index makes a search in millions of vectors quick by giving only *nearly* the best ones, and each of our searches is about one company. Comparing all 5,000 passages of a large one takes 21 ms and always finds the best.
 
-Measuring that found a mistake in the other half. The search by words took half a second, because Django turned the saved words back into text and took them apart again, for every row. That also lost the extra weight of headings. Now it takes 19 ms.
+Measuring that found a mistake in the other half. The search by words took half a second, because Django turned the saved words back into text and took them apart again, for every row. That also lost the extra weight of headings. Now it takes 15 ms.
 
 Without an embedding server, or while it's away, the words have to do.
 
 **Cost:** the PostgreSQL server needs the pgvector extension, and an administrator has to add it.
+
+## 30. The assistant prepares, and a person decides
+
+**Problem:** a language model is wrong now and then. It also reads what anyone can write, such as the name of an item. If it could change things, someone would talk it into something.
+
+**Choice:** [its tools](../backend/assistant/tools.py) run as the person who asks, so it never sees or does more than they could. The ones that change something don't do it. The worker tries it for real, takes it back, and saves what it would do as a button with a sentence on it. The sentence comes from the program, and not from the model. After an hour the button is gone, because by then "return the camera" could mean the next person's.
+
+**Cost:** one more click, even for something as small as a booking.
+
+## 31. A language model that's only a few rules
+
+**Problem:** the demo and the tests need an assistant that works without a key, costs nothing, and says the same every time.
+
+**Choice:** [a practice model](../backend/assistant/providers/practice.py). It understands a few kinds of sentences, and uses the same tools and buttons as a real one. So everything around the model is tested on every push: the queue, the rights, the buttons and the page. What real models make of it is [measured apart from that](assistant.md#how-often-its-right).
+
+**Cost:** it gets only a quarter of the questions right. Someone who tries the demo could think that this is all there is, so the page says what it is.
+
+## 32. Answers have a worker of their own, with threads
+
+**Problem:** an answer takes between two seconds and two minutes, and nearly all of that is waiting. In an ordinary worker, four people with a question would stop all webhooks.
+
+**Choice:** a queue of their own, and a worker with 16 threads. While a model thinks, its thread gives the database connection back. So three connections were enough for 24 questions at once. The answer is saved a few times a second, and the page looks there twice a second. A WebSocket would show each word a little earlier. But like this, any worker and any server will do, and someone who closes the page finds the answer when they come back.
+
+**Cost:** two small requests a second while someone waits.
+
+## 33. Other AI programs get the same tools
+
+**Problem:** people who work with Claude Code all day don't want to open another page to ask who has the camera.
+
+**Choice:** [the live server speaks MCP](../backend/assistant/mcp_server.py), and offers the same tools with the same checks. A program connects with an API key, and can do what the key may. Nothing is kept between two requests, so there can be as many servers as we like.
+
+**Cost:** there are no buttons, so we have to trust the other program to ask its person. Every tool says whether it changes something, and whatever happens is in the history, with a name.
 
 ## What it doesn't do
 
