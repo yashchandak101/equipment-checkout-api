@@ -56,14 +56,19 @@ export function SideNav() {
       <div className="mt-3 px-3">
         <Find />
       </div>
-      <nav aria-label="Main" className="mt-3 flex flex-col gap-0.5 px-3">
+      {/* On a low screen, the links move closer together. If that isn't enough, only they scroll,
+          so that your account stays within reach. */}
+      <nav
+        aria-label="Main"
+        className="mt-2 flex min-h-0 grow flex-col gap-0.5 overflow-y-auto px-3 py-1"
+      >
         {places.map(({ href, name, isHere }) => (
           <Link
             key={href}
             href={href}
             aria-current={isHere ? "page" : undefined}
             className={cx(
-              "rounded-md px-3 py-2",
+              "shrink-0 rounded-md px-3 py-2 [@media(max-height:800px)]:py-1.5",
               isHere ? "bg-enamel font-semibold" : "text-soft hover:bg-bench hover:text-ink",
             )}
           >
@@ -71,7 +76,7 @@ export function SideNav() {
           </Link>
         ))}
       </nav>
-      <div className="mt-auto border-t border-rule p-3">
+      <div className="border-t border-rule p-3">
         <PersonMenu />
       </div>
     </aside>
