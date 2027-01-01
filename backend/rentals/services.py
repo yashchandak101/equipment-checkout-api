@@ -517,8 +517,9 @@ def make_room(
 ) -> None:
     """Moves our own bookings to the items that were picked up, and other customers' bookings
     away from them."""
-    own = {booking.asset_id: booking.pk for booking in rental.reservations.active()}
-    if set(own) == {item.pk for item in items} and period.start == rental.starts_at:
+    own = list(rental.reservations.active().select_related("asset"))
+    is_as_booked = {booking.asset_id for booking in own} == {item.pk for item in items}
+    if is_as_booked and period.start == rental.starts_at:
         return
     moves: dict[int, int] = {}
     everything = items_of(line.product_id for line in lines)
@@ -543,7 +544,9 @@ def make_room(
                 for other in rest
             ]
             rest.append(Busy(found.items[0], entry.period, entry.booking))
-        bookings = [pk for item, pk in own.items() if item in mine]
+        # By the product, and not by looking in `mine`. The item that they booked may need a
+        # repair by now, and then it isn't in there.
+        bookings = [one.pk for one in own if one.asset.product_id == line.product_id]
         moves |= dict(zip(bookings, (item.pk for item in taken), strict=True))
     move_bookings(moves)
 

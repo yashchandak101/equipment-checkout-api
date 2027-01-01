@@ -422,6 +422,17 @@ class TestHandingOver:
         assert hand_over(second).status_code == 200
         assert CheckOut.objects.filter(returned_at=None).count() == 2
 
+    def test_another_one_if_the_booked_one_is_broken(self, shop):
+        """The booking is still on the broken item, and nobody at the counter knows that."""
+        camera = make_product(items=2)
+        rental = paid_rental(camera)
+        [booked] = tags_of(rental)
+        camera.items.filter(asset_tag=booked).update(status="MAINTENANCE")
+        other = camera.items.exclude(asset_tag=booked).get()
+        assert hand_over(rental, [other.asset_tag]).status_code == 200
+        booking = rental.reservations.get()
+        assert (booking.asset, booking.status) == (other, "FULFILLED")
+
     def test_not_the_one_that_an_employee_booked(self, shop):
         camera = make_product(items=2)
         rental = paid_rental(camera)
