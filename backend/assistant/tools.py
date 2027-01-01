@@ -141,7 +141,7 @@ class Tool[I: Input]:
     input: type[I]
     # Gives back what it found, or what it did, for the model to read.
     run: Callable[[Work, I], Any]
-    # What it's doing, for the person who's waiting.
+    # What it's doing, for the person who's waiting: "Looked at CAM-001", or "book CAM-001".
     says: Callable[[I], str]
     needs: Can | None = None
     # Only for tools that change something: what will happen, in words.
@@ -156,6 +156,13 @@ class Tool[I: Input]:
     @property
     def changes(self) -> bool:
         return self.plan is not None
+
+    def step(self, values: I, *, worked: bool) -> str:
+        """Small models like to say that they've booked something, also when they couldn't. This
+        line stands above the answer, and doesn't come from the model."""
+        if not self.changes:
+            return self.says(values)
+        return f"{'Prepared to' if worked else "Couldn't"} {self.says(values)}"
 
     @cached_property
     def schema(self) -> dict[str, Any]:
@@ -178,7 +185,8 @@ def _without_titles(schema: Any) -> Any:
 
 
 TOOLS: dict[str, Tool[Any]] = {}
-# Between the reason why something can't be done, and what may help.
+# In front of the reason why something can't be done, and between that and what may help.
+NOT_DONE = "This didn't work, and nothing has changed. "
 FACTS = " This is what we know about it: "
 
 
@@ -254,7 +262,7 @@ def use(work: Work, tool: Tool[Any], values: Any) -> Outcome:
 
 def refused(work: Work, tool: Tool[Any], values: Any, refusal: DomainError) -> Outcome:
     facts = tool.facts(work, values) if tool.facts else ""
-    return Outcome(f"{refusal}{facts}", is_error=True)
+    return Outcome(f"{NOT_DONE if tool.changes else ''}{refusal}{facts}", is_error=True)
 
 
 def as_json(found: Any) -> str:
@@ -265,15 +273,16 @@ class _NotReally(Exception):
     pass
 
 
-def rehearse(work: Work, tool: Tool[Any], values: Any) -> None:
-    """Does it for real, and takes it back. Raises a DomainError if it wouldn't work.
+def rehearse(work: Work, *steps: tuple[Tool[Any], Any]) -> None:
+    """Does all of it for real, and takes it back. Raises a DomainError if it wouldn't work.
 
     So a proposal is checked by the same rules as the change itself, and there's no second copy
     of those rules that could be wrong.
     """
     try:
         with transaction.atomic():
-            tool.run(work, values)
+            for tool, values in steps:
+                tool.run(work, values)
             raise _NotReally
     except _NotReally:
         pass

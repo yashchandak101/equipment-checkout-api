@@ -180,7 +180,7 @@ register(
         run=check_out,
         plan=plan_check_out,
         facts=facts_about,
-        says=lambda i: f"Prepared to check out {i.tag}",
+        says=lambda i: f"check out {i.tag}",
     )
 )
 register(
@@ -193,7 +193,7 @@ register(
         run=return_item,
         plan=plan_return,
         facts=facts_about,
-        says=lambda i: f"Prepared to return {i.tag}",
+        says=lambda i: f"return {i.tag}",
     )
 )
 register(
@@ -206,7 +206,7 @@ register(
         run=book,
         plan=plan_booking,
         facts=facts_for_booking,
-        says=lambda i: f"Prepared to book {i.tag}",
+        says=lambda i: f"book {i.tag}",
     )
 )
 register(
@@ -218,6 +218,6 @@ register(
         input=CancelBooking,
         run=cancel_booking,
         plan=plan_cancelling,
-        says=lambda i: "Prepared to cancel a booking",
+        says=lambda i: "cancel a booking",
     )
 )

@@ -6,6 +6,7 @@ It builds a small company with known facts, asks 77 questions, and looks at the 
 and the changes that were prepared. Nothing of it stays in the database.
 """
 
+import logging
 import time
 from argparse import ArgumentParser
 from typing import Any, NamedTuple
@@ -19,6 +20,17 @@ from assistant.evaluation.scene import Scene, set_the_scene
 from assistant.models import Conversation, Turn
 from assistant.providers import configured
 from companies.tenancy import for_all_companies
+
+
+class Calls(logging.Handler):
+    """Hears what the model asked the tools, and what they said."""
+
+    def __init__(self) -> None:
+        super().__init__(logging.DEBUG)
+        self.heard: list[str] = []
+
+    def emit(self, record: logging.LogRecord) -> None:
+        self.heard.append(record.getMessage())
 
 
 class Result(NamedTuple):
@@ -55,15 +67,24 @@ class Command(BaseCommand):
             raise SystemExit(f"Only {share:.0%} are right, and {needs:.0%} have to be.")
 
     def measure(self, scene: Scene, case: Case) -> Result:
+        calls, logger = Calls(), logging.getLogger(answering.__name__)
+        logger.addHandler(calls)
+        logger.setLevel(logging.DEBUG)
+        logger.propagate = False
         start = time.perf_counter()
-        turn = self.ask(scene, case)
+        try:
+            turn = self.ask(scene, case)
+        finally:
+            logger.removeHandler(calls)
+            logger.propagate = True
         seconds = (time.perf_counter() - start) / len(case.says)
         problems = problems_with(case, scene, turn)
         mark = "ok   " if not problems else "WRONG"
         self.stdout.write(f"{mark} {seconds:5.1f} s  {' / '.join(case.says)}")
         if problems:
             self.stdout.write(f"        {'; '.join(problems)}")
-            self.stdout.write(f"        used: {', '.join(s['says'] for s in turn.steps) or '-'}")
+            for call in calls.heard:
+                self.stdout.write(f"        used: {' '.join(call.split())[:300]}")
             self.stdout.write(f"        said: {' '.join(turn.answer.split())[:300]}")
         self.stdout.flush()
         return Result(case, not problems, seconds, turn.tokens_in + turn.tokens_out)

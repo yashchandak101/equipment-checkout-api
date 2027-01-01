@@ -159,8 +159,10 @@ class Answering:
             return AGAIN
         self.done.add(same)
         outcome = self.propose(tool, values) if tool.changes else use(self.work, tool, values)
-        step = {"tool": tool.name, "says": tool.says(values), "ok": not outcome.is_error}
+        worked = not outcome.is_error
+        step = {"tool": tool.name, "says": tool.step(values, worked=worked), "ok": worked}
         self.turn.steps = [*self.turn.steps, step]
+        logger.debug("%s(%s): %s", tool.name, values.model_dump_json(), outcome.text[:200])
         self.writer.save()
         if tool.reminder and not outcome.is_error:
             return Outcome(f"{outcome.text}\n{tool.reminder}", data=outcome.data)
@@ -170,10 +172,11 @@ class Answering:
         """Checks whether it would work, and makes a button for it."""
         assert tool.plan  # noqa: S101  (only tools that change something come here)
         try:
-            rehearse(self.work, tool, values)
+            rehearse(self.work, (tool, values))
             summary = tool.plan(self.work, values)
         except DomainError as refusal:
             return refused(self.work, tool, values, refusal)
+        self.forget_what_does_not_fit(tool, values)
         Proposal.objects.get_or_create(
             company_id=self.turn.company_id,
             turn=self.turn,
@@ -186,6 +189,19 @@ class Answering:
             f"Nothing has changed yet. There's a button now: {summary}.\nTell them this, in their"
             " language: It's ready. Press the button if that's what you want."
         )
+
+    def forget_what_does_not_fit(self, tool: Tool[Any], values: Any) -> None:
+        """A model that books the same camera twice has changed its mind, and the last one counts.
+
+        But "on Monday and on Thursday" are two bookings. So the question is whether both of them
+        could really happen, and the services know that.
+        """
+        for earlier in self.turn.proposals.filter(status=Proposal.Status.OPEN):
+            try:
+                before = prepare(self.work.access, earlier.tool, earlier.arguments)
+                rehearse(self.work, before, (tool, values))
+            except CannotUse, DomainError:
+                earlier.delete()
 
 
 def let_go_of_the_database() -> None:

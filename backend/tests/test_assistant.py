@@ -134,6 +134,7 @@ class TestWithoutARealModel:
         turn = ask(make_member(), "Book CAM-001 for tomorrow")
         assert turn["answer"] == "Someone else has this item for part of that time."
         assert turn["proposals"] == []
+        assert turn["steps"][-1] == {"says": "Couldn't book CAM-001", "ok": False}
 
     def test_an_old_button_does_nothing(self, camera):
         """It could return an item that someone else has by now."""
@@ -289,6 +290,7 @@ class TestTheTools:
         make_checkout(camera, make_member(full_name="Zoya Khan"), due_at=in_days(3))
         member, day = make_member(), in_days(1).date().isoformat()
         refusal = run(member, "book_item", tag="FX3", start=day, end=day)
+        assert refusal.startswith("This didn't work, and nothing has changed. Someone else has")
         assert "This is what we know about it" in refusal
         assert '"who_has_it":"Zoya Khan"' in refusal
         now = timezone.now().isoformat()
@@ -318,7 +320,7 @@ class TestTheTools:
         until = in_days(1).isoformat()
         given = {"tag": "FX3", "person": "Zoya", "until": until}
         tool, values = prepare(manager, "check_out_item", given)
-        rehearse(Work(manager), tool, values)
+        rehearse(Work(manager), (tool, values))
         assert (values.tag, values.person) == ("CAM-001", zoya.employee_code)
 
     def test_a_rehearsal_leaves_nothing_behind(self, camera):
@@ -326,12 +328,12 @@ class TestTheTools:
         tool, values = prepare(
             work.access, "check_out_item", {"tag": "CAM-001", "until": in_days(1).isoformat()}
         )
-        rehearse(work, tool, values)
+        rehearse(work, (tool, values))
         assert not CheckOut.objects.exists()
         assert Asset.objects.get().status == "AVAILABLE"
         make_checkout(camera, make_member())
         with pytest.raises(AssetUnavailable):
-            rehearse(work, tool, values)
+            rehearse(work, (tool, values))
 
     def test_descriptions_are_short_enough(self):
         """They're sent with every question, and someone pays for that."""
@@ -425,6 +427,22 @@ class TestWithAModel:
             turn = ask(make_member(), "Is the FX3 free?")
         assert asked[-1]["body"]["messages"][-1]["content"].startswith("You've just done that.")
         assert (turn["answer"], len(turn["steps"])) == ("It's free.", 1)
+
+    def test_the_last_one_counts_when_it_changes_its_mind(self, local, camera):
+        """But two bookings for two days are two buttons."""
+        first, second, third = (
+            calls("book_item", tag="CAM-001", start=start, end=end)
+            for start, end in [
+                ("tomorrow", "tomorrow"),
+                ("day after tomorrow 9:00", "day after tomorrow 10:00"),
+                ("day after tomorrow 9:30", "day after tomorrow 12:00"),
+            ]
+        )
+        with model_server(first, second, third, says("It's ready.")) as (url, _):
+            local(url)
+            turn = ask(make_member(), "I need the FX3 tomorrow, and the day after until noon")
+        hours = [proposal["summary"][-14:] for proposal in turn["proposals"]]
+        assert hours == ["09:00 to 18:00", "09:30 to 12:00"]
 
     def test_it_cannot_talk_forever(self, local):
         """Small models do. This one is stopped, and the person gets what there is."""

@@ -12,7 +12,7 @@ from typing import Any
 
 from common.breaker import CircuitBreaker
 
-from ..tools import FACTS
+from ..tools import FACTS, NOT_DONE
 from . import Call, Message, Question, Reply, Request, Results
 
 breaker = CircuitBreaker("practice", pause_seconds=0)
@@ -72,7 +72,8 @@ def this_turn(messages: Sequence[Message]) -> tuple[str, dict[str, Any]]:
             case Results(of):
                 for call, outcome in of:
                     if outcome.is_error:
-                        found[call.name] = {"error": outcome.text.partition(FACTS)[0]}
+                        reason = outcome.text.removeprefix(NOT_DONE).partition(FACTS)[0]
+                        found[call.name] = {"error": reason}
                     else:
                         found[call.name] = outcome.data or {"text": outcome.text}
     return question, found
