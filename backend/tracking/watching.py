@@ -99,6 +99,7 @@ def _judge(fixes: Sequence[Fix]) -> None:
         [fix.tracker_id for fix in fixes]
     )
     rules = rules_of({fix.company_id for fix in fixes})
+    open_alerts = open_alerts_of(trackers)
     changed, news = [], []
     for fix in fixes:
         tracker = trackers[fix.tracker_id]
@@ -116,11 +117,23 @@ def _judge(fixes: Sequence[Fix]) -> None:
             known.taken, known.too_far = verdict.strikes.taken, verdict.strikes.too_far
             known.low_battery = verdict.strikes.battery
             changed.append(known)
+        is_open = open_alerts[tracker.pk]
         # It reported, so it isn't silent.
-        news += end_alerts(tracker, verdict.ends | {Worry.SILENT})
-        news += start_alerts(tracker, verdict.starts, fix.lat, fix.lon)
+        if over := is_open & (verdict.ends | {Worry.SILENT}):
+            news += end_alerts(tracker, over)
+        if starts := verdict.starts - is_open:
+            news += start_alerts(tracker, starts, fix.lat, fix.lon)
     Whereabouts.objects.bulk_update(changed, ["taken", "too_far", "low_battery"])
     record(news)
+
+
+def open_alerts_of(tracker_ids: Iterable[int]) -> defaultdict[int, set[Worry]]:
+    """One question for all of them. Nearly all trackers have none, so nothing else is asked."""
+    known = Alert.objects.filter(tracker_id__in=list(tracker_ids), ended_at=None)
+    found: defaultdict[int, set[Worry]] = defaultdict(set)
+    for tracker_id, kind in known.values_list("tracker_id", "kind"):
+        found[tracker_id].add(Worry(kind))
+    return found
 
 
 def rules_of(company_ids: Iterable[int]) -> dict[int, Rules]:

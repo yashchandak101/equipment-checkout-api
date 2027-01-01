@@ -11,6 +11,7 @@ import pytest
 from confluent_kafka import Consumer, TopicPartition
 from django.core.management import CommandError, call_command
 from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from companies.erase import erase_company
@@ -109,6 +110,15 @@ class TestPins:
             watch(fixes)
         assert Whereabouts.objects.get().taken == 1
         assert open_alerts() == set()
+
+    def test_many_trackers_cost_as_many_queries_as_one(self, base, django_assert_num_queries):
+        """Or the map falls behind as soon as there are a few thousand of them."""
+        trackers = [add_tracker(make_asset())[0] for _ in range(20)]
+        watch([fix(tracker, INDORE, ago=5) for tracker in trackers])
+        with CaptureQueriesContext(connection) as one:
+            watch([fix(trackers[0], INDORE, ago=4)])
+        with django_assert_num_queries(len(one)):
+            watch([fix(tracker, INDORE) for tracker in trackers])
 
     def test_open_maps_hear_it_once_a_second_at_most(self, tracker, monkeypatch):
         told = []

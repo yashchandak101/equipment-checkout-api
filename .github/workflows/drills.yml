@@ -1,14 +1,16 @@
 name: Drills
 
 # Breaks things on purpose, and looks how much one machine can take. It takes an hour, so it only
-# runs when the drills themselves have changed. What came out is in docs/operations/drills.md and
-# docs/load-test.md.
+# runs when the drills or what they measure have changed. What came out is in
+# docs/operations/drills.md and docs/load-test.md.
 on:
   push:
     branches: [main, platform]
     paths:
       - deploy/drills/**
       - gateway/examples/**
+      - backend/tracking/consumer.py
+      - backend/tracking/watching.py
       - .github/workflows/drills.yml
   workflow_dispatch:
 
