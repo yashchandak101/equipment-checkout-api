@@ -16,13 +16,11 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   answers:
     name: Answers from ${{ matrix.model }}
+    # One that's nearly done isn't thrown away. The next one waits for it.
+    concurrency: ${{ github.workflow }}-${{ matrix.model }}-${{ github.ref }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     strategy:

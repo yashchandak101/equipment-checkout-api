@@ -2,6 +2,7 @@
 
 import json
 from collections.abc import Callable
+from contextlib import closing
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -13,6 +14,8 @@ from . import Call, ProviderError, Question, Reply, Request, Results
 from .stream import events
 
 breaker = CircuitBreaker("openai-compatible", pause_seconds=30)
+# In characters. A good answer has about 300. But small models sometimes repeat themselves forever.
+LONGEST = 6000
 
 
 class OpenAICompatible:
@@ -28,19 +31,26 @@ class OpenAICompatible:
         is_complete = False
         headers = {"Authorization": f"Bearer {settings.LLM_KEY}"} if settings.LLM_KEY else {}
         url = f"{settings.LLM_URL}/chat/completions"
-        for event in events(url, headers, self.body(request), request.deadline):
-            if problem := event.get("error"):
-                raise ProviderError(str(problem)[:300])
-            # The last one has no choices, only how many tokens it was.
-            usage = event.get("usage") or usage
-            for choice in event.get("choices", []):
-                delta = choice.get("delta") or {}
-                if delta.get("content"):
-                    text += delta["content"]
-                    on_text(text)
-                for piece in delta.get("tool_calls") or []:
-                    add_piece(pieces, piece)
-                is_complete = is_complete or bool(choice.get("finish_reason"))
+        # Closing it also tells the server to stop.
+        with closing(events(url, headers, self.body(request), request.deadline)) as stream:
+            for event in stream:
+                if problem := event.get("error"):
+                    raise ProviderError(str(problem)[:300])
+                # The last one has no choices, only how many tokens it was.
+                usage = event.get("usage") or usage
+                for choice in event.get("choices", []):
+                    delta = choice.get("delta") or {}
+                    if delta.get("content"):
+                        text += delta["content"]
+                        on_text(text)
+                    for piece in delta.get("tool_calls") or []:
+                        add_piece(pieces, piece)
+                    is_complete = is_complete or bool(choice.get("finish_reason"))
+                if len(text) > LONGEST:
+                    short = f"{text[:LONGEST].rsplit(None, 1)[0]} …"
+                    return Reply(short, tokens_out=len(text) // 4, provider=self.name)
+                if sum(len(piece["arguments"]) for piece in pieces.values()) > LONGEST:
+                    raise ProviderError("it doesn't stop")
         if not is_complete:
             raise ProviderError("the answer broke off")
         return Reply(

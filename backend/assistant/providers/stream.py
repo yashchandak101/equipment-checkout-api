@@ -2,7 +2,7 @@
 
 import json
 import time
-from collections.abc import Iterator
+from collections.abc import Generator
 from typing import Any
 
 import urllib3
@@ -15,7 +15,7 @@ http = urllib3.PoolManager(maxsize=16)
 
 def events(
     url: str, headers: dict[str, str], body: dict[str, Any], deadline: float
-) -> Iterator[dict[str, Any]]:
+) -> Generator[dict[str, Any]]:
     """What arrives, as soon as it does."""
     left = deadline - time.monotonic()
     if left <= 0:

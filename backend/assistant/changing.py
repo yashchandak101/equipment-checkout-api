@@ -9,7 +9,7 @@ from core.exceptions import NotAllowed, NotFound
 from core.models import Asset, CheckOut, Employee, Reservation
 
 from .looking import PERSON, HasTag, facts_about, holder_for, item_with, person_called
-from .tools import End, Input, Start, Tool, Work, register
+from .tools import FACTS, End, Input, Start, Tool, Work, register
 
 
 class CheckOutItem(HasTag):
@@ -110,6 +110,17 @@ class BookItem(HasTag):
     person: str = PERSON
 
 
+def facts_for_booking(work: Work, wanted: BookItem) -> str:
+    """Small models also book when someone takes something right now, and then they're stuck."""
+    start = work.moment(wanted.start)
+    if start > work.now:
+        return facts_about(work, wanted)
+    return (
+        f"{FACTS}it's {work.text(work.now)}, and you said {work.text(start)}. If they take it right"
+        " away, use check_out_item. If they want it on another day, say that day."
+    )
+
+
 def plan_booking(work: Work, wanted: BookItem) -> str:
     item, person = settle(work, wanted)
     period = work.period(work.moment(wanted.start), work.moment(wanted.end))
@@ -194,7 +205,7 @@ register(
         input=BookItem,
         run=book,
         plan=plan_booking,
-        facts=facts_about,
+        facts=facts_for_booking,
         says=lambda i: f"Prepared to book {i.tag}",
     )
 )

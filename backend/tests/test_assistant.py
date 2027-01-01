@@ -264,6 +264,9 @@ class TestTheTools:
         refusal = run(member, "book_item", tag="FX3", start=day, end=day)
         assert "This is what we know about it" in refusal
         assert '"who_has_it":"Zoya Khan"' in refusal
+        now = timezone.now().isoformat()
+        refusal = run(member, "book_item", tag="FX3", start=now, end=in_days(1).isoformat())
+        assert "use check_out_item" in refusal
         nothing_free = run(member, "find_items", words="fx3", only_free=True)
         assert nothing_free["items"] == []
         assert nothing_free["not_free"][0]["who_has_it"] == "Zoya Khan"
@@ -393,6 +396,15 @@ class TestWithAModel:
             turn = ask(make_member(), "Is the FX3 free?")
         assert asked[-1]["body"]["messages"][-1]["content"].startswith("You've just done that.")
         assert (turn["answer"], len(turn["steps"])) == ("It's free.", 1)
+
+    def test_it_cannot_talk_forever(self, local):
+        """Small models do. This one is stopped, and the person gets what there is."""
+        with model_server(says(*["again and "] * 2000)) as (url, _):
+            local(url)
+            turn = ask(make_member(), "Tell me everything about the FX3")
+        assert turn["status"] == "DONE"
+        assert turn["answer"].endswith("again and again …")
+        assert len(turn["answer"]) <= openai.LONGEST + 2
 
     def test_it_is_reminded_to_name_the_passage(self, local):
         answers = [calls("search_manuals", question="wind"), says("10 [1].")]
