@@ -45,13 +45,22 @@ export function PhotoField({ label = "Photos", hint, files, onChange }: Props) {
   );
 }
 
-function Preview({ file, onRemove }: { file: File; onRemove: () => void }) {
+/** An address for a picture that's still only on this computer. */
+export function useFileAddress(file: File | null): string | undefined {
   const [address, setAddress] = useState<string>();
   useEffect(() => {
+    if (!file) {
+      return;
+    }
     const made = URL.createObjectURL(file);
     setAddress(made);
     return () => URL.revokeObjectURL(made);
   }, [file]);
+  return address;
+}
+
+function Preview({ file, onRemove }: { file: File; onRemove: () => void }) {
+  const address = useFileAddress(file);
   return (
     <span className="relative">
       {address && (

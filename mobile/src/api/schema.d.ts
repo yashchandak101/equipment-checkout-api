@@ -2204,6 +2204,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/shop-photos/{photo}/{size}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Leads to the file, which has a new address every time. */
+        get: operations["shop_photos_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/shop/": {
         parameters: {
             query?: never;
@@ -3009,6 +3026,7 @@ export interface components {
             name: string;
             /** @description What comes with it. */
             parts: string[];
+            readonly photos: components["schemas"]["ShopPhoto"][];
             /** @description For one, on the chosen days. */
             rent: number | null;
             /** @description The tag of the item, if you searched for one. */
@@ -3950,6 +3968,7 @@ export interface components {
             name: string;
             /** @description What comes with it. */
             parts: string[];
+            readonly photos: components["schemas"]["ShopPhoto"][];
             /** @description For one, on the chosen days. */
             rent: number | null;
             shape: components["schemas"]["Shape"];
@@ -4347,6 +4366,8 @@ export interface components {
             name?: string;
             /** @description What belongs to each item and can get lost, such as a battery. */
             parts?: string[];
+            /** @description All of its photos, in this order. Customers see the first one in the list. Without this field, the photos stay as they are. */
+            photo_ids?: string[];
             /**
              * Format: int64
              * @description For seven days. Leave it out for no discount.
@@ -4586,9 +4607,10 @@ export interface components {
          * @description * `TAKEN` - When it was taken
          *     * `RETURNED` - When it came back
          *     * `ID` - A customer's ID
+         *     * `SHOP` - What customers see
          * @enum {string}
          */
-        PhotoMoment: "TAKEN" | "RETURNED" | "ID";
+        PhotoMoment: "TAKEN" | "RETURNED" | "ID" | "SHOP";
         /**
          * @description * `WAITING` - Not ready yet
          *     * `READY` - Ready
@@ -4719,6 +4741,7 @@ export interface components {
             name: string;
             /** @description What belongs to each item and can get lost, such as a battery. */
             parts: string[];
+            readonly photos: components["schemas"]["ShopPhoto"][];
             readonly slug: string;
             /**
              * Format: int64
@@ -4776,6 +4799,8 @@ export interface components {
             name: string;
             /** @description What belongs to each item and can get lost, such as a battery. */
             parts?: string[];
+            /** @description All of its photos, in this order. Customers see the first one in the list. Without this field, the photos stay as they are. */
+            photo_ids?: string[];
             /**
              * Format: int64
              * @description For seven days. Leave it out for no discount.
@@ -5350,6 +5375,20 @@ export interface components {
             timezone: string;
             /** @description Opens a chat with the shop. */
             readonly whatsapp: string | null;
+        };
+        /** @description The addresses always stay the same. Put the address of your server in front of them. */
+        ShopPhoto: {
+            readonly height: number | null;
+            /** Format: uuid */
+            readonly id: string;
+            /** @description 1600 pixels. */
+            readonly large_url: string;
+            /** @description 800 pixels. */
+            readonly medium_url: string;
+            /** @description 320 pixels on its longest side. */
+            readonly small_url: string;
+            readonly status: components["schemas"]["PhotoStatus"];
+            readonly width: number | null;
         };
         /** @description The name and the address are the ones from that day. */
         ShopThen: {
@@ -9845,6 +9884,36 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SearchAnswer"];
+                };
+            };
+        };
+    };
+    shop_photos_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                photo: string;
+                size: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            302: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A rule refused this. `code` says which one. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
         };

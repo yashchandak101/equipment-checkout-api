@@ -6,6 +6,7 @@ import { api } from "@/api/browser";
 import { ApiError, messageOf, unwrap } from "@/api/problem";
 import { queries, type Schemas } from "@/api/queries";
 import { useChange } from "@/components/actions/use-change";
+import { useUploads } from "@/components/actions/use-uploads";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogButtons } from "@/components/ui/dialog";
 import { Checkbox, Field, FormError, Input, Select, TextArea } from "@/components/ui/field";
@@ -13,6 +14,7 @@ import { linesOf } from "@/lib/lists";
 import { toField, toPaise } from "@/lib/money";
 import { RATES, USUAL_RATE } from "@/lib/shelf";
 import { type Inside, KitEditor, useAlone } from "./kit-editor";
+import { type Picture, ShopPhotosField } from "./shop-photos-field";
 
 type Product = Schemas["Product"];
 type Rate = (typeof RATES)[number]["percent"];
@@ -45,14 +47,21 @@ function ProductForm({ product, isKit, onClose }: FormProps) {
   const [wrong, setWrong] = useState<Record<string, string>>({});
   const [contents, setContents] = useState<Inside[]>(product?.contents ?? []);
   const [rate, setRate] = useState<number | null>(product?.gst_percent ?? null);
+  const [pictures, setPictures] = useState<Picture[]>(product?.photos ?? []);
+  const upload = useUploads();
   const alone = useAlone(contents);
   const save = useChange({
-    run: (body: Schemas["ProductRequest"]) =>
-      unwrap(
+    run: async (details: Schemas["ProductRequest"]) => {
+      const photo_ids = await Promise.all(
+        pictures.map((one) => (one instanceof File ? upload(one) : one.id)),
+      );
+      const body = { ...details, photo_ids };
+      return unwrap(
         product
           ? api.PATCH("/api/v1/products/{id}/", { params: { path: { id: product.id } }, body })
           : api.POST("/api/v1/products/", { body }),
-      ),
+      );
+    },
     success: ({ name }) => (product ? `Changed ${name}.` : `Added ${name}.`),
     onDone: onClose,
   });
@@ -225,6 +234,7 @@ function ProductForm({ product, isKit, onClose }: FormProps) {
           </Select>
         )}
       </Field>
+      <ShopPhotosField pictures={pictures} onChange={setPictures} />
       <Field label="Description" hint="What it's good for.">
         {(control) => (
           <TextArea

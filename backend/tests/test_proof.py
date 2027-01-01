@@ -353,7 +353,9 @@ class TestTheId:
         [shown] = api(manager).get(f"/api/v1/customers/{customer}/id-photos/").json()
 
         assert parse_qs(urlsplit(shown["url"]).query)["X-Amz-Expires"] == ["300"]
-        assert Image.open(BytesIO(urllib3.request("GET", shown["url"]).data)).format == "WEBP"
+        file = urllib3.request("GET", shown["url"])
+        assert Image.open(BytesIO(file.data)).format == "WEBP"
+        assert file.headers["Cache-Control"] == "no-store", "it mustn't stay on the computer"
         looked = Event.objects.get(type="customer.id_looked_at")
         assert (looked.actor, looked.data["customer_name"]) == (manager, "Ravi Patidar")
         assert "4821" not in str(list(Event.objects.values_list("data", flat=True)))

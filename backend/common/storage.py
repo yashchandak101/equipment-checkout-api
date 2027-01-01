@@ -77,9 +77,14 @@ def read(key: str) -> bytes | None:
     return found["Body"].read()
 
 
-def write(key: str, content: bytes, content_type: str) -> None:
+def write(key: str, content: bytes, content_type: str, *, keep: str = "no-store") -> None:
+    """`keep` tells browsers for how long they may remember it. Usually, not at all."""
     ours().put_object(
-        Bucket=settings.PHOTOS_BUCKET, Key=key, Body=content, ContentType=content_type
+        Bucket=settings.PHOTOS_BUCKET,
+        Key=key,
+        Body=content,
+        ContentType=content_type,
+        CacheControl=keep,
     )
 
 

@@ -7,7 +7,7 @@ Each one gives the problem, the choice and what it costs.
 - **Many companies:** [one database, two walls](#8-many-companies-share-one-database-behind-two-walls), [API keys](#9-an-api-key-never-allows-more-than-its-maker)
 - **The web app:** [tokens stay on the server](#10-the-browser-never-holds-a-token), [live screens](#11-live-messages-only-say-that-something-changed), [signing out everywhere](#41-signing-out-everywhere-is-a-number)
 - **The phone:** [offline first](#12-a-phone-does-things-first-and-tells-the-server-later), [photos](#13-photos-never-pass-through-the-api)
-- **Renting:** [identical items](#14-customers-rent-a-camera-not-camera-3), [the books](#15-every-rupee-is-written-down-twice), [payments](#16-there-are-three-ways-to-hear-about-a-payment), [links](#17-customers-get-a-link-not-an-account), [kits](#36-a-kit-is-a-recipe-and-not-a-box)
+- **Renting:** [photos](#42-a-photo-has-an-address-that-stays-the-same), [identical items](#14-customers-rent-a-camera-not-camera-3), [the books](#15-every-rupee-is-written-down-twice), [payments](#16-there-are-three-ways-to-hear-about-a-payment), [links](#17-customers-get-a-link-not-an-account), [kits](#36-a-kit-is-a-recipe-and-not-a-box)
 - **At the counter:** [signatures](#34-nobody-signs-what-they-couldnt-read), [IDs](#35-four-characters-of-an-id-are-enough), [WhatsApp](#37-whatsapp-opens-with-the-text-and-a-person-sends-it), [tax](#38-the-tax-belongs-to-the-bill-and-not-to-the-item), [the accountant](#39-the-accountants-file-comes-from-what-cant-change), [the cash box](#40-what-is-missing-gets-an-entry-of-its-own)
 - **Searching:** [an index that can't leak](#18-the-search-engine-only-knows-the-order)
 - **Tracking:** [the gateway](#19-the-gateway-has-no-database), [two readers](#20-the-map-and-the-history-read-on-their-own), [old positions](#21-old-positions-are-kept-where-theyre-cheap)
@@ -402,6 +402,14 @@ The hard part is money that comes before the invoice. GST on a service is due in
 The second step is the usual code from an app. Ten wrong ones close the door for everyone, also for someone who guesses from a thousand addresses. Each code works once.
 
 **Cost:** someone who loses their phone and the ten recovery codes needs [a person with access to the server](operations/deploy.md#someone-cant-sign-in-any-more).
+
+## 42. A photo has an address that stays the same
+
+**Problem:** every file in the storage has a signed address, which is a new one every time and stops working after an hour. That's right for a scratch on a lens. In a shop, it means that a phone loads the same twenty photos again on every page, and that a link to a camera, sent to a friend, shows no picture tomorrow.
+
+**Choice:** a product's photo has [an address of its own](../backend/rentals/shop_views.py), which never changes and only leads on to the file. Browsers may remember for half an hour where it led. So the API answers with a few bytes, the storage sends the picture, and a page that someone has seen before loads nothing. Only photos that the shop wants to show have such an address. Nobody can ask for an ID that way.
+
+**Cost:** one more request for every photo that a browser sees for the first time.
 
 ## What it doesn't do
 

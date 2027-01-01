@@ -13,7 +13,7 @@ MOST = 200
 
 def products_with_contents() -> QuerySet[Product]:
     return Product.objects.select_related("category").prefetch_related(
-        "contents__product__category"
+        "contents__product__category", "photos"
     )
 
 

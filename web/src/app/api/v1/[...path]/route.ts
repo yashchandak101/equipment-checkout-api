@@ -13,6 +13,14 @@ const PASSED_ON = [
   "x-forwarded-proto",
 ];
 
+const PASSED_BACK = [
+  "content-type",
+  "content-disposition",
+  "location",
+  "retry-after",
+  "x-request-id",
+];
+
 /**
  * Passes the browser's requests on to the API with the access token from its cookie. Bodies are
  * streamed both ways, so a large file never sits in this server's memory.
@@ -52,11 +60,16 @@ async function pass(request: NextRequest): Promise<Response> {
   }
 
   const passedBack = new Headers({ "Cache-Control": "no-store" });
-  for (const name of ["content-type", "content-disposition", "retry-after", "x-request-id"]) {
+  for (const name of PASSED_BACK) {
     const value = answer.headers.get(name);
     if (value) {
       passedBack.set(name, value);
     }
+  }
+  // Only for what everyone may see, such as the photos in a shop.
+  const keep = answer.headers.get("cache-control");
+  if (keep?.startsWith("public")) {
+    passedBack.set("Cache-Control", keep);
   }
   return new Response(answer.body, { status: answer.status, headers: passedBack });
 }

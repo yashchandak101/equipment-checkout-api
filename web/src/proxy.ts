@@ -64,8 +64,14 @@ const FOR_CUSTOMERS = ["/shop/", "/rental/", "/practice-bank/"];
 const isPublic = (pathname: string) =>
   PUBLIC.has(pathname.replace(/(.)\/$/, "$1")) || startsWithOne(pathname, FOR_CUSTOMERS);
 
-const isPublicApi = (pathname: string) =>
-  startsWithOne(pathname, ["/api/v1/shops/", "/api/v1/rental-links/", "/api/v1/practice-bank/"]);
+const API_FOR_CUSTOMERS = [
+  "/api/v1/shops/",
+  "/api/v1/shop-photos/",
+  "/api/v1/rental-links/",
+  "/api/v1/practice-bank/",
+];
+
+const isPublicApi = (pathname: string) => startsWithOne(pathname, API_FOR_CUSTOMERS);
 
 const startsWithOne = (pathname: string, starts: string[]) =>
   starts.some((start) => pathname.startsWith(start));

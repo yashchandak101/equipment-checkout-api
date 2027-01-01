@@ -444,6 +444,8 @@ REST_FRAMEWORK = {
         "invite": "30/hour",
         "photo": "60/minute",
         "shop": "600/minute",
+        # One page of a shop shows dozens.
+        "shop-photo": "6000/minute",
         "rent": f"{os.environ.get('RENTALS_PER_HOUR', '20')}/hour",
         "demo": f"{os.environ.get('DEMOS_PER_HOUR', '5')}/hour",
         "ask": f"{os.environ.get('QUESTIONS_PER_HOUR', '60')}/hour",

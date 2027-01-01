@@ -7,8 +7,10 @@ import { loadShop, missing } from "@/api/shop";
 import { DaysForm } from "@/components/shop/days-form";
 import { FreeDays } from "@/components/shop/free-days";
 import { Quantity } from "@/components/shop/quantity";
+import { PhotoRow } from "@/components/shop/shop-photos";
 import { KitPegs, StockPegs } from "@/components/shop/stock-pegs";
 import { countDays, daysText, isDay } from "@/lib/days";
+import { env } from "@/lib/env";
 import { countOf, oneByOne } from "@/lib/kits";
 import { listText } from "@/lib/lists";
 import { rupees } from "@/lib/money";
@@ -30,10 +32,12 @@ const load = cache(async (shop: string, product: string) =>
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { shop, product } = await params;
   const { offer } = await load(shop, product);
-  return {
-    title: `Rent a ${offer.name}`,
-    description: offer.description || `${offer.name} for ${rupees(offer.daily_price)} a day.`,
-  };
+  const title = `Rent a ${offer.name}`;
+  const description = offer.description || `${offer.name} for ${rupees(offer.daily_price)} a day.`;
+  const [photo] = offer.photos;
+  // That's what a link looks like when someone sends it to a friend.
+  const images = photo ? [`${env.webUrl}${photo.large_url}`] : [];
+  return { title, description, openGraph: { title, description, type: "website", images } };
 }
 
 export default async function Page({ params, searchParams }: Props) {
@@ -52,7 +56,9 @@ export default async function Page({ params, searchParams }: Props) {
       <div className="pegboard">
         <div className="mx-auto max-w-6xl px-4 py-10 sm:px-8">
           <h1 className="title mb-8 text-3xl sm:text-5xl">{offer.name}</h1>
-          {isKit ? (
+          {offer.photos.length > 0 ? (
+            <PhotoRow photos={offer.photos} name={offer.name} isFree={(free ?? offer.total) > 0} />
+          ) : isKit ? (
             <KitPegs
               contents={offer.contents}
               isFree={(free ?? offer.total) > 0}

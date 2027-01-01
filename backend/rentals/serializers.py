@@ -16,7 +16,7 @@ from core.shapes import Shape
 from money.models import BY_HAND_CHOICES, Invoice, Payment, Refund
 from money.services import provider_for
 from photos.models import Photo
-from photos.serializers import PhotoIds
+from photos.serializers import PhotoIds, ShopPhotoSerializer
 
 from .messages import to_the_shop
 from .models import (
@@ -141,11 +141,17 @@ class OfferSerializer(serializers.Serializer):
     contents = KitContentSerializer(
         source="product.contents.all", many=True, help_text="Only kits have some."
     )
+    photos = serializers.SerializerMethodField()
     total = serializers.IntegerField(help_text="How many there are.")
     free = serializers.IntegerField(
         allow_null=True, help_text="How many are free on all of the chosen days."
     )
     rent = serializers.IntegerField(allow_null=True, help_text="For one, on the chosen days.")
+
+    @extend_schema_field(ShopPhotoSerializer(many=True))
+    def get_photos(self, offer: Offer) -> Any:
+        ready = [one for one in offer.product.photos.all() if one.status == Photo.Status.READY]
+        return ShopPhotoSerializer(ready, many=True).data
 
 
 class CounterOfferSerializer(OfferSerializer):
@@ -594,6 +600,12 @@ class ProductSerializer(serializers.ModelSerializer):
         help_text="Makes it a kit: something that you put together from other products when"
         " someone rents it. Without any contents, it's a normal product.",
     )
+    photos = ShopPhotoSerializer(many=True, read_only=True)
+    photo_ids = PhotoIds(
+        write_only=True,
+        help_text="All of its photos, in this order. Customers see the first one in the list."
+        " Without this field, the photos stay as they are.",
+    )
 
     class Meta:
         model = Product
@@ -612,6 +624,8 @@ class ProductSerializer(serializers.ModelSerializer):
             "is_published",
             "items",
             "contents",
+            "photos",
+            "photo_ids",
         ]
         read_only_fields = ["slug"]
 

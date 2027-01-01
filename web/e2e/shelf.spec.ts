@@ -1,3 +1,4 @@
+import { ONE_RED_DOT } from "./pictures";
 import { expect, test } from "./session";
 
 function day(daysAhead: number): string {
@@ -64,4 +65,32 @@ test("nobody comes on a day when the shop is closed", async ({ demo: page }) => 
   await expect(page.getByRole("heading", { name: /^Free/ })).toBeVisible();
   await page.getByRole("link", { name: "Field recorder" }).click();
   await expect(page.getByRole("cell", { name: /closed$/ })).toHaveCount(1);
+});
+
+test("customers see a photo of what they rent", async ({ demo: page, browser }) => {
+  await page.goto("/shop");
+  const row = page.getByRole("row", { name: /Field recorder/ }).first();
+  await row.getByRole("button", { name: "Change Field recorder" }).click();
+  const dialog = page.getByRole("dialog", { name: "Change Field recorder" });
+  const file = { mimeType: "image/png", buffer: Buffer.from(ONE_RED_DOT, "base64") };
+  await dialog.getByLabel("Add photos").setInputFiles([
+    { name: "front.png", ...file },
+    { name: "back.png", ...file },
+  ]);
+  await dialog.getByRole("button", { name: "Put photo 2 first" }).click();
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Changed Field recorder.")).toBeVisible();
+  await expect(row.locator("img")).toBeVisible({ timeout: 15_000 });
+
+  const shop = await page.getByRole("link", { name: "Visit the shop" }).getAttribute("href");
+  // Customers aren't signed in, and the photo is there for them too.
+  const customer = await (await browser.newContext()).newPage();
+  await customer.goto(`${shop}?q=field+recorder`);
+  const card = customer.getByRole("img", { name: "Field recorder" });
+  await expect(card).toBeVisible();
+  const width = () => card.evaluate((image: HTMLImageElement) => image.naturalWidth);
+  await expect.poll(width).toBeGreaterThan(0);
+  await customer.getByRole("link", { name: "Field recorder" }).click();
+  const photos = customer.getByRole("list", { name: "Photos of Field recorder" });
+  await expect(photos.getByRole("img")).toHaveCount(2);
 });

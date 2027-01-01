@@ -24,6 +24,7 @@ from common.views import CompanyScoped, valid
 from companies.access import access_of, requires
 from companies.roles import Can
 from money.models import Refund
+from photos.services import show
 
 from . import agreements, identity, messages, services, shelf
 from .calendar import totals_of
@@ -87,7 +88,7 @@ class ProductViewSet(
     viewsets.GenericViewSet[Product],
 ):
     queryset = Product.objects.select_related("category").prefetch_related(
-        "items", "contents__product"
+        "items", "contents__product", "photos"
     )
     serializer_class = ProductSerializer
     permission_classes = [requires(Can.MANAGE_RENTALS)]
@@ -133,7 +134,10 @@ class ProductViewSet(
     @transaction.atomic
     def save(self, serializer: BaseSerializer[Product]) -> None:
         contents = serializer.validated_data.pop("contents", None)
+        photo_ids = serializer.validated_data.pop("photo_ids", None)
         product = serializer.save()
+        if photo_ids is not None:
+            show(product, photo_ids, access_of(self.request).person)
         if contents is not None:
             wanted = {one["product"]["slug"]: one["quantity"] for one in contents}
             services.set_contents(product, wanted)

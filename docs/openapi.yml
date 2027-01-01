@@ -4417,6 +4417,35 @@ paths:
               schema:
                 $ref: '#/components/schemas/Shop'
           description: ''
+  /api/v1/shop-photos/{photo}/{size}/:
+    get:
+      operationId: shop_photos_retrieve
+      description: Leads to the file, which has a new address every time.
+      parameters:
+      - in: path
+        name: photo
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: size
+        schema:
+          type: string
+        required: true
+      tags:
+      - shop-photos
+      security:
+      - {}
+      responses:
+        '302':
+          description: No response body
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A rule refused this. `code` says which one.
   /api/v1/shops/{shop}/:
     get:
       operationId: shops_retrieve
@@ -6288,6 +6317,11 @@ components:
           items:
             $ref: '#/components/schemas/KitContent'
           description: Only kits have some.
+        photos:
+          type: array
+          items:
+            $ref: '#/components/schemas/ShopPhoto'
+          readOnly: true
         total:
           type: integer
           description: How many there are.
@@ -6313,6 +6347,7 @@ components:
       - free
       - name
       - parts
+      - photos
       - rent
       - scanned
       - shape
@@ -8403,6 +8438,11 @@ components:
           items:
             $ref: '#/components/schemas/KitContent'
           description: Only kits have some.
+        photos:
+          type: array
+          items:
+            $ref: '#/components/schemas/ShopPhoto'
+          readOnly: true
         total:
           type: integer
           description: How many there are.
@@ -8423,6 +8463,7 @@ components:
       - free
       - name
       - parts
+      - photos
       - rent
       - shape
       - slug
@@ -9174,6 +9215,15 @@ components:
             $ref: '#/components/schemas/InKitRequest'
           description: 'Makes it a kit: something that you put together from other
             products when someone rents it. Without any contents, it''s a normal product.'
+        photo_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+          writeOnly: true
+          description: All of its photos, in this order. Customers see the first one
+            in the list. Without this field, the photos stay as they are.
+          maxItems: 5
     PatchedRackRequest:
       type: object
       properties:
@@ -9676,11 +9726,13 @@ components:
       - TAKEN
       - RETURNED
       - ID
+      - SHOP
       type: string
       description: |-
         * `TAKEN` - When it was taken
         * `RETURNED` - When it came back
         * `ID` - A customer's ID
+        * `SHOP` - What customers see
     PhotoStatus:
       enum:
       - WAITING
@@ -9976,6 +10028,11 @@ components:
             $ref: '#/components/schemas/InKit'
           description: 'Makes it a kit: something that you put together from other
             products when someone rents it. Without any contents, it''s a normal product.'
+        photos:
+          type: array
+          items:
+            $ref: '#/components/schemas/ShopPhoto'
+          readOnly: true
       required:
       - category
       - contents
@@ -9988,6 +10045,7 @@ components:
       - items
       - name
       - parts
+      - photos
       - slug
       - weekly_price
       - worth
@@ -10102,6 +10160,15 @@ components:
             $ref: '#/components/schemas/InKitRequest'
           description: 'Makes it a kit: something that you put together from other
             products when someone rents it. Without any contents, it''s a normal product.'
+        photo_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+          writeOnly: true
+          description: All of its photos, in this order. Customers see the first one
+            in the list. Without this field, the photos stay as they are.
+          maxItems: 5
       required:
       - category
       - daily_price
@@ -11396,6 +11463,47 @@ components:
       - state
       - timezone
       - whatsapp
+    ShopPhoto:
+      type: object
+      description: The addresses always stay the same. Put the address of your server
+        in front of them.
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/PhotoStatus'
+          readOnly: true
+        width:
+          type: integer
+          readOnly: true
+          nullable: true
+        height:
+          type: integer
+          readOnly: true
+          nullable: true
+        small_url:
+          type: string
+          readOnly: true
+          description: 320 pixels on its longest side.
+        medium_url:
+          type: string
+          readOnly: true
+          description: 800 pixels.
+        large_url:
+          type: string
+          readOnly: true
+          description: 1600 pixels.
+      required:
+      - height
+      - id
+      - large_url
+      - medium_url
+      - small_url
+      - status
+      - width
     ShopThen:
       type: object
       description: The name and the address are the ones from that day.

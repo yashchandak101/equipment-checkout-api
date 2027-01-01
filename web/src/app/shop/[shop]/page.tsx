@@ -5,6 +5,7 @@ import { serverApi } from "@/api/server";
 import { loadShop } from "@/api/shop";
 import { DaysForm } from "@/components/shop/days-form";
 import { Quantity } from "@/components/shop/quantity";
+import { PhotoCard } from "@/components/shop/shop-photos";
 import { KitPegs, StockPegs } from "@/components/shop/stock-pegs";
 import { FormError } from "@/components/ui/field";
 import { cx } from "@/lib/cx";
@@ -34,6 +35,8 @@ export default async function Page({ params, searchParams }: Props) {
     problem = error.message;
     return load({ q, category });
   });
+
+  const hasPhotos = offers.some(({ photos }) => photos.length > 0);
 
   return (
     <>
@@ -76,7 +79,13 @@ export default async function Page({ params, searchParams }: Props) {
         ) : (
           <ul className="grid gap-x-5 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
             {offers.map((offer) => (
-              <Offer key={offer.slug} shop={shop.slug} offer={offer} chosen={chosen} />
+              <Offer
+                key={offer.slug}
+                shop={shop.slug}
+                offer={offer}
+                chosen={chosen}
+                height={hasPhotos ? "min-h-44" : undefined}
+              />
             ))}
           </ul>
         )}
@@ -85,16 +94,23 @@ export default async function Page({ params, searchParams }: Props) {
   );
 }
 
-type OfferProps = { shop: string; offer: Schemas["Offer"]; chosen: Chosen };
+type OfferProps = {
+  shop: string;
+  offer: Schemas["Offer"];
+  chosen: Chosen;
+  height: string | undefined;
+};
 
-function Offer({ shop, offer, chosen: { from, until } }: OfferProps) {
-  const { slug, name, shape, total, free, rent, daily_price, contents } = offer;
+function Offer({ shop, offer, chosen: { from, until }, height }: OfferProps) {
+  const { slug, name, shape, total, free, rent, daily_price, contents, photos } = offer;
   return (
     <li className="flex flex-col overflow-hidden rounded-lg bg-paper ring-1 ring-rule">
-      {contents.length > 0 ? (
-        <KitPegs contents={contents} isFree={(free ?? total) > 0} />
+      {photos.length > 0 ? (
+        <PhotoCard photos={photos} name={name} isFree={(free ?? total) > 0} />
+      ) : contents.length > 0 ? (
+        <KitPegs contents={contents} isFree={(free ?? total) > 0} height={height} />
       ) : (
-        <StockPegs shape={shape} total={total} free={free} />
+        <StockPegs shape={shape} total={total} free={free} height={height} />
       )}
       <div className="flex grow flex-col gap-1 p-4">
         <h2 className="text-base font-semibold">

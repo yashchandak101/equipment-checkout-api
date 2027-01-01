@@ -8,7 +8,7 @@ from urllib.parse import quote as quote_text
 from urllib.parse import urlencode
 from uuid import UUID
 
-from django.http import Http404
+from django.http import Http404, HttpResponseRedirect
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
@@ -17,6 +17,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from common import storage
 from common.errors import REFUSAL
 from common.idempotency import IDEMPOTENCY_KEY, InvalidKey
 from common.queue import wake
@@ -28,6 +29,8 @@ from companies.tenancy import enter_company, enter_company_of
 from money.models import PracticeOrder, Refund
 from money.providers import practice
 from money.services import checkout_details, provider_for
+from photos.models import Photo
+from photos.pictures import SHOP_SIZES
 
 from . import agreements, exceptions, fees, payments, services
 from .agreements import Signature
@@ -133,6 +136,25 @@ class ShopProductView(ShopView):
         total = totals_of([found])[found.pk]
         answer = {"offer": Offer(found, total=total), "calendar": calendar}
         return Response(ProductDetailSerializer(answer).data)
+
+
+class ShopPhotoView(CustomerView):
+    """A photo of a product. The address stays the same, so browsers can keep the picture, and
+    a link that someone shares can show it. Nobody can guess the number of a photo of something
+    that isn't in the shop yet."""
+
+    throttle_scope = "shop-photo"
+
+    @extend_schema(responses={302: None, 404: REFUSAL})
+    def get(self, request: Request, photo: UUID, size: str) -> HttpResponseRedirect:
+        """Leads to the file, which has a new address every time."""
+        ready = Photo.objects.filter(pk=photo, status=Photo.Status.READY).exclude(product=None)
+        found = enter_company_of(ready.first) if size in SHOP_SIZES else None
+        if found is None:
+            raise Http404
+        answer = HttpResponseRedirect(storage.address_of(found.key(size)))
+        answer["Cache-Control"] = f"public, max-age={storage.SHOWN_FOR // 2}"
+        return answer
 
 
 class QuoteView(ShopView):

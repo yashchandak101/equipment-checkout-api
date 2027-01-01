@@ -92,9 +92,7 @@ export function What({ from, until, wanted, onChange }: Props) {
           const quantity = quantityOf(offer.slug);
           return (
             <li key={offer.slug} className="flex items-center gap-3 border-t border-rule py-2.5">
-              <span className="grid size-10 shrink-0 place-items-center rounded-sm bg-wall">
-                <ShapeIcon shape={offer.shape} className="size-7 text-enamel" />
-              </span>
+              <Thumbnail shape={offer.shape} photo={offer.photos[0]} />
               <span className="min-w-0 grow">
                 <strong className="block font-semibold">{offer.name}</strong>
                 {offer.contents.length > 0 && (
@@ -128,6 +126,28 @@ export function What({ from, until, wanted, onChange }: Props) {
         </Button>
       )}
     </div>
+  );
+}
+
+function Thumbnail({
+  shape,
+  photo,
+}: {
+  shape: Offer["shape"];
+  photo: Offer["photos"][0] | undefined;
+}) {
+  return photo ? (
+    // biome-ignore lint/performance/noImgElement: a worker made it the right size.
+    <img
+      src={photo.small_url}
+      alt=""
+      loading="lazy"
+      className="size-10 shrink-0 rounded-sm bg-white object-contain"
+    />
+  ) : (
+    <span className="grid size-10 shrink-0 place-items-center rounded-sm bg-wall">
+      <ShapeIcon shape={shape} className="size-7 text-enamel" />
+    </span>
   );
 }
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { type FormEvent, useRef, useState } from "react";
+import { type FormEvent, useState } from "react";
 import { api } from "@/api/browser";
 import { messageOf, unwrap } from "@/api/problem";
 import { queries, type Schemas } from "@/api/queries";
@@ -9,9 +9,9 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogButtons } from "@/components/ui/dialog";
 import { Checkbox, Field, FormError, TextArea } from "@/components/ui/field";
 import { listText } from "@/lib/lists";
-import { uploadPhoto } from "@/lib/photos";
 import { PhotoField } from "./photo-field";
 import { useChange } from "./use-change";
+import { useUploads } from "./use-uploads";
 
 type CheckOut = Pick<Schemas["CheckOut"], "id" | "asset_tag" | "asset_name"> & {
   /** What went along with it. Only the list of check-outs knows, so others look it up. */
@@ -42,8 +42,7 @@ function ReturnForm({ checkOut, onClose }: { checkOut: CheckOut; onClose: () => 
   });
   const parts = checkOut.parts ?? details?.parts ?? [];
   const [photos, setPhotos] = useState<File[]>([]);
-  // Trying again after a refusal doesn't send the same photos a second time.
-  const uploads = useRef(new Map<File, Promise<string>>());
+  const upload = useUploads();
   const giveBack = useChange({
     run: async (body: Schemas["ReturnInputRequest"], key) => {
       const ids = await Promise.all(photos.map(upload));
@@ -57,13 +56,6 @@ function ReturnForm({ checkOut, onClose }: { checkOut: CheckOut; onClose: () => 
     success: ({ asset_tag }) => `Returned ${asset_tag}.`,
     onDone: onClose,
   });
-
-  function upload(file: File): Promise<string> {
-    const running = uploads.current.get(file) ?? uploadPhoto(file);
-    uploads.current.set(file, running);
-    running.catch(() => uploads.current.delete(file));
-    return running;
-  }
 
   function submit(event: FormEvent) {
     event.preventDefault();

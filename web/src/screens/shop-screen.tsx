@@ -19,7 +19,11 @@ type Product = Schemas["Product"];
 export function ShopScreen() {
   const { can } = useHere();
   const { data: shop } = useSuspenseQuery(queries.shop());
-  const { data: products } = useSuspenseQuery(queries.products());
+  const { data: products } = useSuspenseQuery({
+    ...queries.products(),
+    // A worker makes the smaller copies, which takes a second or two.
+    refetchInterval: ({ state }) => (state.data?.some(hasNewPhoto) ? 2000 : false),
+  });
   const { data: shelf } = useSuspenseQuery(queries.shelf());
   const waiting = shelf.things.length + shelf.more;
   const [adding, setAdding] = useState<"product" | "kit" | null>(null);
@@ -90,8 +94,13 @@ export function ShopScreen() {
             {products.map((product) => (
               <tr key={product.id} className="border-t border-rule">
                 <td className={cell}>
-                  <span className="font-semibold">{product.name}</span>
-                  {!product.is_published && <span className="block text-soft">Hidden</span>}
+                  <span className="flex items-center gap-3">
+                    <Thumbnail photo={product.photos[0]} />
+                    <span>
+                      <span className="font-semibold">{product.name}</span>
+                      {!product.is_published && <span className="block text-soft">Hidden</span>}
+                    </span>
+                  </span>
                 </td>
                 <td className={`${cell} figures`}>{rupees(product.daily_price)}</td>
                 <td className={`${cell} figures max-md:hidden`}>
@@ -156,3 +165,17 @@ export function ShopScreen() {
 }
 
 const countText = (count: number) => (count === 1 ? "1 item" : `${count} items`);
+
+const hasNewPhoto = ({ photos }: Product) => photos.some(({ status }) => status === "WAITING");
+
+function Thumbnail({ photo }: { photo: Product["photos"][0] | undefined }) {
+  return photo?.status === "READY" ? (
+    // biome-ignore lint/performance/noImgElement: a worker made it the right size.
+    <img
+      src={photo.small_url}
+      alt=""
+      loading="lazy"
+      className="-my-1.5 size-10 rounded-sm bg-white object-contain ring-1 ring-rule"
+    />
+  ) : null;
+}

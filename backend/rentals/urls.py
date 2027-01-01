@@ -40,6 +40,11 @@ urlpatterns = [
         shop_views.PracticeBankView.as_view(),
         name="practice-bank",
     ),
+    path(
+        "shop-photos/<uuid:photo>/<slug:size>/",
+        shop_views.ShopPhotoView.as_view(),
+        name="shop-photo",
+    ),
     path("shop/", views.MyShopView.as_view(), name="my-shop"),
     path("", include(router.urls)),
 ]

@@ -91,6 +91,7 @@ describe("the session", () => {
     for (const path of ["/shop/northlight", "/rental/token", "/practice-bank/order_1"]) {
       expect(isPassedOn(await ask(path))).toBe(true);
     }
+    expect(isPassedOn(await ask("/api/v1/shop-photos/01a2/medium/"))).toBe(true);
     for (const path of ["shops/northlight/quote/", "rental-links/token/pay/"]) {
       expect(isPassedOn(await ask(`/api/v1/${path}`, { method: "POST" }))).toBe(true);
     }

@@ -449,6 +449,7 @@ class TestTheApi:
             "shop",
             "shop-products",
             "shop-product",
+            "shop-photo",
             "shop-quote",
             "shop-rent",
             "rental-link",

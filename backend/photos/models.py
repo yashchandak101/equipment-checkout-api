@@ -8,8 +8,8 @@ from companies.models import CompanyOwned
 
 
 class Photo(CompanyOwned):
-    """What an item looked like when someone took it or brought it back. Or a customer's ID, which
-    is erased some time after they brought everything back.
+    """What an item looked like when someone took it or brought it back. Or what the shop shows its
+    customers. Or a customer's ID, which is erased some time after they brought everything back.
 
     The picture itself is in file storage (S3), see common/storage.py.
     """
@@ -18,6 +18,7 @@ class Photo(CompanyOwned):
         TAKEN = "TAKEN", "When it was taken"
         RETURNED = "RETURNED", "When it came back"
         ID = "ID", "A customer's ID"
+        SHOP = "SHOP", "What customers see"
 
     class Status(models.TextChoices):
         WAITING = "WAITING", "Not ready yet"
@@ -40,6 +41,16 @@ class Photo(CompanyOwned):
         related_name="id_photos",
         db_constraint=False,
     )
+    product = models.ForeignKey(
+        "rentals.Product",
+        on_delete=models.CASCADE,
+        null=True,
+        related_name="photos",
+        db_constraint=False,
+    )
+    position = models.PositiveSmallIntegerField(
+        default=0, db_default=0, help_text="Customers see the first photo of a product in the list."
+    )
     moment = models.CharField(max_length=16, choices=Moment.choices, blank=True)
     added_by = models.ForeignKey(
         "core.Employee",
@@ -54,7 +65,7 @@ class Photo(CompanyOwned):
     created_at = models.DateTimeField(default=timezone.now)
 
     class Meta:
-        ordering = ["id"]
+        ordering = ["position", "id"]
         indexes = [
             models.Index(fields=["created_at"], condition=Q(status="WAITING"), name="photo_waiting")
         ]
