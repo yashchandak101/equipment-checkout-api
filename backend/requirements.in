@@ -20,11 +20,15 @@ opentelemetry-instrumentation-redis
 opentelemetry-instrumentation-urllib3
 opentelemetry-sdk
 pandas
+pgvector
 pillow
 prometheus-client
 psycopg[binary,pool]
+pydantic
+pypdf
+python-docx
 python-dotenv
+scikit-learn
 urllib3
 uvicorn[standard]
 whitenoise
-scikit-learn

@@ -234,6 +234,16 @@ export function queriesFor(client: Client<paths>) {
         queryFn: () =>
           unwrap(client.GET("/api/v1/reports/workbooks/{id}/", { params: { path: { id } } })),
       }),
+    documents: () =>
+      pages(["documents", "list"], (cursor) =>
+        unwrap(client.GET("/api/v1/documents/", { params: { query: { cursor } } })),
+      ),
+    passages: (q: string) =>
+      queryOptions({
+        queryKey: ["documents", "search", q],
+        queryFn: () =>
+          unwrap(client.GET("/api/v1/documents/search/", { params: { query: { q } } })),
+      }),
     paymentAccount: () =>
       queryOptions({
         queryKey: ["payment-account"],

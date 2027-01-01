@@ -4,6 +4,10 @@ amqp==5.4.2
     # via
     #   -r requirements.txt
     #   kombu
+annotated-types==0.9.0
+    # via
+    #   -r requirements.txt
+    #   pydantic
 anyio==4.17.0
     # via
     #   -r requirements.txt
@@ -209,6 +213,10 @@ librt==0.17.0
     # via mypy
 locust==2.49.0
     # via -r requirements-dev.in
+lxml==6.2.1
+    # via
+    #   -r requirements.txt
+    #   python-docx
 markupsafe==3.0.4
     # via
     #   flask
@@ -319,6 +327,8 @@ pandas-stubs==3.1.2.261202
     # via -r requirements-dev.in
 pathspec==1.1.1
     # via mypy
+pgvector==0.5.1
+    # via -r requirements.txt
 pillow==13.0.0
     # via -r requirements.txt
 pluggy==1.7.0
@@ -348,12 +358,20 @@ pycparser==3.12
     # via
     #   -r requirements.txt
     #   cffi
+pydantic==2.14.4
+    # via -r requirements.txt
+pydantic-core==2.50.5
+    # via
+    #   -r requirements.txt
+    #   pydantic
 pygments==2.21.1
     # via pytest
 pyjwt==2.15.1
     # via
     #   -r requirements.txt
     #   djangorestframework-simplejwt
+pypdf==7.4.2
+    # via -r requirements.txt
 pytest==9.2.0
     # via
     #   -r requirements-dev.in
@@ -370,6 +388,8 @@ python-dateutil==2.9.0.post0
     #   botocore
     #   celery
     #   pandas
+python-docx==1.2.0
+    # via -r requirements.txt
 python-dotenv==1.2.5
     # via -r requirements.txt
 python-engineio==4.16.1
@@ -462,6 +482,14 @@ typing-extensions==4.16.0
     #   opentelemetry-sdk
     #   opentelemetry-semantic-conventions
     #   psycopg-pool
+    #   pydantic
+    #   pydantic-core
+    #   python-docx
+    #   typing-inspection
+typing-inspection==0.4.5
+    # via
+    #   -r requirements.txt
+    #   pydantic
 tzlocal==5.4.5
     # via
     #   -r requirements.txt

@@ -179,7 +179,7 @@ services:
     command: python manage.py simulate_trackers --gateway http://gateway:8080
 
   db:
-    image: postgres:16
+    image: pgvector/pgvector:pg16-trixie
     restart: unless-stopped
     # It writes down every question that takes longer than half a second.
     command: postgres -c shared_buffers=256MB -c max_connections=200 -c log_min_duration_statement=500

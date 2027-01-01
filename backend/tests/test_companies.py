@@ -18,6 +18,7 @@ from companies.models import ApiKey, Company, CompanyOwned
 from companies.roles import Can, Role
 from companies.tenancy import Scope, for_all_companies, for_company
 from core.models import Asset, CheckOut, Employee, Location
+from documents.models import Document, Passage
 from events.models import Event, WebhookDelivery, WebhookEndpoint
 from events.services import new_event, record
 from money import books
@@ -127,7 +128,12 @@ def rival():
     rack = Rack.objects.create(company=company, name="Secret rack")
     Spot.objects.create(company=company, asset=asset, rack=rack, row=1, column=1)
     workbook = Workbook.objects.create(company=company, asked_by=owner, days=30, has_income=True)
+    document = Document.objects.create(
+        company=company, title="Secret rules", kind="TEXT", size=1, status="READY"
+    )
+    Passage.objects.create(company=company, document=document, number=1, text="The secret is 42.")
     return {
+        "document": document,
         "workbook": workbook,
         "rack": rack,
         "tracker": tracker,
@@ -171,6 +177,7 @@ LISTS = [
     "zones/",
     "alerts/",
     "racks/",
+    "documents/",
 ]
 
 
@@ -219,6 +226,10 @@ RECORDS = [
     ("put", "assets/{asset}/spot/"),
     ("delete", "assets/{asset}/spot/"),
     ("get", "reports/workbooks/{workbook}/"),
+    ("get", "documents/{document}/"),
+    ("patch", "documents/{document}/"),
+    ("delete", "documents/{document}/"),
+    ("post", "documents/{document}/uploaded/"),
 ]
 NO_UUID = "00000000-0000-0000-0000-000000000000"
 
@@ -279,6 +290,7 @@ class TestTheApi:
             alert=rival["alert"].pk,
             rack=rival["rack"].pk,
             workbook=rival["workbook"].pk,
+            document=rival["document"].pk,
         )
         url = f"/api/v1/{path}"
 
@@ -303,7 +315,7 @@ class TestTheApi:
         """A new address fails this until it's in a list above, or has a reason here."""
         own_tests = {"asset-history", "board", "dashboard", "asset-export", "search", "map"}
         own_tests |= {"month-report", "use-report", "product-report", "workbook-list"}
-        own_tests.add("late-warnings")
+        own_tests |= {"late-warnings", "document-search"}
         only_about_the_caller = {
             "me",
             "company",

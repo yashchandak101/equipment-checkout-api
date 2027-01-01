@@ -55,6 +55,7 @@ INSTALLED_APPS = [
     "storeroom",
     "reports",
     "predictions",
+    "documents",
 ]
 
 MIDDLEWARE = [
@@ -192,6 +193,7 @@ CELERY_TASK_ROUTES = {
     "common.tasks.*": {"queue": "slow"},
     "reports.*": {"queue": "slow"},
     "predictions.*": {"queue": "slow"},
+    "documents.*": {"queue": "slow"},
     "money.tasks.check_payouts": {"queue": "slow"},
     "tracking.tasks.prepare_history": {"queue": "slow"},
 }
@@ -258,6 +260,10 @@ CELERY_BEAT_SCHEDULE = {
         "task": "money.tasks.check_payouts",
         "schedule": crontab(hour=4, minute=10),
     },
+    "look-after-documents": {
+        "task": "documents.tasks.look_after_documents",
+        "schedule": timedelta(minutes=1),
+    },
     "learn-who-is-late": {
         "task": "predictions.tasks.learn",
         "schedule": crontab(hour=20, minute=40),  # The middle of the night in India.
@@ -294,6 +300,11 @@ WEBHOOK_ALLOW_INTERNAL = flag("WEBHOOK_ALLOW_INTERNAL")
 # --- Search ---------------------------------------------------------------------
 # Elasticsearch or OpenSearch. Without one, PostgreSQL searches: no typing mistakes, no synonyms.
 SEARCH_URL = os.environ.get("SEARCH_URL", "").rstrip("/")
+# A server that knows what texts mean, such as http://ollama:11434/v1. Without it, documents are
+# found by their words. The model has to be one whose numbers can be cut to 256.
+EMBEDDINGS_URL = os.environ.get("EMBEDDINGS_URL", "").rstrip("/")
+EMBEDDINGS_MODEL = os.environ.get("EMBEDDINGS_MODEL", "embeddinggemma")
+EMBEDDINGS_KEY = os.environ.get("EMBEDDINGS_KEY", "")
 SEARCH_INDEX = os.environ.get("SEARCH_INDEX", "kitroom")
 
 # --- Tracking -------------------------------------------------------------------

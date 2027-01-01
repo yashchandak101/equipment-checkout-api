@@ -12,7 +12,7 @@ from core.models import CheckOut
 from photos import tasks
 from photos.models import Photo
 
-from .factories import api, make_asset, make_checkout, make_company, make_member
+from .factories import api, home, make_asset, make_checkout, make_company, make_member
 
 pytestmark = pytest.mark.django_db
 
@@ -172,3 +172,21 @@ def test_a_backup_has_every_photo_and_brings_them_back(tmp_path):
     photo = Photo.objects.get(pk=kept)
     answer = urllib3.request("GET", storage.address_of(photo.key("small")))
     assert (answer.data, answer.headers["Content-Type"]) == (before, "image/webp")
+
+
+@pytest.mark.parametrize(
+    ("content", "kind"),
+    [
+        (b"%PDF-1.7 ...", "application/pdf"),
+        (b"# Rules\n\nBring it back.", "text/plain; charset=utf-8"),
+        (b"PK\x03\x04...", "application/octet-stream"),
+    ],
+)
+def test_a_manual_from_a_backup_still_opens_in_the_browser(tmp_path, content, kind):
+    key = f"{home().pk}/documents/manual"
+    storage.write(key, content, "whatever")
+    call_command("copy_photos", "save", tmp_path)
+    storage.erase("")
+    call_command("copy_photos", "load", tmp_path)
+    answer = urllib3.request("GET", storage.address_of(key))
+    assert (answer.data, answer.headers["Content-Type"]) == (content, kind)

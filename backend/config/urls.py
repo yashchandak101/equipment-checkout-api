@@ -19,6 +19,7 @@ urlpatterns = [
     path("api/v1/", include("storeroom.urls")),
     path("api/v1/", include("reports.urls")),
     path("api/v1/", include("predictions.urls")),
+    path("api/v1/", include("documents.urls")),
 ]
 
 handler404 = "common.errors.not_found"

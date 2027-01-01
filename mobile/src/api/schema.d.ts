@@ -488,6 +488,77 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/documents/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Manuals and the rules of the house. Everyone reads them, and managers add them. */
+        get: operations["documents_list"];
+        put?: never;
+        /** @description Gives you an address to send the file to. PDF, Word, Markdown and plain text work. */
+        post: operations["documents_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Manuals and the rules of the house. Everyone reads them, and managers add them. */
+        get: operations["documents_retrieve"];
+        put?: never;
+        post?: never;
+        /** @description Manuals and the rules of the house. Everyone reads them, and managers add them. */
+        delete: operations["documents_destroy"];
+        options?: never;
+        head?: never;
+        /** @description Manuals and the rules of the house. Everyone reads them, and managers add them. */
+        patch: operations["documents_partial_update"];
+        trace?: never;
+    };
+    "/api/v1/documents/{id}/uploaded/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Says that the file is there. A worker reads it, which takes a few seconds. */
+        post: operations["documents_uploaded_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/search/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Finds the passages that answer a question, also if they use other words. */
+        get: operations["documents_search"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/employees/": {
         parameters: {
             query?: never;
@@ -1966,13 +2037,6 @@ export interface components {
             readonly slug: string;
             timezone: string;
         };
-        /**
-         * @description * `image/jpeg` - image/jpeg
-         *     * `image/png` - image/png
-         *     * `image/webp` - image/webp
-         * @enum {string}
-         */
-        ContentTypeEnum: "image/jpeg" | "image/png" | "image/webp";
         CurrentHolder: {
             checkout_id: number;
             /** Format: date-time */
@@ -2066,6 +2130,62 @@ export interface components {
         DeliveryStatus: "PENDING" | "DELIVERED" | "DEAD";
         DemoPersonInputRequest: {
             employee_code: string;
+        };
+        Document: {
+            /** Format: date-time */
+            readonly created_at: string;
+            /** Format: uuid */
+            readonly id: string;
+            readonly kind: components["schemas"]["DocumentKindEnum"];
+            /** @description Only for PDF files. */
+            readonly pages: number | null;
+            /** @description Why it couldn't be read. */
+            readonly problem: string;
+            /** @description In bytes. */
+            readonly size: number;
+            readonly status: components["schemas"]["DocumentStatusEnum"];
+            title: string;
+            /**
+             * Format: uri
+             * @description The file itself. Works for an hour.
+             */
+            readonly url: string | null;
+        };
+        /**
+         * @description * `application/pdf` - application/pdf
+         *     * `application/vnd.openxmlformats-officedocument.wordprocessingml.document` - application/vnd.openxmlformats-officedocument.wordprocessingml.document
+         *     * `text/markdown` - text/markdown
+         *     * `text/plain` - text/plain
+         * @enum {string}
+         */
+        DocumentInputContentTypeEnum: "application/pdf" | "application/vnd.openxmlformats-officedocument.wordprocessingml.document" | "text/markdown" | "text/plain";
+        DocumentInputRequest: {
+            content_type: components["schemas"]["DocumentInputContentTypeEnum"];
+            /** @description In bytes. The upload has to match it. */
+            size: number;
+            title: string;
+        };
+        /**
+         * @description * `PDF` - PDF
+         *     * `WORD` - Word
+         *     * `TEXT` - Text
+         * @enum {string}
+         */
+        DocumentKindEnum: "PDF" | "WORD" | "TEXT";
+        /**
+         * @description * `WAITING` - Not read yet
+         *     * `READY` - Ready
+         *     * `BROKEN` - Nobody can read it
+         * @enum {string}
+         */
+        DocumentStatusEnum: "WAITING" | "READY" | "BROKEN";
+        DocumentUpload: {
+            document: components["schemas"]["Document"];
+            /**
+             * Format: uri
+             * @description PUT the file here within 15 minutes, with the same Content-Type. Then say that it's uploaded.
+             */
+            upload_url: string;
         };
         Employee: {
             readonly can_sign_in: boolean;
@@ -2522,6 +2642,19 @@ export interface components {
             previous: string | null;
             results: components["schemas"]["CheckOut"][];
         };
+        PaginatedDocumentList: {
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?cursor=cD00ODY%3D"
+             */
+            next: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?cursor=cj0xJnA9NDg3
+             */
+            previous: string | null;
+            results: components["schemas"]["Document"][];
+        };
         PaginatedEmployeeList: {
             /**
              * Format: uri
@@ -2678,6 +2811,26 @@ export interface components {
             previous: string | null;
             results: components["schemas"]["Workbook"][];
         };
+        Passage: {
+            /** Format: uuid */
+            document_id: string;
+            heading: string;
+            readonly id: number;
+            page: number | null;
+            text: string;
+            title: string;
+            /**
+             * Format: uri
+             * @description The file itself. Works for an hour.
+             */
+            readonly url: string;
+        };
+        Passages: {
+            /** @description Whether it also looked for what the question means, and not only for its words. */
+            by_meaning: boolean;
+            /** @description At most five, the best first. */
+            passages: components["schemas"]["Passage"][];
+        };
         PatchedAssetRequest: {
             asset_tag?: string;
             category?: string;
@@ -2702,6 +2855,9 @@ export interface components {
             /** @description Managers see who will probably bring something back late, and why. */
             predicts_late?: boolean;
             timezone?: string;
+        };
+        PatchedDocumentRequest: {
+            title?: string;
         };
         PatchedEmployeeRequest: {
             /** Format: email */
@@ -2900,8 +3056,15 @@ export interface components {
             readonly status: components["schemas"]["PhotoStatus"];
             readonly width: number | null;
         };
+        /**
+         * @description * `image/jpeg` - image/jpeg
+         *     * `image/png` - image/png
+         *     * `image/webp` - image/webp
+         * @enum {string}
+         */
+        PhotoInputContentTypeEnum: "image/jpeg" | "image/png" | "image/webp";
         PhotoInputRequest: {
-            content_type: components["schemas"]["ContentTypeEnum"];
+            content_type: components["schemas"]["PhotoInputContentTypeEnum"];
             /** @description In bytes. The upload has to match it. */
             size: number;
         };
@@ -4674,6 +4837,168 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    documents_list: {
+        parameters: {
+            query?: {
+                /** @description The pagination cursor value. */
+                cursor?: string;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+                /** @description A search term. */
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedDocumentList"];
+                };
+            };
+        };
+    };
+    documents_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentInputRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentUpload"];
+                };
+            };
+        };
+    };
+    documents_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A UUID string identifying this document. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Document"];
+                };
+            };
+        };
+    };
+    documents_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A UUID string identifying this document. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    documents_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A UUID string identifying this document. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedDocumentRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Document"];
+                };
+            };
+        };
+    };
+    documents_uploaded_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A UUID string identifying this document. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Document"];
+                };
+            };
+        };
+    };
+    documents_search: {
+        parameters: {
+            query: {
+                /** @description A question, or a few words. */
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Passages"];
                 };
             };
         };

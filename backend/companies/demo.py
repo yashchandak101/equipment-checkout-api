@@ -18,6 +18,7 @@ from common.ids import uuid7_at
 from common.queue import wake
 from core.models import Asset, Category, CheckOut, Employee, Location, Reservation
 from core.shapes import shape_for
+from documents.services import add_examples
 from events.models import Event
 from rentals.demo import FOR_CUSTOMERS, open_shop
 from storeroom.services import set_up
@@ -209,9 +210,10 @@ def create_demo_company(
         erase_after=timezone.now() + KEEP_FOR if temporary else None,
         predicts_late=True,
     )
-    transaction.on_commit(lambda: wake("predictions.tasks.learn_from", str(company.pk)))
     with for_company(company.pk):
-        return fill(company, password)
+        owner = fill(company, password)
+    transaction.on_commit(lambda: wake("predictions.tasks.learn_from", str(company.pk)))
+    return owner
 
 
 def fill(company: Company, password: str | None) -> Employee:
@@ -258,6 +260,7 @@ def fill(company: Company, password: str | None) -> Employee:
     lent = [asset for asset in assets if asset.asset_tag not in FOR_CUSTOMERS]
     Story(company, people, lent).tell()
     open_shop(company, assets, manager=people[1])
+    add_examples(company.pk)
     set_up(company.pk)
     if kafka.is_configured():
         add_demo_trackers(company)

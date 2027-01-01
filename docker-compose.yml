@@ -158,7 +158,7 @@ services:
     command: python scripts/webhook_receiver.py
 
   db:
-    image: postgres:16
+    image: pgvector/pgvector:pg16-trixie
     environment:
       POSTGRES_PASSWORD: postgres
     volumes:

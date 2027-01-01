@@ -1,4 +1,4 @@
-"""Copies all photos into a folder, or back from there. For the backup of a single server.
+"""Copies all photos and manuals into a folder, or back from there. For the backup of a server.
 
     python manage.py copy_photos save /backup/photos
     python manage.py copy_photos load /backup/photos
@@ -44,7 +44,7 @@ class Command(BaseCommand):
             self.load(folder, there, here)
 
     def save(self, folder: Path, there: dict[str, int], here: dict[str, int]) -> None:
-        # A photo never changes, so one with the same size is the same.
+        # A file never changes, so one with the same size is the same.
         new = [key for key, size in there.items() if here.get(key) != size]
         for key in new:
             path = folder / key
@@ -52,19 +52,30 @@ class Command(BaseCommand):
             unfinished = path.with_name(f"{path.name}.unfinished")
             ours().download_file(settings.PHOTOS_BUCKET, key, str(unfinished))
             os.replace(unfinished, path)
-        # Whoever erases a photo wants it gone here too.
+        # Whoever erases a file wants it gone here too.
         gone = here.keys() - there.keys()
         for key in gone:
             (folder / key).unlink()
-        self.stdout.write(f"{len(new)} new photos, {len(gone)} erased, {len(there)} in total")
+        self.stdout.write(f"{len(new)} new files, {len(gone)} erased, {len(there)} in total")
 
     def load(self, folder: Path, there: dict[str, int], here: dict[str, int]) -> None:
         missing = [key for key, size in here.items() if there.get(key) != size]
         for key in missing:
-            # What isn't a finished copy yet is looked at again anyway.
-            kind = "application/octet-stream" if key.endswith("/original") else "image/webp"
             with (folder / key).open("rb") as content:
+                kind = kind_of(key, content.peek(16))
                 ours().put_object(
                     Bucket=settings.PHOTOS_BUCKET, Key=key, Body=content, ContentType=kind
                 )
-        self.stdout.write(f"{len(missing)} photos are back, {len(here)} in total")
+        self.stdout.write(f"{len(missing)} files are back, {len(here)} in total")
+
+
+def kind_of(key: str, start: bytes) -> str:
+    """A folder doesn't remember what a file is, but its first bytes tell. Browsers need it."""
+    if start.startswith(b"%PDF-"):
+        return "application/pdf"
+    if start.startswith(b"RIFF"):
+        return "image/webp"
+    # Word files are zip files, and those start with the letters PK.
+    if "/documents/" in key and not start.startswith(b"PK"):
+        return "text/plain; charset=utf-8"
+    return "application/octet-stream"

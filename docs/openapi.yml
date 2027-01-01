@@ -1063,6 +1063,189 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: A rule refused this. `code` says which one.
+  /api/v1/documents/:
+    get:
+      operationId: documents_list
+      description: Manuals and the rules of the house. Everyone reads them, and managers
+        add them.
+      parameters:
+      - name: cursor
+        required: false
+        in: query
+        description: The pagination cursor value.
+        schema:
+          type: string
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      tags:
+      - documents
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedDocumentList'
+          description: ''
+    post:
+      operationId: documents_create
+      description: Gives you an address to send the file to. PDF, Word, Markdown and
+        plain text work.
+      tags:
+      - documents
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DocumentInputRequest'
+        required: true
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentUpload'
+          description: ''
+  /api/v1/documents/{id}/:
+    get:
+      operationId: documents_retrieve
+      description: Manuals and the rules of the house. Everyone reads them, and managers
+        add them.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this document.
+        required: true
+      tags:
+      - documents
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Document'
+          description: ''
+    patch:
+      operationId: documents_partial_update
+      description: Manuals and the rules of the house. Everyone reads them, and managers
+        add them.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this document.
+        required: true
+      tags:
+      - documents
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedDocumentRequest'
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Document'
+          description: ''
+    delete:
+      operationId: documents_destroy
+      description: Manuals and the rules of the house. Everyone reads them, and managers
+        add them.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this document.
+        required: true
+      tags:
+      - documents
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '204':
+          description: No response body
+  /api/v1/documents/{id}/uploaded/:
+    post:
+      operationId: documents_uploaded_create
+      description: Says that the file is there. A worker reads it, which takes a few
+        seconds.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this document.
+        required: true
+      tags:
+      - documents
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Document'
+          description: ''
+  /api/v1/documents/search/:
+    get:
+      operationId: documents_search
+      description: Finds the passages that answer a question, also if they use other
+        words.
+      parameters:
+      - in: query
+        name: q
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 300
+        description: A question, or a few words.
+        required: true
+      tags:
+      - documents
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Passages'
+          description: ''
   /api/v1/employees/:
     get:
       operationId: employees_list
@@ -4206,16 +4389,6 @@ components:
       - predicts_late
       - slug
       - timezone
-    ContentTypeEnum:
-      enum:
-      - image/jpeg
-      - image/png
-      - image/webp
-      type: string
-      description: |-
-        * `image/jpeg` - image/jpeg
-        * `image/png` - image/png
-        * `image/webp` - image/webp
     CurrentHolder:
       type: object
       properties:
@@ -4475,6 +4648,120 @@ components:
           maxLength: 16
       required:
       - employee_code
+    Document:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        title:
+          type: string
+          maxLength: 200
+        kind:
+          allOf:
+          - $ref: '#/components/schemas/DocumentKindEnum'
+          readOnly: true
+        size:
+          type: integer
+          readOnly: true
+          description: In bytes.
+        status:
+          allOf:
+          - $ref: '#/components/schemas/DocumentStatusEnum'
+          readOnly: true
+        problem:
+          type: string
+          readOnly: true
+          description: Why it couldn't be read.
+        pages:
+          type: integer
+          readOnly: true
+          nullable: true
+          description: Only for PDF files.
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        url:
+          type: string
+          format: uri
+          nullable: true
+          readOnly: true
+          description: The file itself. Works for an hour.
+      required:
+      - created_at
+      - id
+      - kind
+      - pages
+      - problem
+      - size
+      - status
+      - title
+      - url
+    DocumentInputContentTypeEnum:
+      enum:
+      - application/pdf
+      - application/vnd.openxmlformats-officedocument.wordprocessingml.document
+      - text/markdown
+      - text/plain
+      type: string
+      description: |-
+        * `application/pdf` - application/pdf
+        * `application/vnd.openxmlformats-officedocument.wordprocessingml.document` - application/vnd.openxmlformats-officedocument.wordprocessingml.document
+        * `text/markdown` - text/markdown
+        * `text/plain` - text/plain
+    DocumentInputRequest:
+      type: object
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        content_type:
+          $ref: '#/components/schemas/DocumentInputContentTypeEnum'
+        size:
+          type: integer
+          maximum: 26214400
+          minimum: 1
+          description: In bytes. The upload has to match it.
+      required:
+      - content_type
+      - size
+      - title
+    DocumentKindEnum:
+      enum:
+      - PDF
+      - WORD
+      - TEXT
+      type: string
+      description: |-
+        * `PDF` - PDF
+        * `WORD` - Word
+        * `TEXT` - Text
+    DocumentStatusEnum:
+      enum:
+      - WAITING
+      - READY
+      - BROKEN
+      type: string
+      description: |-
+        * `WAITING` - Not read yet
+        * `READY` - Ready
+        * `BROKEN` - Nobody can read it
+    DocumentUpload:
+      type: object
+      properties:
+        document:
+          $ref: '#/components/schemas/Document'
+        upload_url:
+          type: string
+          format: uri
+          description: PUT the file here within 15 minutes, with the same Content-Type.
+            Then say that it's uploaded.
+      required:
+      - document
+      - upload_url
     Employee:
       type: object
       properties:
@@ -5501,6 +5788,27 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/CheckOut'
+    PaginatedDocumentList:
+      type: object
+      required:
+      - next
+      - previous
+      - results
+      properties:
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?cursor=cD00ODY%3D"
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?cursor=cj0xJnA9NDg3
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Document'
     PaginatedEmployeeList:
       type: object
       required:
@@ -5753,6 +6061,55 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Workbook'
+    Passage:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        document_id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        page:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          nullable: true
+        heading:
+          type: string
+          maxLength: 200
+        text:
+          type: string
+        url:
+          type: string
+          format: uri
+          readOnly: true
+          description: The file itself. Works for an hour.
+      required:
+      - document_id
+      - heading
+      - id
+      - page
+      - text
+      - title
+      - url
+    Passages:
+      type: object
+      properties:
+        passages:
+          type: array
+          items:
+            $ref: '#/components/schemas/Passage'
+          description: At most five, the best first.
+        by_meaning:
+          type: boolean
+          description: Whether it also looked for what the question means, and not
+            only for its words.
+      required:
+      - by_meaning
+      - passages
     PatchedAssetRequest:
       type: object
       properties:
@@ -5815,6 +6172,13 @@ components:
           type: boolean
           description: Managers see who will probably bring something back late, and
             why.
+    PatchedDocumentRequest:
+      type: object
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
     PatchedEmployeeRequest:
       type: object
       properties:
@@ -6249,11 +6613,21 @@ components:
       - small_url
       - status
       - width
+    PhotoInputContentTypeEnum:
+      enum:
+      - image/jpeg
+      - image/png
+      - image/webp
+      type: string
+      description: |-
+        * `image/jpeg` - image/jpeg
+        * `image/png` - image/png
+        * `image/webp` - image/webp
     PhotoInputRequest:
       type: object
       properties:
         content_type:
-          $ref: '#/components/schemas/ContentTypeEnum'
+          $ref: '#/components/schemas/PhotoInputContentTypeEnum'
         size:
           type: integer
           maximum: 15728640

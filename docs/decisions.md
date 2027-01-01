@@ -284,6 +284,18 @@ What was learned is saved as a dozen numbers. So the API doesn't need scikit-lea
 
 **Cost:** with fewer than 200 check-outs there's only the simple rule. And so far, it has only seen made-up people.
 
+## 29. Two searches for one question, and no special index
+
+**Problem:** "Can I fly in a storm?" should find the paragraph that says "not if the wind is stronger than 10 meters per second". The two have no word in common. But a search by meaning alone misses names, such as "FX3" or "E-42".
+
+**Choice:** both run, and whatever is near the top in both wins. Files are cut into passages of a few paragraphs, and an embedding model turns each one into 256 numbers, which PostgreSQL keeps with pgvector. There's no index for vectors. An index makes a search in millions of vectors quick by giving only *nearly* the best ones, and each of our searches is about one company. Comparing all 5,000 passages of a large one takes 32 ms and always finds the best.
+
+Measuring that found a mistake in the other half. The search by words took half a second, because Django turned the saved words back into text and took them apart again, for every row. That also lost the extra weight of headings. Now it takes 19 ms.
+
+Without an embedding server, or while it's away, the words have to do.
+
+**Cost:** the PostgreSQL server needs the pgvector extension, and an administrator has to add it.
+
 ## What it doesn't do
 
 - **The dates in the shop are whole days.** Renting something for an afternoon costs a day.

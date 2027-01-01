@@ -91,8 +91,18 @@ function FindBox({ onDone }: { onDone: () => void }) {
     kind: KINDS[hit.kind].name,
     href: KINDS[hit.kind].hrefOf(hit),
   }));
-  const goals = [...pages, ...hits];
-  const isGuess = pages.length === 0 && found.data?.is_guess;
+  // Someone who writes a question wants an answer, and not something with that name.
+  const isQuestion = words.split(/\s+/).length > 2;
+  const manuals: Goal = {
+    code: "",
+    title: `Look for "${words}" in the manuals`,
+    details: "",
+    kind: "Manuals",
+    href: `/manuals?q=${encodeURIComponent(words)}`,
+  };
+  const isGuess = !isQuestion && pages.length === 0 && found.data?.is_guess;
+  const things = isQuestion && found.data?.is_guess ? pages : [...pages, ...hits];
+  const goals = isQuestion ? [...things, manuals] : things;
   const go = ({ href }: Goal) => {
     onDone();
     router.push(href);

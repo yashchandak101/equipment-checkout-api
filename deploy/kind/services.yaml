@@ -18,7 +18,7 @@ spec:
     spec:
       containers:
         - name: postgres
-          image: postgres:16
+          image: pgvector/pgvector:pg16-trixie
           env: [{ name: POSTGRES_PASSWORD, value: postgres }]
           args: [-c, max_connections=300]
           ports: [{ containerPort: 5432 }]

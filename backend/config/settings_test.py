@@ -31,3 +31,4 @@ SEARCH_INDEX = "kitroom-test"
 # The same goes for Kafka and Cassandra.
 KAFKA_SERVERS = ""
 CASSANDRA_HOSTS = []
+EMBEDDINGS_URL = ""
