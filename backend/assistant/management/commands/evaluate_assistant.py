@@ -2,23 +2,30 @@
 
     LLM_URL=http://localhost:11434/v1 LLM_MODEL=qwen3.5:4b python manage.py evaluate_assistant
 
-It builds a small company with known facts, asks 41 questions, and looks at the tools, the answers
+It builds a small company with known facts, asks 77 questions, and looks at the tools, the answers
 and the changes that were prepared. Nothing of it stays in the database.
 """
 
 import time
 from argparse import ArgumentParser
-from collections import defaultdict
-from typing import Any
+from typing import Any, NamedTuple
 
 from django.core.management.base import BaseCommand
 from django.db import transaction
 
 from assistant import answering
-from assistant.evaluation import CASES, Case, Scene, problems_with, set_the_scene
+from assistant.evaluation.cases import Case, problems_with, read_cases
+from assistant.evaluation.scene import Scene, set_the_scene
 from assistant.models import Conversation, Turn
 from assistant.providers import configured
 from companies.tenancy import for_all_companies
+
+
+class Result(NamedTuple):
+    case: Case
+    is_right: bool
+    seconds: float
+    tokens: int
 
 
 class Command(BaseCommand):
@@ -29,28 +36,37 @@ class Command(BaseCommand):
         parser.add_argument("--needs", type=float, default=0, help="Fail below this share.")
 
     def handle(self, *args: Any, only: str | None, needs: float, **options: Any) -> None:
-        cases = [case for case in CASES if not only or only == case.group or only in case.says[-1]]
+        cases = [
+            case for case in read_cases() if not only or only == case.group or only in case.says[-1]
+        ]
         self.stdout.write(f"{configured()[0].model}, {len(cases)} questions")
-        passed: defaultdict[str, list[bool]] = defaultdict(list)
-        seconds, tokens = [], 0
+        results = []
         with for_all_companies(), transaction.atomic():
             scene = set_the_scene()
             for case in cases:
-                start = time.perf_counter()
                 # What one question has prepared or asked must not help the next one.
                 with transaction.atomic():
-                    turn = self.ask(scene, case)
-                    problems = problems_with(case, scene, turn)
+                    results.append(self.measure(scene, case))
                     transaction.set_rollback(True)
-                seconds.append((time.perf_counter() - start) / len(case.says))
-                tokens += turn.tokens_in + turn.tokens_out
-                passed[case.group].append(not problems)
-                self.tell(case, turn, problems, seconds[-1])
             transaction.set_rollback(True)
-        self.sum_up(passed, seconds, tokens)
-        share = share_of([result for group in passed.values() for result in group])
+        self.sum_up(results)
+        share = share_of(results)
         if share < needs:
             raise SystemExit(f"Only {share:.0%} are right, and {needs:.0%} have to be.")
+
+    def measure(self, scene: Scene, case: Case) -> Result:
+        start = time.perf_counter()
+        turn = self.ask(scene, case)
+        seconds = (time.perf_counter() - start) / len(case.says)
+        problems = problems_with(case, scene, turn)
+        mark = "ok   " if not problems else "WRONG"
+        self.stdout.write(f"{mark} {seconds:5.1f} s  {' / '.join(case.says)}")
+        if problems:
+            self.stdout.write(f"        {'; '.join(problems)}")
+            self.stdout.write(f"        used: {', '.join(s['says'] for s in turn.steps) or '-'}")
+            self.stdout.write(f"        said: {' '.join(turn.answer.split())[:300]}")
+        self.stdout.flush()
+        return Result(case, not problems, seconds, turn.tokens_in + turn.tokens_out)
 
     def ask(self, scene: Scene, case: Case) -> Turn:
         conversation = Conversation.objects.create(
@@ -66,27 +82,27 @@ class Command(BaseCommand):
         turn.refresh_from_db()
         return turn
 
-    def tell(self, case: Case, turn: Turn, problems: list[str], seconds: float) -> None:
-        mark = "ok   " if not problems else "WRONG"
-        self.stdout.write(f"{mark} {seconds:5.1f} s  {' / '.join(case.says)}")
-        if problems:
-            self.stdout.write(f"        {'; '.join(problems)}")
-            self.stdout.write(f"        used: {', '.join(s['says'] for s in turn.steps) or '-'}")
-            self.stdout.write(f"        said: {' '.join(turn.answer.split())[:300]}")
-        self.stdout.flush()
-
-    def sum_up(self, passed: dict[str, list[bool]], seconds: list[float], tokens: int) -> None:
-        self.stdout.write("")
-        for group, results in passed.items():
-            self.stdout.write(f"{group:12} {sum(results):2} of {len(results)}")
-        everything = [result for group in passed.values() for result in group]
-        half = sorted(seconds)[len(seconds) // 2]
+    def sum_up(self, results: list[Result]) -> None:
+        """New questions apart, because the instructions were written with the others in mind."""
+        self.stdout.write(f"\n{'':12} {'known':>10} {'new':>10}")
+        for group in dict.fromkeys(result.case.group for result in results):
+            self.row(group, [result for result in results if result.case.group == group])
+        self.row("together", results)
+        seconds = sorted(result.seconds for result in results)
+        tokens = sum(result.tokens for result in results) // max(1, len(results))
         self.stdout.write(
-            f"{'together':12} {sum(everything):2} of {len(everything)}"
-            f" ({share_of(everything):.0%}), half within {half:.1f} s,"
-            f" {tokens // max(1, len(seconds))} tokens for each"
+            f"{share_of(results):.0%} are right. Half of the answers took less than"
+            f" {seconds[len(seconds) // 2]:.1f} s, and nine of ten less than"
+            f" {seconds[len(seconds) * 9 // 10]:.1f} s. {tokens} tokens for each."
         )
 
+    def row(self, name: str, results: list[Result]) -> None:
+        cells = []
+        for is_new in (False, True):
+            mine = [result.is_right for result in results if result.case.is_new is is_new]
+            cells.append(f"{sum(mine)} of {len(mine)}" if mine else "-")
+        self.stdout.write(f"{name:12} {cells[0]:>10} {cells[1]:>10}")
 
-def share_of(results: list[bool]) -> float:
-    return sum(results) / max(1, len(results))
+
+def share_of(results: list[Result]) -> float:
+    return sum(result.is_right for result in results) / max(1, len(results))

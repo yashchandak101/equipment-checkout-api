@@ -47,7 +47,13 @@ export function ProposalCard({ proposal }: { proposal: Proposal }) {
 function Outcome({ proposal: { status, summary, result } }: { proposal: Proposal }) {
   switch (status) {
     case "OPEN":
-      return <p className="font-semibold">{summary}</p>;
+      return (
+        <>
+          <p className="font-semibold">{summary}</p>
+          {/* Small models like to say "I've booked it". This sentence doesn't come from a model. */}
+          <p className="mt-0.5 text-soft">Nothing has changed yet.</p>
+        </>
+      );
     case "DONE":
       return (
         <p className="flex gap-2 font-semibold">

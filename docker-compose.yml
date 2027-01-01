@@ -6,6 +6,9 @@
 # http://localhost:3001. Give Docker 8 GB of memory.
 #   docker compose --env-file full.env up --build
 #
+# And this adds a language model for the assistant, which also runs on your own machine:
+#   docker compose --env-file ai.env up --build
+#
 # To use it from a phone on the same Wi-Fi, start it with this computer's address instead:
 #   KITROOM_HOST=192.168.1.20 docker compose up --build
 name: kitroom
@@ -43,6 +46,7 @@ x-api: &api
     LLM_MODEL: ${LLM_MODEL:-}
     LLM_KEY: ${LLM_KEY:-}
     LLM_OPTIONS: ${LLM_OPTIONS:-}
+    ASSISTANT_SECONDS: ${ASSISTANT_SECONDS:-120}
     ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     EMBEDDINGS_URL: ${EMBEDDINGS_URL:-}
     EMBEDDINGS_MODEL: ${EMBEDDINGS_MODEL:-embeddinggemma}
@@ -51,6 +55,8 @@ x-api: &api
     S3_PUBLIC_URL: http://${KITROOM_HOST:-localhost}:8333
     AWS_ACCESS_KEY_ID: &storage-user kitroom
     AWS_SECRET_ACCESS_KEY: &storage-password kitroom-photos
+  # Docker Desktop knows this name for your own computer, and Linux learns it here.
+  extra_hosts: ["host.docker.internal:host-gateway"]
 
 x-background: &background
   <<: *api
@@ -286,9 +292,35 @@ services:
       timeout: 10s
       retries: 30
 
+  # Runs language models. See ai.env.
+  ollama:
+    image: ollama/ollama:0.40.26
+    profiles: [ai]
+    environment:
+      # The instructions and the tools are about 3,000 tokens, and then come the results.
+      OLLAMA_CONTEXT_LENGTH: "12288"
+      OLLAMA_KEEP_ALIVE: 1h
+    volumes:
+      - kitroom-models:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+
+  # Downloads them, the first time.
+  models:
+    <<: *background
+    profiles: [ai]
+    command: python manage.py pull_models
+    depends_on:
+      ollama:
+        condition: service_healthy
+
 volumes:
   kitroom-db:
   kitroom-photos:
   kitroom-search:
   kitroom-kafka:
   kitroom-cassandra:
+  kitroom-models:

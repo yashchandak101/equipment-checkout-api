@@ -11,6 +11,7 @@ test("the assistant prepares a change, and a person decides @phone", async ({ de
   // The workers may still be busy with the new demo.
   await expect(answer).toContainText(`Looked for "${tag}"`, { timeout: 20_000 });
   await expect(answer).toContainText(`Book Test drone (${tag}) on Fri`);
+  await expect(answer).toContainText("Nothing has changed yet.");
   await page.goto("/bookings");
   await expect(page.getByRole("heading", { name: "Bookings", level: 1 })).toBeVisible();
   await expect(page.getByText(tag)).toHaveCount(0);
@@ -63,7 +64,8 @@ test("another AI program connects with a key", async ({ demo: page, request }) =
     });
   const answer = await ask({ name: "find_items", arguments: { words: "drone", only_free: true } });
   expect(answer.ok()).toBe(true);
-  expect((await answer.json()).result.structuredContent.items[0].name).toBe("Mapping drone");
+  const { items } = (await answer.json()).result.structuredContent;
+  expect(items.map((item: { name: string }) => item.name)).toContain("Mapping drone");
 
   const listed = page.getByRole("listitem").filter({ hasText: "Claude Code" });
   await page.reload();

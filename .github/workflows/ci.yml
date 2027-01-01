@@ -257,5 +257,8 @@ jobs:
             web/playwright-report
             web/test-results
             mobile/test-results
+      - name: What the page looked like
+        if: failure()
+        run: head --lines 120 {web,mobile}/test-results/*/error-context.md || true
       - if: failure()
         run: docker compose --env-file full.env ps --all && docker compose --env-file full.env logs --tail 60

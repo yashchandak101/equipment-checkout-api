@@ -3,6 +3,7 @@
 import json
 import re
 from datetime import timedelta
+from zoneinfo import ZoneInfo
 
 import pytest
 from django.utils import timezone
@@ -245,6 +246,29 @@ class TestTheTools:
         done = run(manager, "check_out_item", tag="CAM-001", until=until, person="emp-77")
         assert "for Priya Nair" in done
 
+    def test_which_item_is_meant(self, camera):
+        """Small models like to give a name where a tag should be."""
+        member = make_member()
+        first = make_asset(name="LED panel", asset_tag="LIG-001")
+        make_asset(name="LED panel", asset_tag="LIG-002")
+        make_checkout(first, member)
+        assert run(member, "look_at_item", tag="the FX3")["tag"] == "CAM-001"
+        several = run(member, "look_at_item", tag="LED panel")
+        assert "LED panel (LIG-001), taken; LED panel (LIG-002), free" in several
+        assert "no item called LED drone" in run(member, "look_at_item", tag="LED drone")
+        # There are two, but only one of them can come back.
+        assert "Returned LED panel (LIG-001)" in run(member, "return_item", tag="panel")
+
+    def test_a_button_keeps_its_meaning(self, camera):
+        """Even if there are more of the same name by the time someone presses it."""
+        zoya = make_member(full_name="Zoya Khan", employee_code="EMP-50")
+        manager = access_for(make_manager())
+        until = in_days(1).isoformat()
+        given = {"tag": "FX3", "person": "Zoya", "until": until}
+        tool, values = prepare(manager, "check_out_item", given)
+        rehearse(Work(manager), tool, values)
+        assert (values.tag, values.person) == ("CAM-001", zoya.employee_code)
+
     def test_a_rehearsal_leaves_nothing_behind(self, camera):
         work = Work(access_for(make_member()))
         tool, values = prepare(
@@ -314,7 +338,7 @@ class TestWithAModel:
         heard = [one["body"]["messages"][-1]["content"] for one in asked[1:]]
         assert heard[0] == "There's no tool called fly_to_the_moon."
         assert "tag: Field required" in heard[1]
-        assert heard[2].startswith("There's no item with the tag CAM-9.")
+        assert heard[2].startswith("There's no item called CAM-9.")
         assert turn["answer"] == "Sorry, I can't find it."
 
     def test_it_cannot_do_more_than_the_person(self, local, camera):
@@ -371,10 +395,14 @@ class TestWithAModel:
             press(person, turn)
             ask(person, "Thanks!", turn["conversation"])
         first, second, third = (m["content"] for m in asked[-1]["body"]["messages"][1:])
-        assert re.fullmatch(r"\[\w{3} .*\d\d:\d\d\] Take the FX3 until tomorrow", first)
+        # With the date of tomorrow, because models are bad at calendars.
+        tomorrow = f"{in_days(1).astimezone(ZoneInfo('Asia/Kolkata')):%a %Y-%m-%d}"
+        time, question = first.split("\n")
+        assert re.fullmatch(rf"\[\w{{3}} .*\d\d:\d\d\. Next days: {tomorrow}, .*\]", time)
+        assert question == "Take the FX3 until tomorrow"
         assert second == "It's ready."
         assert third.startswith("[They pressed the button. Checked out Sony FX3 (CAM-001)")
-        assert third.endswith("] Thanks!")
+        assert third.endswith("]\nThanks!")
 
     def test_claude_gets_its_own_words_back(self, settings, monkeypatch, camera):
         """It signs what it was thinking, and refuses to go on if that's missing or changed."""

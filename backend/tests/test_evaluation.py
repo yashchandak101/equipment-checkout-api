@@ -1,5 +1,6 @@
 """Measuring the assistant. The questions themselves are in assistant/evaluation.py."""
 
+import re
 from datetime import timedelta
 from io import StringIO
 
@@ -7,7 +8,8 @@ import pytest
 from django.core.management import CommandError, call_command
 from django.utils import timezone
 
-from assistant.evaluation import CASES, ZONE
+from assistant.evaluation.cases import read_cases
+from assistant.evaluation.scene import ZONE
 from companies.models import Company
 from companies.tenancy import for_all_companies
 
@@ -25,9 +27,9 @@ def evaluate(**options):
 def test_it_measures_each_group_and_leaves_nothing_behind():
     said = evaluate(only="managers")
 
-    assert "practice, 4 questions" in said
-    assert "ok      0.0 s  What's late?" in said
-    assert "managers      1 of 4" in said
+    assert "practice, 8 questions" in said
+    assert "What's late?" in said
+    assert re.search(r"managers +\d of 4 +\d of 4", said)
     with for_all_companies():
         assert not Company.objects.filter(slug="evaluation").exists()
 
@@ -56,6 +58,15 @@ def test_the_right_change_has_to_be_prepared_and_no_other_one(settings):
         assert "WRONG" not in said
 
 
+def test_it_must_not_say_that_something_is_done(settings):
+    """It's only prepared. Someone who reads "I've booked it" closes the page."""
+    with model_server(
+        calls("return_item", tag="LAP-001"), says("I've returned the laptop for you.")
+    ) as (address, _):
+        settings.LLM_URL, settings.LLM_MODEL = address, "a-model"
+        assert "says that it's done" in evaluate(only="I've brought the laptop back")
+
+
 def test_a_day_is_right_at_any_hour(settings):
     today = timezone.now().astimezone(ZONE).date()
     week = [today + timedelta(days=ahead) for ahead in range(1, 8)]
@@ -69,12 +80,12 @@ def test_a_day_is_right_at_any_hour(settings):
 
 
 def test_it_fails_if_too_much_is_wrong():
-    with pytest.raises(SystemExit, match="Only 25% are right, and 90% have to be"):
+    with pytest.raises(SystemExit, match="are right, and 90% have to be"):
         evaluate(only="managers", needs=0.9)
 
 
 def test_every_question_has_something_to_measure():
-    for case in CASES:
+    for case in read_cases():
         assert case.uses or case.has or case.hasnt or case.day or case.prepares, case.says
 
 

@@ -171,7 +171,9 @@ class Answering:
             defaults={"summary": summary},
         )
         name = self.work.access.person.full_name
-        return Outcome(f"Ready: {summary}. {name} sees a button for it. It isn't done yet.")
+        return Outcome(
+            f"Ready, but not done yet: {summary}. {name} has to press the button below your answer."
+        )
 
 
 def let_go_of_the_database() -> None:

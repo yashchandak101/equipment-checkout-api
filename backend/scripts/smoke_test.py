@@ -20,7 +20,10 @@ else, and the map stays live without its history:
     docker compose unpause cassandra
     python scripts/smoke_test.py --cassandra-back
 
-CI runs all of them on every push.
+CI runs all of them on every push. And with a real language model, when the assistant changes:
+
+    docker compose --env-file ai.env up --build --detach
+    python scripts/smoke_test.py --ask
 """
 
 import json
@@ -139,6 +142,41 @@ def after_cassandra(manager: str) -> None:
     )
 
 
+def free_item(manager: str) -> str:
+    """Nobody has it, and nobody has booked it."""
+    free = call("GET", "/api/v1/assets/?status=AVAILABLE", token=manager)[1]["results"]
+    booked = call("GET", "/api/v1/reservations/?status=ACTIVE", token=manager)[1]["results"]
+    taken = {booking["asset_tag"] for booking in booked}
+    return next(item["asset_tag"] for item in free if item["asset_tag"] not in taken)
+
+
+def ask(question: str, token: str) -> dict[str, Any]:
+    started = time.monotonic()
+    status, turn = call("POST", "/api/v1/assistant/questions/", {"question": question}, token)
+    expect(f"it takes the question: {question}", status, 202)
+    address = f"/api/v1/assistant/turns/{turn['id']}/"
+    answered = ("DONE", "FAILED", "STOPPED")
+    wait_for("and answers", lambda: call("GET", address, token=token)[1]["status"] in answered, 900)
+    turn = call("GET", address, token=token)[1]
+    print(f"      {turn['answer']}\n      ({time.monotonic() - started:.0f} seconds)")
+    expect("without a problem", turn["status"], "DONE")
+    return turn
+
+
+def talk_to_the_assistant() -> None:
+    wait_for("the API is ready", lambda: call("GET", "/api/v1/health/ready/")[0] == 200)
+    manager = sign_in("arjun")
+    records = call("GET", "/api/v1/checkouts/?open=true", token=manager)[1]["results"]
+    taken = next(record for record in records if record["employee_name"])
+    answer = ask(f"Who has {taken['asset_tag']}?", manager)["answer"]
+    expect("with the right person", taken["employee_name"].split()[0] in answer, True)
+    tag = free_item(manager)
+    turn = ask(f"Book {tag} for tomorrow", manager)
+    expect("it prepares a change", [tag in p["summary"] for p in turn["proposals"]], [True])
+    accept = f"/api/v1/assistant/proposals/{turn['proposals'][0]['id']}/accept/"
+    expect("which a person can accept", call("POST", accept, {}, manager)[0], 200)
+
+
 def main(redis_down: bool, queue_down: bool, is_full: bool) -> None:
     wait_for("the API is ready", lambda: call("GET", "/api/v1/health/ready/")[0] == 200)
     if redis_down:
@@ -150,10 +188,7 @@ def main(redis_down: bool, queue_down: bool, is_full: bool) -> None:
     expect("a manager can add a webhook", status, 201)
 
     due = (datetime.now(UTC) + timedelta(days=2)).isoformat()
-    free = call("GET", "/api/v1/assets/?status=AVAILABLE", token=asha)[1]["results"]
-    booked = call("GET", "/api/v1/reservations/?status=ACTIVE", token=manager)[1]["results"]
-    free_tag = next(a for a in free if a["asset_tag"] not in {b["asset_tag"] for b in booked})
-    body = {"asset_tag": free_tag["asset_tag"], "due_at": due}
+    body = {"asset_tag": free_item(manager), "due_at": due}
     key = {"Idempotency-Key": str(uuid.uuid4())}
     started = time.monotonic()
     status, checkout = call("POST", "/api/v1/checkouts/", body, asha, **key)
@@ -198,7 +233,9 @@ def main(redis_down: bool, queue_down: bool, is_full: bool) -> None:
 
 
 if __name__ == "__main__":
-    if "--cassandra-down" in sys.argv:
+    if "--ask" in sys.argv:
+        talk_to_the_assistant()
+    elif "--cassandra-down" in sys.argv:
         without_cassandra(sign_in("arjun"))
     elif "--cassandra-back" in sys.argv:
         after_cassandra(sign_in("arjun"))

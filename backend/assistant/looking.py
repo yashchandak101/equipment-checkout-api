@@ -1,5 +1,6 @@
 """Tools that only look things up. The model may use them whenever it wants."""
 
+import re
 from collections.abc import Sequence
 from datetime import timedelta
 from typing import Any, Literal
@@ -34,7 +35,11 @@ WORDS = Field(
     description='A name, a kind of thing or a tag, such as "FX3", "drone" or "CAM-001".'
     " Empty means everything.",
 )
-TAG = Field(max_length=32, description="The tag of an item, such as CAM-001.")
+TAG = Field(
+    max_length=80,
+    description="The tag of an item, such as CAM-001. Its name is fine too, if there's only one.",
+)
+LITTLE_WORDS = {"the", "a", "an", "my", "our", "this", "that", "one"}
 PERSON = Field(
     default="",
     max_length=120,
@@ -64,12 +69,24 @@ def person_called(work: Work, name: str) -> Employee:
     raise NotFound(f"Several people could be {name}: {names}. Ask which one.")
 
 
-def item_with(work: Work, tag: str) -> Asset:
-    items = Asset.objects.select_related("category", "location")
-    item = items.filter(company_id=work.access.company_id, asset_tag__iexact=tag).first()
-    if item is None:
-        raise NotFound(f"There's no item with the tag {tag}. Look for it by its name.")
-    return item
+def item_with(work: Work, tag: str, among: QuerySet[Asset] | None = None) -> Asset:
+    """Models often give a name instead of a tag. That's fine if only one item can be meant."""
+    items = Asset.objects.filter(company_id=work.access.company_id) if among is None else among
+    items = items.select_related("category", "location")
+    if exact := items.filter(asset_tag__iexact=tag).first():
+        return exact
+    for word in re.findall(r"[\w-]+", tag):
+        if word.lower() not in LITTLE_WORDS:
+            items = items.filter(Q(name__icontains=word) | Q(category__name__icontains=word))
+    found = list(items.order_by("asset_tag")[:6])
+    if len(found) == 1:
+        return found[0]
+    if not found:
+        raise NotFound(f"There's no item called {tag}. Look for it with other words.")
+    names = "; ".join(
+        f"{work.name_of(item)}, {STATUS[Asset.Status(item.status)]}" for item in found
+    )
+    raise NotFound(f"Several items could be {tag}: {names}. Use the tag of the right one.")
 
 
 def holder_for(work: Work, record: CheckOut | Reservation) -> str:
@@ -370,8 +387,8 @@ register(
         name="find_items",
         title="Find items",
         description="Finds equipment by its name, kind or tag. Says whether each item is free,"
-        " who has it now, when it's due and where it's kept. Use it first for every question about"
-        ' an item, because people say "the FX3" and the other tools need the tag.',
+        " who has it now, when it's due and where it's kept. Use it for every question about"
+        " items.",
         input=FindItems,
         run=find_items,
         says=lambda i: f'Looked for "{i.words}"' if i.words else "Looked at the equipment",

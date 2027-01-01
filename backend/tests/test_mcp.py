@@ -118,7 +118,7 @@ def test_a_mistake_is_explained(address):
     key = key_of(make_member())
     wrong = use(address, key, "look_at_item", tag="CAM-9")
     assert wrong.is_error
-    assert "no item with the tag" in wrong.content[0].text
+    assert "no item called CAM-9" in wrong.content[0].text
     assert "tag: Field required" in use(address, key, "look_at_item").content[0].text
 
 

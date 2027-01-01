@@ -21,9 +21,11 @@ class CheckOutItem(Input):
     person: str = PERSON
 
 
-def target(work: Work, tag: str, name: str) -> tuple[Asset, Employee]:
-    item, person = item_with(work, tag), person_called(work, name)
+def settle(work: Work, wanted: CheckOutItem | BookItem) -> tuple[Asset, Employee]:
+    """Names become tags and codes. So a button can't mean someone else a few minutes later."""
+    item, person = item_with(work, wanted.tag), person_called(work, wanted.person)
     employee_code_for(work.access, person.employee_code)  # Members can't act for others.
+    wanted.tag, wanted.person = item.asset_tag, person.employee_code
     return item, person
 
 
@@ -32,13 +34,13 @@ def for_whom(work: Work, person: Employee) -> str:
 
 
 def plan_check_out(work: Work, wanted: CheckOutItem) -> str:
-    item, person = target(work, wanted.tag, wanted.person)
+    item, person = settle(work, wanted)
     until = work.text(work.moment(wanted.until))
     return f"Check out {work.name_of(item)}{for_whom(work, person)} until {until}"
 
 
 def check_out(work: Work, wanted: CheckOutItem) -> str:
-    item, person = target(work, wanted.tag, wanted.person)
+    item, person = settle(work, wanted)
     checkout = services.check_out(
         work.access.company_id,
         asset_tag=item.asset_tag,
@@ -60,20 +62,26 @@ class ReturnItem(Input):
     )
 
 
-def open_check_out(work: Work, tag: str) -> CheckOut:
-    item = item_with(work, tag)
-    records = CheckOut.objects.filter(asset=item, returned_at=None)
-    checkout = visible_to(work.access, records).select_related("employee", "rental").first()
+def open_check_out(work: Work, wanted: ReturnItem) -> CheckOut:
+    """ "The laptop" is the one that they have, even if there are more in the storeroom."""
+    out = CheckOut.objects.filter(company_id=work.access.company_id, returned_at=None)
+    theirs = visible_to(work.access, out)
+    try:
+        item = item_with(work, wanted.tag, among=Asset.objects.filter(checkouts__in=theirs))
+    except NotFound:
+        item = item_with(work, wanted.tag)
+    wanted.tag = item.asset_tag
+    checkout = theirs.filter(asset=item).select_related("employee", "rental").first()
     if checkout:
         checkout.asset = item
         return checkout
-    if work.access.can(Can.ACT_FOR_OTHERS) or not records.exists():
+    if work.access.can(Can.ACT_FOR_OTHERS) or not out.filter(asset=item).exists():
         raise NotFound(f"Nobody has {work.name_of(item)} at the moment.")
     raise NotAllowed(f"Someone else has {work.name_of(item)}. Only they or a manager return it.")
 
 
 def plan_return(work: Work, wanted: ReturnItem) -> str:
-    checkout = open_check_out(work, wanted.tag)
+    checkout = open_check_out(work, wanted)
     holder = holder_for(work, checkout)
     whose = "" if holder == "you" else f", which {holder} has"
     note = f' Note: "{wanted.note}"' if wanted.note else ""
@@ -83,7 +91,7 @@ def plan_return(work: Work, wanted: ReturnItem) -> str:
 
 def return_item(work: Work, wanted: ReturnItem) -> str:
     checkout = services.return_checkout(
-        open_check_out(work, wanted.tag).pk,
+        open_check_out(work, wanted).pk,
         condition_note=wanted.note,
         needs_maintenance=wanted.is_broken,
         actor=work.access.person,
@@ -106,13 +114,13 @@ class BookItem(Input):
 
 
 def plan_booking(work: Work, wanted: BookItem) -> str:
-    item, person = target(work, wanted.tag, wanted.person)
+    item, person = settle(work, wanted)
     period = work.period(work.moment(wanted.start), work.moment(wanted.end))
     return f"Book {work.name_of(item)}{for_whom(work, person)} {period}"
 
 
 def book(work: Work, wanted: BookItem) -> str:
-    item, person = target(work, wanted.tag, wanted.person)
+    item, person = settle(work, wanted)
     booking = services.reserve(
         work.access.company_id,
         asset_tag=item.asset_tag,
@@ -158,8 +166,8 @@ register(
     Tool(
         name="check_out_item",
         title="Check out an item",
-        description="Someone takes an item now, until a certain time. For a later day, book it"
-        " instead.",
+        description='Someone takes an item now, such as "I\'ll take the recorder until Tuesday".'
+        " For a later day, book it instead.",
         input=CheckOutItem,
         run=check_out,
         plan=plan_check_out,
@@ -170,7 +178,8 @@ register(
     Tool(
         name="return_item",
         title="Return an item",
-        description="An item is back in the storeroom. If something is wrong with it, say what.",
+        description='An item is back, such as "I\'ve brought the projector back". If something is'
+        " wrong with it, say what.",
         input=ReturnItem,
         run=return_item,
         plan=plan_return,
@@ -181,7 +190,8 @@ register(
     Tool(
         name="book_item",
         title="Book an item",
-        description="Keeps an item for someone on a later day, so that nobody else takes it.",
+        description='Keeps an item for someone on a later day, such as "I need a light on'
+        ' Thursday". Then nobody else can take it.',
         input=BookItem,
         run=book,
         plan=plan_booking,
@@ -192,7 +202,8 @@ register(
     Tool(
         name="cancel_booking",
         title="Cancel a booking",
-        description="Gives up a booking, so that others can have the item.",
+        description="Gives up a booking, so that others can have the item. list_bookings has the"
+        " number of it.",
         input=CancelBooking,
         run=cancel_booking,
         plan=plan_cancelling,

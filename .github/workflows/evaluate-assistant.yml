@@ -1,0 +1,76 @@
+name: Evaluate the assistant
+
+# Asks real language models the questions whose answers we know. They run right here, without a
+# graphics card, so it takes up to an hour. That's why it only runs when something has changed
+# that could make the answers better or worse. What came out is in docs/assistant.md.
+on:
+  push:
+    branches: [main, platform]
+    paths:
+      - backend/assistant/**
+      - ai.env
+      - .github/workflows/evaluate-assistant.yml
+      - .github/actions/evaluation/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  answers:
+    name: Answers from ${{ matrix.model }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        model: ["qwen3.5:0.8b", "qwen3.5:2b", "qwen3.5:4b"]
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16-trixie
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 3s --health-timeout 3s --health-retries 20
+      redis:
+        image: redis:7
+        ports: ["6379:6379"]
+      ollama:
+        image: ollama/ollama:0.40.26
+        env:
+          # As in docker-compose.yml.
+          OLLAMA_CONTEXT_LENGTH: "12288"
+          OLLAMA_KEEP_ALIVE: 1h
+        ports: ["11434:11434"]
+    env:
+      DJANGO_DEBUG: "1"
+      LLM_URL: http://localhost:11434/v1
+      LLM_MODEL: ${{ matrix.model }}
+      LLM_OPTIONS: '{"reasoning_effort": "none", "temperature": 0, "presence_penalty": 0}'
+      ASSISTANT_SECONDS: "900"
+      EMBEDDINGS_URL: http://localhost:11434/v1
+      EMBEDDINGS_MODEL: embeddinggemma
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/evaluation
+      - run: python manage.py evaluate_assistant
+        working-directory: backend
+
+  product:
+    name: The whole product, with a model of its own
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker compose --env-file ai.env up --build --detach --quiet-pull
+      # A model that's there already takes a second. So this waits for the download.
+      - run: docker compose --env-file ai.env run --rm models
+      - run: python3 backend/scripts/smoke_test.py --ask
+      - if: failure()
+        run: docker compose --env-file ai.env ps --all && docker compose --env-file ai.env logs --tail 60

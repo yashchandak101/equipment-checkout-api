@@ -86,7 +86,8 @@ def read(text: str) -> Any:
 
 def time_and_question(asked: str) -> tuple[datetime, str]:
     """Every question starts with its time. What someone did before that may be in front of it."""
-    parts = re.search(r"\[(\w{3} \d{1,2} \w{3} \d{4}, \d\d:\d\d)\] (.*)", asked, re.DOTALL)
+    time = r"\w{3} \d{1,2} \w{3} \d{4}, \d\d:\d\d"
+    parts = re.search(rf"\[({time})\. Next days: [^\]]*\]\n(.*)", asked, re.DOTALL)
     if parts is None:
         return datetime.now(), asked
     return datetime.strptime(parts[1], "%a %d %b %Y, %H:%M"), parts[2]
