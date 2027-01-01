@@ -55,11 +55,12 @@ for (const [which, paths] of Object.entries(FOR_COLLEAGUES)) {
 }
 
 test("an answer has no barriers @phone", async ({ demo: page }) => {
+  test.slow();
   await page.goto("/ask");
   await expectNoBarriers(page);
   await page.getByRole("button", { name: "Book a drone for Friday" }).click();
   // The workers may still be busy with the new demo.
-  await expect(page.getByRole("button", { name: "Do it" })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("button", { name: "Do it" })).toBeVisible({ timeout: 45_000 });
   await expect(page.getByText("Press the button")).toBeVisible();
   await expectNoBarriers(page);
 });

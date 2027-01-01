@@ -33,9 +33,9 @@ test("a manager adds a manual, and everyone finds what's in it", async ({ demo: 
   await dialog.getByLabel("Title").fill("Fog machine");
   await dialog.getByRole("button", { name: "Add manual" }).click();
 
-  // A worker reads it, and the list shows when that's done.
+  // A worker reads it, and the list shows when that's done. It may still be busy with the demo.
   const row = page.getByRole("listitem").filter({ hasText: "Fog machine" });
-  await expect(row).toContainText("Text, 1 KB");
+  await expect(row).toContainText("Text, 1 KB", { timeout: 20_000 });
 
   await page.getByRole("searchbox").fill("purple");
   await page.getByRole("button", { name: "Find", exact: true }).click();

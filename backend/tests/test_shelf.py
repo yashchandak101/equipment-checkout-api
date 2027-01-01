@@ -126,6 +126,17 @@ def test_sending_it_twice_does_not_make_two_of_everything():
     assert Product.objects.count() == 1
 
 
+def test_hundreds_of_the_same_are_one_product():
+    cables = kind("cables")
+    Asset.objects.bulk_create(
+        Asset(company=home(), asset_tag=f"CAB-{n}", name="XLR cable", category=cables)
+        for n in range(600)
+    )
+    [thing] = api(make_manager()).get(SHELF).data["things"]
+    assert add(priced(thing["name"], *thing["asset_tags"])).status_code == 201
+    assert Product.objects.get().items.count() == 600
+
+
 @pytest.mark.parametrize(
     ("products", "message"),
     [

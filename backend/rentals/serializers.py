@@ -672,7 +672,7 @@ class ShelfSerializer(serializers.Serializer):
 class PricedSerializer(serializers.ModelSerializer):
     gst_percent = serializers.ChoiceField(choices=GST_RATES, default=USUAL_GST)
     asset_tags = serializers.ListField(
-        child=serializers.CharField(max_length=32), min_length=1, max_length=500
+        child=serializers.CharField(max_length=32), min_length=1, max_length=5000
     )
 
     class Meta:

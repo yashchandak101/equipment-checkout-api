@@ -9964,7 +9964,7 @@ components:
             type: string
             minLength: 1
             maxLength: 32
-          maxItems: 500
+          maxItems: 5000
           minItems: 1
       required:
       - asset_tags

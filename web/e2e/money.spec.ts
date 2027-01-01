@@ -101,6 +101,8 @@ test("a customer who cancels still gets their cash back", async ({ demo: page })
   await waiting.getByRole("link", { name: "Om Prakash" }).click();
   await page.getByRole("button", { name: "Give it back" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "They have it" }).click();
+  // Leaving the page at once would stop the request on its way.
+  await expect(page.getByRole("button", { name: "Give it back" })).toHaveCount(0);
   await page.goto("/money");
   await expect(page.getByRole("region", { name: "Cash box" })).toBeVisible();
   await expect(waiting).toBeHidden();
