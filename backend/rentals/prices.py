@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import Any
 
 WEEK = 7
+ONE_RUPEE = 100
 # Since September 2025. Cameras have 18, and drones have 5.
 GST_RATES = (0, 5, 18, 40)
 
@@ -147,13 +148,21 @@ def at_most(bill: Bill, most: int, *, is_same_state: bool) -> Bill:
     """The same bill, made smaller until its total is exactly this."""
     if bill.total <= most:
         return bill
+    if most < ONE_RUPEE:
+        return Bill()
     smaller = bill_of(
         ((part.percent, part.amount * most // bill.total) for part in bill.parts),
         is_same_state=is_same_state,
     )
     if not smaller.parts:
         return Bill()
-    first, *rest = smaller.parts
-    # Dividing leaves a few paise. They go to the amount, and not to the tax.
+    # Dividing leaves a few paise, or takes a few too many. They go to the largest amount, where
+    # nobody notices them, and not to the tax. A tiny amount could fall below zero.
     left = most - Bill(smaller.parts).total
-    return Bill((Taxed(first.percent, first.amount + left, first.gst), *rest))
+    largest = max(smaller.parts, key=lambda part: part.amount)
+    return Bill(
+        tuple(
+            Taxed(part.percent, part.amount + left, part.gst) if part is largest else part
+            for part in smaller.parts
+        )
+    )

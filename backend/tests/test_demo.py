@@ -15,7 +15,8 @@ from companies.tasks import erase_old_demos
 from core.models import Asset, CheckOut, Employee
 from events.models import Event
 from money.books import balances
-from money.models import Invoice, Mismatch, Refund
+from money.models import Invoice, Mismatch, Payout, Refund
+from money.providers import practice
 from money.tasks import check_payouts
 
 from .factories import (
@@ -111,8 +112,13 @@ def test_the_rentals_of_a_demo_are_as_old_as_they_look():
     days = list(invoices.values_list("created_at", flat=True))
     assert days == sorted(days)
     assert days[0] < in_days(-80)
-    # Everything that they paid has arrived at the bank, and the bank sees it the same way.
-    assert balances(company.pk)["provider"] == 0
+    # What they paid has arrived at the bank, and the bank sees it the same way. Only the newest
+    # money is still on its way. At night, that's what they paid in the evening.
+    bank, today = practice.PracticeBank(company.pk), timezone.now().date()
+    here = set(Payout.objects.values_list("payout_number", flat=True))
+    days = [today, today + timedelta(days=1)]
+    coming = [one for day in days for one in bank.payouts_on(day) if one.number not in here]
+    assert balances(company.pk)["provider"] == sum(one.amount + one.charges for one in coming)
     check_payouts()
     assert not Mismatch.objects.filter(company=company).exists()
     assert set(Refund.objects.values_list("status", flat=True)) == {"DONE"}

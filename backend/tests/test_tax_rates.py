@@ -4,7 +4,7 @@ from datetime import timedelta
 
 import pytest
 from django.utils import timezone
-from hypothesis import given
+from hypothesis import example, given
 from hypothesis import strategies as st
 
 from core.models import CheckOut
@@ -30,12 +30,14 @@ amounts = st.lists(st.tuples(st.sampled_from(GST_RATES), st.integers(0, 10_00_00
 
 class TestTheArithmetic:
     @given(amounts, st.booleans(), st.integers(0, 10_00_000_00))
+    # The 16 paise became one, and then the rounding took two away from it.
+    @example([(5, 400469), (18, 16)], False, 27080)
     def test_a_smaller_bill_has_exactly_that_total(self, amounts, is_same_state, most):
         bill = bill_of(amounts, is_same_state=is_same_state)
         smaller = at_most(bill, most, is_same_state=is_same_state)
         assert all(part.amount > 0 for part in smaller.parts)
-        # With only a few paise, there may be nothing left for any of the rates.
-        assert smaller.total == min(most, bill.total) or (smaller.total == 0 and most < 20)
+        # Nobody keeps less than a rupee.
+        assert smaller.total == min(most, bill.total) or (smaller.total == 0 and most < 100)
 
     @given(st.integers(0, 10**9), st.lists(st.integers(0, 10**9), min_size=1, max_size=6))
     def test_a_discount_is_split_without_losing_a_paisa(self, percent, shares):
@@ -161,7 +163,13 @@ class TestRentingBoth:
         last = Invoice.objects.order_by("-number").first().content
         assert rates(last["taxes"]) == {5: (1000_00, 50_00)}
 
-    def test_cancelling_too_late_costs_a_day_of_each(self, both):
+    @pytest.fixture
+    def too_late(self, shop):
+        """Tomorrow morning is less than a day away in the evening, and more than that at night."""
+        shop.free_cancellation_hours = 72
+        shop.save()
+
+    def test_cancelling_too_late_costs_a_day_of_each(self, both, too_late):
         rental = at_the_counter(both, first=1, last=3)
         manage(rental, "payments", {"amount": rental.total, "provider": "cash"})
         shown = api(None).get(link(rental.link_token)).json()
@@ -170,7 +178,7 @@ class TestRentingBoth:
         content = Invoice.objects.get().content
         assert rates(content["taxes"]) == {18: (3000_00, 540_00), 5: (1000_00, 50_00)}
 
-    def test_cancelling_never_costs_more_than_they_paid(self, both):
+    def test_cancelling_never_costs_more_than_they_paid(self, both, too_late):
         rental = at_the_counter(both, first=1, last=3)
         manage(rental, "payments", {"amount": 1000_00, "provider": "cash"})
         api(None).post(link(rental.link_token, "cancel/"))
