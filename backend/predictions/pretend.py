@@ -31,7 +31,7 @@ def pretend(
     )
     # Everything is due at noon, UTC.
     due = start.normalize() + pd.to_timedelta(days, unit="D") + pd.Timedelta(hours=12)
-    is_weekend = due.dayofweek >= 5
+    is_weekend = due.day_of_week >= 5
     score = habit[who] + of_category[category_of_item[item]] + 0.12 * (days - 3) + 0.7 * is_weekend
     chance = 1 / (1 + np.exp(-score))
     is_late = dice.uniform(size=count) < chance

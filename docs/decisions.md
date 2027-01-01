@@ -5,9 +5,10 @@ Each one gives the problem, the choice and what it costs.
 - **Staying right:** [locks and constraints](#1-locks-explain-constraints-protect), [PostgreSQL only](#2-postgresql-only), [retries](#3-retry-records-live-in-the-same-transaction), [webhooks](#4-webhooks-wait-in-postgresql-not-in-redis)
 - **Staying fast and up:** [cursors](#5-cursors-not-page-numbers), [working without Redis](#6-the-api-works-without-redis), [migrations](#7-migrations-dont-block-writes)
 - **Many companies:** [one database, two walls](#8-many-companies-share-one-database-behind-two-walls), [API keys](#9-an-api-key-never-allows-more-than-its-maker)
-- **The web app:** [tokens stay on the server](#10-the-browser-never-holds-a-token), [live screens](#11-live-messages-only-say-that-something-changed)
+- **The web app:** [tokens stay on the server](#10-the-browser-never-holds-a-token), [live screens](#11-live-messages-only-say-that-something-changed), [signing out everywhere](#41-signing-out-everywhere-is-a-number)
 - **The phone:** [offline first](#12-a-phone-does-things-first-and-tells-the-server-later), [photos](#13-photos-never-pass-through-the-api)
-- **Renting:** [identical items](#14-customers-rent-a-camera-not-camera-3), [the books](#15-every-rupee-is-written-down-twice), [payments](#16-there-are-three-ways-to-hear-about-a-payment), [links](#17-customers-get-a-link-not-an-account)
+- **Renting:** [identical items](#14-customers-rent-a-camera-not-camera-3), [the books](#15-every-rupee-is-written-down-twice), [payments](#16-there-are-three-ways-to-hear-about-a-payment), [links](#17-customers-get-a-link-not-an-account), [kits](#36-a-kit-is-a-recipe-and-not-a-box)
+- **At the counter:** [signatures](#34-nobody-signs-what-they-couldnt-read), [IDs](#35-four-characters-of-an-id-are-enough), [WhatsApp](#37-whatsapp-opens-with-the-text-and-a-person-sends-it), [tax](#38-the-tax-belongs-to-the-bill-and-not-to-the-item), [the accountant](#39-the-accountants-file-comes-from-what-cant-change), [the cash box](#40-what-is-missing-gets-an-entry-of-its-own)
 - **Searching:** [an index that can't leak](#18-the-search-engine-only-knows-the-order)
 - **Tracking:** [the gateway](#19-the-gateway-has-no-database), [two readers](#20-the-map-and-the-history-read-on-their-own), [old positions](#21-old-positions-are-kept-where-theyre-cheap)
 - **Running it:** [queues](#22-a-refund-doesnt-wait-behind-a-hundred-photos), [who gets called](#23-someone-is-called-for-a-broken-promise-not-for-a-busy-server), [new versions](#24-a-new-version-replaces-the-old-one-without-a-gap), [one server](#25-a-small-company-gets-one-server-and-not-a-small-cluster)
@@ -328,10 +329,86 @@ Without an embedding server, or while it's away, the words have to do.
 
 **Cost:** there are no buttons, so we have to trust the other program to ask its person. Every tool says whether it changes something, and whatever happens is in the history, with a name.
 
+## 34. Nobody signs what they couldn't read
+
+**Problem:** when a camera for ₹3,40,000 doesn't come back, a signature is worth something only if the shop can show what was signed.
+
+**Choice:** the server writes the agreement, with the serial number of every item and every battery that goes along. The page shows it, and sends a fingerprint of the text back with the signature. If the text has changed in between, because someone took another camera from the shelf, the signature is refused, and they read it again. The whole text is saved with it. PostgreSQL refuses every change afterwards, and the customer gets the same fingerprint by email. So neither side can change a word.
+
+Handing over and signing are one transaction. There's never an item outside without a signature, if the shop wants one.
+
+**Cost:** a drawn signature is proof, but it isn't the electronic signature that India's law means, which goes through Aadhaar. A shop with very expensive things should ask a lawyer.
+
+## 35. Four characters of an ID are enough
+
+**Problem:** shops copy IDs, in case someone disappears. Thousands of copies in one database are what a thief looks for.
+
+**Choice:** someone at the counter looks at the ID. Kitroom keeps what kind it was, the last four characters, and who looked. A photo is possible. It's erased thirty days after the last rental, its address works for five minutes, and everyone who opens one is in the history.
+
+**Cost:** if the police ask after two months, there are only four characters and a phone number.
+
+## 36. A kit is a recipe, and not a box
+
+**Problem:** a shop wants one price for a camera, a lens and two lights. If that's a box on the shelf, the camera in it can't be rented by itself, and the shop loses money on both.
+
+**Choice:** a kit only says what belongs in it. It's free for as long as everything in it is, and bookings move between identical items to make room, as [for everything else](#14-customers-rent-a-camera-not-camera-3). What was in the kit is saved with the rental, so changing the kit later changes nobody's booking.
+
+Three questions have an answer that someone could argue about. One lens that's late costs what the lens costs, and all of it never costs more than the kit. In the reports, the rent of a kit is split between its things by what they cost one by one, so a popular kit shows that it's the camera that should be bought again. And a kit can't be in another kit, because nobody at a counter can think that through.
+
+**Cost:** someone has to put it together every time.
+
+## 37. WhatsApp opens with the text, and a person sends it
+
+**Problem:** in India, people read WhatsApp and not their email. Sending it automatically takes an account with Meta, approved texts, and money for every message.
+
+**Choice:** a button opens WhatsApp with the right number and the right text for this moment: that it should have been back yesterday, or that ₹4,124 are still open. A person presses "Send". Kitroom writes down that it was done, so two colleagues don't both call the same customer.
+
+**Cost:** nobody gets a WhatsApp message at night. Emails go out by themselves.
+
+## 38. The tax belongs to the bill, and not to the item
+
+**Problem:** renting something out has the same GST rate as selling it. So a camera has 18% and a drone has 5%, and both can be on one bill, with a discount for all of it. And ₹1,178.82 is an amount that nobody can pay in cash.
+
+**Choice:** every bill is a few amounts, one for each rate. The tax is computed once for each of them, because that's what the invoice says. Computing it for each line and adding up would be wrong by a few paise. A discount is split between the lines in proportion, without losing a paisa. Then the total is rounded to whole rupees, and the difference has its own line on the invoice and its own account in the books. Late fees and cancellations are bills too, so they follow the same rules.
+
+The bill is saved with the rental. A new rate from the government is for new rentals.
+
+**Cost:** the shop has to know its rates. Kitroom only knows what's usual.
+
+## 39. The accountant's file comes from what can't change
+
+**Problem:** every month, a shop tells the tax office what it sold. If someone corrects a customer's address in January, the numbers for December mustn't change.
+
+**Choice:** [the file](../backend/reports/gst.py) is made from the invoices, which keep everything as it was on that day and never change. It has the tables of GSTR-1 with the columns of the government's own tool.
+
+The hard part is money that comes before the invoice. GST on a service is due in the month when the money comes in, and the invoice comes when the customer picks the camera up. So the file needs to know what had been paid ahead on the last evening of each month. Nobody saves that. The books can say it for any moment in the past, because their entries only get more.
+
+**Cost:** it's a file for an accountant, and not a button that files it. That takes an account as a tax service provider, and a person who's responsible.
+
+## 40. What is missing gets an entry of its own
+
+**Problem:** in the evening, the cash box has ₹50 less than it should. Correcting the number hides it. Not correcting it means that it's wrong tomorrow too.
+
+**Choice:** the books say what should be in it. Someone counts, and the difference is written down with their name. The next day starts with what's really there. If a customer pays while someone counts, the count is refused: the page sends along what it had shown, and that isn't true any more. Otherwise, ₹500 would look like too much, and be missing tomorrow.
+
+**Cost:** it only helps if someone counts every day.
+
+## 41. Signing out everywhere is a number
+
+**Problem:** a laptop is stolen while it's signed in. A token works until it runs out, and nobody can take it back. That's the price for tokens that aren't on any list.
+
+**Choice:** every account has a number, and every token carries it. A new password or "Sign out everywhere" makes it one higher, and all older tokens stop working at once. That costs nothing extra: every request looks the person up anyway, to see if they still work here. Live connections close after half an hour at most, and ask again.
+
+The second step is the usual code from an app. Ten wrong ones close the door for everyone, also for someone who guesses from a thousand addresses. Each code works once.
+
+**Cost:** someone who loses their phone and the ten recovery codes needs [a person with access to the server](operations/deploy.md#someone-cant-sign-in-any-more).
+
 ## What it doesn't do
 
 - **The dates in the shop are whole days.** Renting something for an afternoon costs a day.
-- **One currency and one country.** Prices are in rupees, and the taxes are India's GST, at 18% for everything.
+- **One currency and one country.** Prices are in rupees, and the taxes are India's GST.
+- **It files nothing.** It writes the file for the accountant, and the accountant files it. E-invoices, which larger companies need, aren't there either.
+- **Only Android has an app.** The web app works on an iPhone, but not without a connection.
 - **Webhook receivers share workers.** One that's slow to answer can delay the others. Separate queues per receiver would fix that.
 - **AWS is only tested on paper.** Terraform's tests check what it would build, but it has never built anything. That costs money every hour.
 - **The board stops at 2,000 items.** A larger company gets the first 2,000 and a link to the full list.

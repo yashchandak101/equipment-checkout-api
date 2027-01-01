@@ -60,6 +60,16 @@ sudo kitroom logs --follow api
 sudo kitroom exec db psql --username postgres kitroom
 ```
 
+### Someone can't sign in any more
+
+"Forgot your password?" sends a link by email. If someone has lost their phone with the codes, and
+the recovery codes too, make sure that it's really them. Then turn off the second step, and they can
+set it up again:
+
+```sh
+sudo kitroom exec api python manage.py turn_off_second_step meera@example.com
+```
+
 ### Backups
 
 Every night at 02:30 UTC, [restic](https://restic.net) saves the database, the photos, and the keys.

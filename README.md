@@ -2,7 +2,7 @@
 
 [![CI](../../actions/workflows/ci.yml/badge.svg)](../../actions/workflows/ci.yml)
 
-Kitroom looks after the equipment that a company shares: cameras, laptops, survey gear, vans. Colleagues check items out, return them and book them ahead. On the days when nobody needs something, customers can rent it from the company's own online shop.
+Kitroom runs a rental shop for cameras, lights and sound: on its website, at the counter, and in the storeroom. It also works for a company that only shares its equipment. Colleagues and customers take things from the same shelf, and nobody can have what's promised to someone else.
 
 ![The board: every item hangs in its place, and a tag shows who has the ones that are out](docs/images/board.webp)
 
@@ -19,6 +19,19 @@ On a phone, you scan an item's label to take it or bring it back. That also work
 ![The shop: customers pick their days and see what's free, what it costs, and what's gone](docs/images/shop.webp)
 
 In the shop, customers pick their days, pay a deposit, and pick things up. Kitroom works out the price, the GST and the late fees, writes the invoices, and pays the deposit back.
+
+A new shop starts with the list that it has already: import the Excel file, write all the prices into one table, say on which days you're closed, and open it.
+
+![At the counter: days, items, a customer who came before, and what they pay now](docs/images/counter.webp)
+
+Most customers still walk in or call. At the counter, you scan what they want, find them by their phone number, and take cash, UPI or only a part of it. Then:
+
+- **They sign** on your screen or on their own phone, for exactly these items, with every battery and charger on the list.
+- **You look at their ID.** Kitroom remembers that you did, and not the number.
+- **Kits** have one price for a camera, a lens and two lights. They're put together when someone comes, so nothing waits for them on the shelf.
+- **Someone is late?** One button opens WhatsApp with the right words in it. Colleagues see that you wrote.
+- **In the evening,** you count the cash, and know on the same day if something is missing.
+- **Every month,** your accountant gets one file, with the tables of GSTR-1 in it.
 
 ![The map: a van, the way that it took today, and a camera that left without a check-out](docs/images/map.webp)
 
@@ -44,7 +57,7 @@ docker compose up --build
 
 Open http://localhost:3000 and press **Open a demo company**. You get 60 items, 8 people, 90 days of history and a shop with customers. "See it as someone else" shows what a manager or a member sees.
 
-To rent something yourself, press **Visit the shop** on the Shop page. You pay at a practice bank, which can also pretend that its message got lost. Then hand your items over under **Rentals**, take them back, and look at **Money**.
+To rent something yourself, press **Visit the shop** on the Shop page. You pay at a practice bank, which can also pretend that its message got lost. Then hand your items over under **Rentals**, take them back, and look at **Money**. Or press **New rental** there, and be the person at the counter. Every email that Kitroom sends arrives in [a mailbox of its own](http://localhost:1080).
 
 Then break it on purpose:
 
@@ -83,6 +96,9 @@ Open the web app at that address, press your name and choose "Use it on your pho
 | Two bookings overlap | A refusal from PostgreSQL itself | An [exclusion constraint](backend/core/models.py) on item and time |
 | Two customers want the last camera on the same day | One gets 15 minutes to pay. The other sees that it's gone | The same constraint. Customers and colleagues share it |
 | Someone pays, and the message about it gets lost | A confirmed rental, five minutes later at most | [Three ways to hear about it](backend/rentals/payments.py), and one place that counts it |
+| Someone changes a word in a signed agreement | A refusal from PostgreSQL, and a fingerprint that doesn't fit | [Agreements that never change](backend/rentals/agreements.py), and a copy in the customer's mail |
+| A customer pays while a colleague counts the cash | The count is refused, and shows the new amount | [The books](backend/money/cash.py) know what the page had shown |
+| A laptop is stolen while it's signed in | One click, and it's signed out | [A number in every token](backend/companies/authentication.py) |
 | Code writes an amount that doesn't add up | Nothing is saved | A [trigger in PostgreSQL](backend/money/migrations/0001_initial.py) that checks every entry in the books |
 | A query forgets to filter by company | Nothing, instead of someone else's data | [Row-level security](backend/companies/rls.py) in PostgreSQL |
 | An app sends the same request twice | The first answer again, and one check-out | [Idempotency keys](backend/common/idempotency.py) saved with the change |
@@ -144,16 +160,16 @@ flowchart LR
 | Folder | What's in it |
 |---|---|
 | [`backend/core`](backend/core) | Equipment, check-outs and bookings. The rules are in `services.py` |
-| [`backend/companies`](backend/companies) | Companies, people, roles, API keys, and the walls between companies |
+| [`backend/companies`](backend/companies) | Companies, people, roles, signing in, API keys, and the walls between companies |
 | [`backend/rentals`](backend/rentals) | The shop, prices, and a rental from the first click to the returned deposit |
-| [`backend/money`](backend/money) | Payments, refunds, invoices, and books where both sides add up |
+| [`backend/money`](backend/money) | Payments, refunds, invoices, the cash box, and books where both sides add up |
 | [`backend/search`](backend/search) | One search for everything, and how the index follows the database |
 | [`backend/tracking`](backend/tracking) | The map: positions from Kafka, alerts, and where old ones are kept |
 | [`backend/storeroom`](backend/storeroom) | Racks, hooks, and what belongs on them |
 | [`backend/photos`](backend/photos) | Photos of an item's condition: uploads, smaller copies, clean-up |
 | [`backend/assistant`](backend/assistant) | Questions, the tools that look things up, and changes that wait for a button. The same tools for other AI programs |
 | [`backend/documents`](backend/documents) | Manuals: reading PDF and Word files, and finding the passage that answers a question |
-| [`backend/reports`](backend/reports) | What gets used, what comes back late and what earns, also as an Excel file |
+| [`backend/reports`](backend/reports) | What gets used, what comes back late and what earns, and the GST file for the accountant |
 | [`backend/predictions`](backend/predictions) | Who will probably be late, and the reason |
 | [`backend/events`](backend/events) | The history of everything, and webhooks |
 | [`backend/live`](backend/live) | Tells open screens what changed |
