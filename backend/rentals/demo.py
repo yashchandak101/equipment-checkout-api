@@ -190,6 +190,10 @@ class Play:
         steps: list[tuple[datetime, Callable[[], object]]] = []
         for number, visit in enumerate(VISITS):
             steps += self.steps_of(visit, minute=number * 4)
+        # The bank sends what came in on one day on the next one.
+        paid_on = {visit.first - 2 for visit in VISITS}
+        closed_on = {visit.back for visit in VISITS if visit.back is not None and visit.is_closed}
+        steps += [(self.at(day + 1, 6), self.get_paid) for day in paid_on | closed_on]
         for moment, step in sorted(steps, key=lambda one: one[0]):
             with clock.pretending(moment):
                 step()
@@ -205,9 +209,6 @@ class Play:
             yield self.at(visit.back, 16, minute), lambda: self.bring_back(rentals[0])
             if visit.is_closed:
                 yield self.at(visit.back, 17, minute), lambda: self.close(rentals[0], visit)
-                # The bank sends everything from one day on the next one.
-                yield self.at(visit.back + 1, 6), self.get_paid
-        yield self.at(visit.first - 1, 6), self.get_paid
 
     def at(self, day: int, hour: int, minute: int = 0) -> datetime:
         """Nothing has happened in the future yet, such as at 4 pm today."""

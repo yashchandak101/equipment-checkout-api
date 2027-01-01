@@ -1,18 +1,22 @@
 import { type Browser, test as base, expect, type Page } from "@playwright/test";
 
 /** Opens a demo company, so that every test has 60 items and 8 people of its own. */
-async function openDemo(page: Page): Promise<void> {
+export async function openDemo(page: Page): Promise<void> {
   await page.goto("/");
   await page.getByRole("button", { name: "Open a demo company" }).click();
   // It gets three months of history first, and the computers of CI are busy.
-  await expect(page).toHaveURL(/\/board$/, { timeout: 15_000 });
+  await expect(page).toHaveURL(/\/board$/, { timeout: 45_000 });
 }
 
 export const test = base.extend<{ demo: Page }>({
-  demo: async ({ page }, use) => {
-    await openDemo(page);
-    await use(page);
-  },
+  demo: [
+    async ({ page }, use) => {
+      await openDemo(page);
+      await use(page);
+    },
+    // Waiting for it isn't a part of the test, so it doesn't use up the test's time.
+    { timeout: 60_000 },
+  ],
 });
 
 /** Another screen at the same company, signed in as the same person. */

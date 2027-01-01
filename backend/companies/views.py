@@ -25,6 +25,7 @@ from rest_framework_simplejwt.views import TokenRefreshView
 from common.errors import REFUSAL
 from common.pagination import CursorPages
 from common.queue import wake
+from common.throttling import ScopedThrottle
 from common.views import CompanyScoped, valid
 from core.models import Employee
 
@@ -61,10 +62,12 @@ def signed_in_as(person: Employee, status_code: int = status.HTTP_200_OK) -> Res
 
 
 class PublicView(APIView):
-    """Works without signing in, so it's rate limited to slow down guessing."""
+    """Works without signing in, so it's rate limited to slow down guessing. That's the only limit
+    here, so a large office behind one address only needs one setting."""
 
     permission_classes = [AllowAny]
     authentication_classes: list[Any] = []
+    throttle_classes = [ScopedThrottle]
     throttle_scope = "sign-in"
 
 

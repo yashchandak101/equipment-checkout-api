@@ -1,6 +1,7 @@
 """Every error response has the same shape, based on RFC 9457 (problem details)."""
 
 import logging
+import math
 from http import HTTPStatus
 from typing import Any
 
@@ -8,7 +9,7 @@ from django.db import OperationalError
 from django.http import HttpRequest, JsonResponse
 from drf_spectacular.utils import OpenApiResponse
 from rest_framework import serializers
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import Throttled, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import exception_handler
 
@@ -75,12 +76,22 @@ def handle_exception(exc: Exception, context: dict[str, Any]) -> Response | None
 
     if isinstance(exc, ValidationError):
         body = problem(400, "invalid", "Some fields aren't valid.", errors=response.data)
+    elif isinstance(exc, Throttled):
+        body = problem(429, exc.default_code, please_wait(getattr(exc, "wait", None)))
     else:
         detail = response.data["detail"]
         body = problem(response.status_code, response.data.get("code", detail.code), str(detail))
     response.data = body
     response.content_type = PROBLEM_JSON
     return response
+
+
+def please_wait(seconds: float | None) -> str:
+    if not seconds:
+        return "That was a lot at once. Please try again later."
+    minutes = math.ceil(seconds / 60)
+    how_long = f"{math.ceil(seconds)} seconds" if minutes == 1 else f"{minutes} minutes"
+    return f"That was a lot at once. Please try again in {how_long}."
 
 
 def not_found(request: HttpRequest, exception: Exception) -> JsonResponse:

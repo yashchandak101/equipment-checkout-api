@@ -71,7 +71,9 @@ class TestRateLimits:
         responses = [member.post("/api/v1/checkouts/", data) for _ in range(21)]
 
         assert [r.status_code for r in responses] == [404] * 20 + [429]
-        assert int(responses[-1].headers["Retry-After"]) > 0
+        wait = int(responses[-1].headers["Retry-After"])
+        assert wait > 0
+        assert responses[-1].json()["detail"].endswith(f"try again in {wait} seconds.")
         assert member.get("/api/v1/checkouts/").status_code == 200
 
     def test_nobody_is_locked_out_when_redis_is_down(self, settings):

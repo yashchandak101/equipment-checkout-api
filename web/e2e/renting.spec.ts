@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { handOverWithPapers } from "./papers";
-import { addItem, expect, holdPrograms, secondScreen, test } from "./session";
+import { addItem, expect, holdPrograms, openDemo, secondScreen, test } from "./session";
 
 /** Shops think in days of their own time zone, and demo companies are in India. */
 function day(daysAhead: number): string {
@@ -209,9 +209,7 @@ test("a rental at another company can't be opened", async ({ demo: page, browser
   await page.goto("/rentals");
   const rental = await page.locator("tbody a").first().getAttribute("href");
   const other = await (await browser.newContext()).newPage();
-  await other.goto("/");
-  await other.getByRole("button", { name: "Open a demo company" }).click();
-  await expect(other).toHaveURL(/\/board$/);
+  await openDemo(other);
   await other.goto(rental ?? "");
   await expect(other.getByRole("heading", { name: "There's nothing here" })).toBeVisible();
   const colleague = await secondScreen(browser, page);
