@@ -12,6 +12,10 @@ export const env = {
   get liveUrl() {
     return process.env.LIVE_URL ?? "ws://localhost:8001/ws/live/";
   },
+  /** Where other AI programs connect. It's the same server as the live one. */
+  get mcpUrl() {
+    return new URL("/mcp", this.liveUrl.replace(/^ws/, "http")).href;
+  },
   /** Where browsers upload and load photos. */
   get photosUrl() {
     return process.env.PHOTOS_URL ?? "http://localhost:8333";

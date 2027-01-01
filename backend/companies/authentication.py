@@ -62,20 +62,29 @@ class ApiKeyAuthentication(BaseAuthentication):
         scheme, _, key = request.headers.get("Authorization", "").partition(" ")
         if scheme.lower() != "bearer" or not key.startswith(ApiKey.PREFIX):
             return None
-        keys = ApiKey.objects.select_related("created_by__user", "created_by__company").filter(
-            key_hash=digest(key), revoked_at=None, created_by__is_active=True
-        )
-        api_key = enter_company_of(keys.first)
-        if api_key is None or api_key.created_by.user is None:
+        access = access_with(key)
+        if access is None or access.person.user is None:
             raise AuthenticationFailed("This API key doesn't work. It may have been revoked.")
-        self.note_use(api_key)
-        return api_key.created_by.user, access_for(api_key.created_by, api_key)
-
-    def note_use(self, api_key: ApiKey) -> None:
-        """Saves the time at most once an hour, so a busy key doesn't mean a write per request."""
-        now = timezone.now()
-        if api_key.last_used_at is None or api_key.last_used_at < now - timedelta(hours=1):
-            ApiKey.objects.filter(pk=api_key.pk).update(last_used_at=now)
+        return access.person.user, access
 
     def authenticate_header(self, request: Request) -> str:
         return "Bearer"
+
+
+def access_with(key: str) -> Access | None:
+    """What this key may do, and for whom. None if it doesn't work, or not any more."""
+    keys = ApiKey.objects.select_related("created_by__user", "created_by__company").filter(
+        key_hash=digest(key), revoked_at=None, created_by__is_active=True
+    )
+    api_key = enter_company_of(keys.first)
+    if api_key is None or api_key.created_by.user is None:
+        return None
+    note_use(api_key)
+    return access_for(api_key.created_by, api_key)
+
+
+def note_use(api_key: ApiKey) -> None:
+    """Saves the time at most once an hour, so a busy key doesn't mean a write per request."""
+    now = timezone.now()
+    if api_key.last_used_at is None or api_key.last_used_at < now - timedelta(hours=1):
+        ApiKey.objects.filter(pk=api_key.pk).update(last_used_at=now)

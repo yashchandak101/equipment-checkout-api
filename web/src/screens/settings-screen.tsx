@@ -19,7 +19,7 @@ import { ShownOnce } from "@/components/ui/shown-once";
 import { EVENT_NAMES } from "@/lib/events";
 import { agoText, dateTime } from "@/lib/time";
 
-export function SettingsScreen() {
+export function SettingsScreen({ mcpUrl }: { mcpUrl: string }) {
   const { can } = useHere();
   return (
     <>
@@ -28,7 +28,7 @@ export function SettingsScreen() {
       <CategorySection />
       <PlaceSection />
       {can("manage_company") && <PaymentSection />}
-      {can("manage_company") && <ApiKeySection />}
+      {can("manage_company") && <ApiKeySection mcpUrl={mcpUrl} />}
       {can("manage_webhooks") && <WebhookSection />}
     </>
   );
@@ -299,7 +299,7 @@ const PERMISSION_NAMES: Record<Schemas["Permission"], string> = {
   manage_company: "Change the company, roles and API keys",
 };
 
-function ApiKeySection() {
+function ApiKeySection({ mcpUrl }: { mcpUrl: string }) {
   const { timeZone } = useHere();
   const now = useNow();
   const { data } = useInfiniteQuery({ ...queries.apiKeys(), select: rowsOf });
@@ -338,6 +338,10 @@ function ApiKeySection() {
           </li>
         ))}
       </ul>
+      <p className="mt-4 max-w-prose text-soft">
+        AI programs can use a key too, such as Claude Code. They connect with MCP, at this address:{" "}
+        <code className="font-[inherit] font-semibold text-ink select-all">{mcpUrl}</code>
+      </p>
       <Dialog open={isAdding} onOpenChange={setIsAdding} title="Create an API key">
         <ApiKeyForm onClose={() => setIsAdding(false)} />
       </Dialog>

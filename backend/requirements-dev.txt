@@ -11,6 +11,10 @@ annotated-types==0.9.0
 anyio==4.17.0
     # via
     #   -r requirements.txt
+    #   httpx2
+    #   mcp
+    #   sse-starlette
+    #   starlette
     #   watchfiles
 asgiref==3.14.0
     # via
@@ -98,7 +102,9 @@ confluent-kafka==2.16.2
 coverage==7.18.1
     # via pytest-cov
 cryptography==51.0.1
-    # via -r requirements.txt
+    # via
+    #   -r requirements.txt
+    #   pyjwt
 deprecated==3.0.1
     # via
     #   -r requirements.txt
@@ -167,16 +173,26 @@ gunicorn==27.0.1
 h11==0.16.0
     # via
     #   -r requirements.txt
+    #   httpcore2
     #   uvicorn
     #   wsproto
+httpcore2==2.18.4
+    # via
+    #   -r requirements.txt
+    #   httpx2
 httptools==0.9.0
     # via -r requirements.txt
+httpx2==2.18.4
+    # via
+    #   -r requirements.txt
+    #   mcp
 hypothesis==6.179.0
     # via -r requirements-dev.in
 idna==3.22
     # via
     #   -r requirements.txt
     #   anyio
+    #   httpx2
     #   requests
 inflection==0.6.1
     # via
@@ -201,6 +217,7 @@ jsonschema==4.26.0
     # via
     #   -r requirements.txt
     #   drf-spectacular
+    #   mcp
 jsonschema-specifications==2025.9.1
     # via
     #   -r requirements.txt
@@ -222,6 +239,12 @@ markupsafe==3.0.4
     #   flask
     #   jinja2
     #   werkzeug
+mcp==2.4.1
+    # via -r requirements.txt
+mcp-types==2.4.1
+    # via
+    #   -r requirements.txt
+    #   mcp
 msgpack==1.2.4
     # via locust
 mypy==2.5.0
@@ -246,6 +269,7 @@ openpyxl==3.1.5
 opentelemetry-api==1.46.2
     # via
     #   -r requirements.txt
+    #   mcp
     #   opentelemetry-exporter-http-transport
     #   opentelemetry-exporter-otlp-proto-http
     #   opentelemetry-instrumentation
@@ -359,7 +383,10 @@ pycparser==3.12
     #   -r requirements.txt
     #   cffi
 pydantic==2.14.4
-    # via -r requirements.txt
+    # via
+    #   -r requirements.txt
+    #   mcp
+    #   mcp-types
 pydantic-core==2.50.5
     # via
     #   -r requirements.txt
@@ -370,6 +397,7 @@ pyjwt==2.15.1
     # via
     #   -r requirements.txt
     #   djangorestframework-simplejwt
+    #   mcp
 pypdf==7.4.2
     # via -r requirements.txt
 pytest==9.2.0
@@ -396,6 +424,10 @@ python-engineio==4.16.1
     # via
     #   locust
     #   python-socketio
+python-multipart==0.0.37
+    # via
+    #   -r requirements.txt
+    #   mcp
 python-socketio==5.20.0
     # via locust
 pyyaml==6.0.5
@@ -447,12 +479,26 @@ sqlparse==0.6.1
     # via
     #   -r requirements.txt
     #   django
+sse-starlette==5.0.1
+    # via
+    #   -r requirements.txt
+    #   mcp
 standardwebhooks==1.4.2
     # via -r requirements-dev.in
+starlette==1.11.2
+    # via
+    #   -r requirements.txt
+    #   mcp
+    #   sse-starlette
 threadpoolctl==3.8.0
     # via
     #   -r requirements.txt
     #   scikit-learn
+truststore==0.10.5
+    # via
+    #   -r requirements.txt
+    #   httpcore2
+    #   httpx2
 types-boto3==1.44.23
     # via -r requirements-dev.in
 types-boto3-s3==1.44.6
@@ -476,6 +522,8 @@ typing-extensions==4.16.0
     #   django-stubs
     #   django-stubs-ext
     #   djangorestframework-stubs
+    #   mcp
+    #   mcp-types
     #   mypy
     #   opentelemetry-api
     #   opentelemetry-exporter-otlp-proto-http
@@ -489,6 +537,7 @@ typing-extensions==4.16.0
 typing-inspection==0.4.5
     # via
     #   -r requirements.txt
+    #   mcp
     #   pydantic
 tzlocal==5.4.5
     # via
@@ -505,7 +554,9 @@ urllib3==2.8.1
     #   locust
     #   requests
 uvicorn==0.58.0
-    # via -r requirements.txt
+    # via
+    #   -r requirements.txt
+    #   mcp
 uvloop==0.24.0
     # via -r requirements.txt
 vine==5.1.0

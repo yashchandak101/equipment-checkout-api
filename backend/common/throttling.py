@@ -1,6 +1,8 @@
 import logging
+import time
 from typing import TYPE_CHECKING
 
+from django.core.cache import cache
 from redis.exceptions import RedisError
 from rest_framework.request import Request
 from rest_framework.throttling import (
@@ -59,3 +61,18 @@ class AnonThrottle(FailOpen, AnonRateThrottle):
 
 class ScopedThrottle(FailOpen, ScopedRateThrottle):
     pass
+
+
+def is_within(name: str, most_per_minute: int) -> bool:
+    """A limit for what doesn't come in as a normal request. It counts whole minutes."""
+    if redis_breaker.is_paused:
+        return True
+    key = f"limit:{name}:{int(time.time() // 60)}"
+    try:
+        cache.add(key, 0, timeout=120)
+        return cache.incr(key) <= most_per_minute
+    except ValueError:  # It has just run out.
+        return True
+    except RedisError:
+        redis_breaker.failed()
+        return True

@@ -11,6 +11,7 @@ from companies.roles import Can
 from core.access import visible_to
 from core.exceptions import NotFound
 from core.models import Asset, CheckOut, Employee, Reservation
+from documents.models import Document
 from documents.search import find_passages
 from predictions.services import late_warnings
 from rentals.models import Rental
@@ -240,8 +241,13 @@ class SearchManuals(Input):
 
 
 def search_manuals(work: Work, wanted: SearchManuals) -> dict[str, Any]:
-    passages = find_passages(work.access.company_id, wanted.question, most=4).passages
+    company_id = work.access.company_id
+    passages = find_passages(company_id, wanted.question, most=4).passages
+    unread = Document.objects.filter(company_id=company_id, status=Document.Status.WAITING)
+    titles = list(unread.values_list("title", flat=True)[:5])
     return {
+        # Or someone who has just added a manual hears that it says nothing.
+        **({"not_read_yet": titles} if titles else {}),
         "passages": [
             {
                 "number": work.number_of(passage),
@@ -251,7 +257,7 @@ def search_manuals(work: Work, wanted: SearchManuals) -> dict[str, Any]:
                 "text": passage.text,
             }
             for passage in passages
-        ]
+        ],
     }
 
 

@@ -149,6 +149,11 @@ class TestWithoutARealModel:
         assert (source["number"], source["title"], source["heading"]) == (1, "Lamp", "Cleaning")
         assert "/documents/" in source["url"]
 
+    def test_a_manual_that_nobody_has_read_yet(self):
+        Document.objects.create(company=home(), title="Lamp", kind="TEXT", size=1)
+        turn = ask(make_member(), "How do I clean the lamp?")
+        assert turn["answer"] == "Some manuals are still being read. Ask me again in a minute."
+
     def test_a_demo_can_use_it(self, client):
         assert api(make_member()).get(URL).json() == {
             "model": "practice",

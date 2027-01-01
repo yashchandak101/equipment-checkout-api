@@ -59,6 +59,15 @@ Afterwards, a check of the whole database found every item's status right, and n
 
 Ten thousand trackers that report every ten seconds are 1,000 reports a second.
 
+Then the readers have to keep up. This is how quickly one of each worked through 600,000 reports that were waiting in Kafka, on the same machine:
+
+| Reader | At first | Now |
+|---|---:|---:|
+| The map, in PostgreSQL | 825 a second | 6,200 a second |
+| The history, in Cassandra | 3,300 a second | 3,500 a second |
+
+So at first, the map couldn't have followed ten thousand trackers. For every single report, it asked PostgreSQL whether that tracker has an open alert, and nearly none has. Now it asks once for all 500 reports of a batch. A test counts these questions.
+
 ## Changing a table while it's in use
 
 A script kept writing to the check-out table while a migration added indexes and rules to 2 million rows. Three runs each.

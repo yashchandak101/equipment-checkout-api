@@ -242,6 +242,8 @@ def from_the_manuals(question: str, found: dict[str, Any]) -> str | Step:
         return "search_manuals", {"question": question[:300]}
     passages = found["search_manuals"]["passages"]
     if not passages:
+        if "not_read_yet" in found["search_manuals"]:
+            return "Some manuals are still being read. Ask me again in a minute."
         return "The manuals don't say anything about that."
     best = passages[0]
     # What the whole manual is about doesn't tell which sentence it is.

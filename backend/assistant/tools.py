@@ -1,4 +1,4 @@
-"""What the assistant can do. Programs that speak MCP get the same tools, see mcp/.
+"""What the assistant can do. Other AI programs get the same tools, see mcp_server.py.
 
 A tool is a function with a description and a few inputs. It goes through the same services as
 the app, as the person who's asking. So it can never see or do more than they could themselves.
@@ -160,6 +160,8 @@ class Outcome:
 
     text: str
     is_error: bool = False
+    # The same as the text, for programs.
+    data: dict[str, Any] | None = None
 
 
 class CannotUse(Exception):
@@ -202,7 +204,7 @@ def use(work: Work, tool: Tool[Any], values: Any) -> Outcome:
             TOOLS_USED.labels(tool.name, "failed").inc()
             return Outcome("This doesn't work at the moment.", is_error=True)
     TOOLS_USED.labels(tool.name, "worked").inc()
-    return Outcome(found if isinstance(found, str) else as_json(found))
+    return Outcome(found) if isinstance(found, str) else Outcome(as_json(found), data=found)
 
 
 def as_json(found: Any) -> str:

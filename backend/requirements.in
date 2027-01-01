@@ -12,6 +12,7 @@ djangorestframework
 djangorestframework-simplejwt
 drf-spectacular
 gunicorn
+mcp
 openpyxl
 opentelemetry-exporter-otlp-proto-http
 opentelemetry-instrumentation-celery
