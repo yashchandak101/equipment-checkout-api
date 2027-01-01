@@ -1223,6 +1223,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/money/cash/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description What should be in the cash box, and why. And what customers paid today. */
+        get: operations["money_cash_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/money/cash/changes/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Who counted the cash, and who took some of it. */
+        get: operations["money_cash_changes_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/money/cash/count/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description You counted it. If something is missing, the books say so from now on. */
+        post: operations["money_cash_count_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/money/cash/move/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Takes cash out without a customer, such as to the bank, or puts some in. */
+        post: operations["money_cash_move_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/money/entries/": {
         parameters: {
             query?: never;
@@ -1896,6 +1964,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/gst/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description What you have to declare for this month, in a few numbers. */
+        get: operations["reports_gst_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/gst/file/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The same as an Excel file, with every invoice and the tables of GSTR-1. */
+        get: operations["reports_gst_file_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports/months/": {
         parameters: {
             query?: never;
@@ -2440,9 +2542,12 @@ export interface components {
          *     * `damages` - Paid for damage
          *     * `provider_cost` - Payment provider's charges
          *     * `rounding` - Rounding to whole rupees
+         *     * `expenses` - Spent from the cash box
+         *     * `cash_difference` - Missing or too much when counting
+         *     * `owner` - The owner's own money
          * @enum {string}
          */
-        Account: "cash" | "provider" | "bank" | "receivable" | "advances" | "deposits" | "refunds" | "cgst" | "sgst" | "igst" | "rent" | "fees" | "damages" | "provider_cost" | "rounding";
+        Account: "cash" | "provider" | "bank" | "receivable" | "advances" | "deposits" | "refunds" | "cgst" | "sgst" | "igst" | "rent" | "fees" | "damages" | "provider_cost" | "rounding" | "expenses" | "cash_difference" | "owner";
         AgreedItem: {
             name: string;
             parts: string[];
@@ -2653,6 +2758,58 @@ export interface components {
          * @enum {string}
          */
         ByHand: "cash" | "upi" | "card" | "transfer";
+        CashBox: {
+            /** @description What should be in it. */
+            expected: number;
+            last_count: components["schemas"]["CashChange"] | null;
+            /** @description What changed after that. It adds up. */
+            since_then: components["schemas"]["SinceThen"];
+            /** @description What customers paid today, to compare with your UPI app. */
+            today: components["schemas"]["TakenToday"][];
+        };
+        CashChange: {
+            /**
+             * Format: int64
+             * @description Less than zero came out. For a count, it's what was missing, or too much.
+             */
+            amount: number;
+            /** Format: date-time */
+            at: string;
+            by: string;
+            readonly id: number;
+            kind: components["schemas"]["CashChangeKind"];
+            /**
+             * Format: int64
+             * @description What was in the box after that.
+             */
+            left: number;
+            note: string;
+        };
+        /**
+         * @description * `COUNTED` - Counted
+         *     * `BANK` - To the bank, or from it
+         *     * `OWNER` - To the owner, or from them
+         *     * `SPENT` - Spent
+         * @enum {string}
+         */
+        CashChangeKind: "COUNTED" | "BANK" | "OWNER" | "SPENT";
+        CashMoveInputRequest: {
+            /**
+             * Format: int64
+             * @description Less than zero takes it out.
+             */
+            amount: number;
+            kind: components["schemas"]["CashMoveKind"];
+            /** @default  */
+            note: string;
+        };
+        /**
+         * @description * `BANK` - To the bank, or from it
+         *     * `OWNER` - To the owner, or from them
+         *     * `SPENT` - Spent
+         * @enum {string}
+         */
+        CashMoveKind: "BANK" | "OWNER" | "SPENT";
         Category: {
             readonly id: number;
             name: string;
@@ -2950,6 +3107,14 @@ export interface components {
              */
             state?: components["schemas"]["State"];
         };
+        CountInputRequest: {
+            /** Format: int64 */
+            counted: number;
+            /** @description What the page said while you counted. It's refused if that isn't true any more. */
+            expected: number;
+            /** @default  */
+            note: string;
+        };
         CurrentHolder: {
             checkout_id: number;
             /** Format: date-time */
@@ -3196,9 +3361,11 @@ export interface components {
          *     * `REFUND` - Refund started
          *     * `REFUNDED` - Refund done
          *     * `PAYOUT` - Paid out to the bank
+         *     * `CASH_COUNTED` - Cash counted
+         *     * `CASH_MOVED` - Cash taken out or put in
          * @enum {string}
          */
-        EntryKind: "PAID" | "HANDED_OVER" | "EXTENDED" | "SETTLED" | "CANCELLED" | "REFUND" | "REFUNDED" | "PAYOUT";
+        EntryKind: "PAID" | "HANDED_OVER" | "EXTENDED" | "SETTLED" | "CANCELLED" | "REFUND" | "REFUNDED" | "PAYOUT" | "CASH_COUNTED" | "CASH_MOVED";
         Event: {
             readonly actor: string;
             readonly asset: number | null;
@@ -3231,6 +3398,8 @@ export interface components {
          *     * `payment.taken` - Payment taken
          *     * `payment.undone` - Payment undone
          *     * `payment.paid_back` - Paid back by hand
+         *     * `cash.counted` - Cash counted
+         *     * `cash.moved` - Cash taken out or put in
          *     * `customer.id_seen` - ID checked
          *     * `customer.id_looked_at` - Photo of an ID opened
          *     * `customer.id_forgotten` - ID erased
@@ -3245,7 +3414,7 @@ export interface components {
          *     * `api_key.revoked` - API key revoked
          * @enum {string}
          */
-        EventType: "checkout.created" | "checkout.returned" | "checkout.overdue" | "reservation.created" | "reservation.cancelled" | "reservation.expired" | "asset.maintenance_finished" | "asset.added" | "asset.changed" | "assets.imported" | "rental.confirmed" | "rental.handed_over" | "rental.signed" | "rental.extended" | "rental.returned" | "rental.closed" | "rental.cancelled" | "payment.taken" | "payment.undone" | "payment.paid_back" | "customer.id_seen" | "customer.id_looked_at" | "customer.id_forgotten" | "alert.started" | "alert.ended" | "company.created" | "person.added" | "person.invited" | "person.joined" | "person.changed" | "api_key.created" | "api_key.revoked";
+        EventType: "checkout.created" | "checkout.returned" | "checkout.overdue" | "reservation.created" | "reservation.cancelled" | "reservation.expired" | "asset.maintenance_finished" | "asset.added" | "asset.changed" | "assets.imported" | "rental.confirmed" | "rental.handed_over" | "rental.signed" | "rental.extended" | "rental.returned" | "rental.closed" | "rental.cancelled" | "payment.taken" | "payment.undone" | "payment.paid_back" | "cash.counted" | "cash.moved" | "customer.id_seen" | "customer.id_looked_at" | "customer.id_forgotten" | "alert.started" | "alert.ended" | "company.created" | "person.added" | "person.invited" | "person.joined" | "person.changed" | "api_key.created" | "api_key.revoked";
         /** @description For everything with a bill, see prices.py. */
         Extension: {
             cgst: number;
@@ -3278,6 +3447,38 @@ export interface components {
          * @enum {integer}
          */
         GstPercentEnum: 0 | 5 | 18 | 40;
+        /** @description What a shop tells the tax office about one month. The file has all the details. */
+        GstReport: {
+            /** @description Paid in this month, for rentals that start later. The tax is due already. */
+            came_in_ahead: components["schemas"]["GstSum"];
+            /**
+             * Format: date
+             * @description When your first invoice was. Empty if there's none yet.
+             */
+            first_month: string | null;
+            /** @description Empty if you don't have one. */
+            gstin: string;
+            invoices: number;
+            /**
+             * Format: date
+             * @description Its first day.
+             */
+            month: string;
+            /** @description To customers with a GST number. */
+            to_companies: components["schemas"]["GstSum"];
+            /** @description All of it together. */
+            to_declare: components["schemas"]["GstSum"];
+            to_others: components["schemas"]["GstSum"];
+            /** @description Paid in an earlier month, and now there's an invoice. So that tax was declared. */
+            used_up: components["schemas"]["GstSum"];
+        };
+        GstSum: {
+            /** @description Without the tax. */
+            amount: number;
+            cgst: number;
+            igst: number;
+            sgst: number;
+        };
         HandOverInputRequest: {
             asset_tags: string[];
             /**
@@ -3603,6 +3804,8 @@ export interface components {
             mismatches: number;
             refunds_failed: number;
             refunds_waiting: number;
+            /** @description At most fifty, the oldest first. */
+            to_give_back: components["schemas"]["ToGiveBack"][];
         };
         Month: {
             fees: number | null;
@@ -3781,6 +3984,19 @@ export interface components {
              */
             previous: string | null;
             results: components["schemas"]["Asset"][];
+        };
+        PaginatedCashChangeList: {
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?cursor=cD00ODY%3D"
+             */
+            next: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?cursor=cj0xJnA9NDg3
+             */
+            previous: string | null;
+            results: components["schemas"]["CashChange"][];
         };
         PaginatedCheckOutList: {
             /**
@@ -5108,6 +5324,13 @@ export interface components {
             full_name: string;
             password: string;
         };
+        SinceThen: {
+            /** @description Less than zero. */
+            back_to_customers: number;
+            from_customers: number;
+            /** @description By your own people. */
+            taken_or_put_in: number;
+        };
         /** @description The name and the address are the ones from that day. */
         Someone: {
             address: string;
@@ -5195,6 +5418,11 @@ export interface components {
                 [key: string]: string[];
             };
         };
+        TakenToday: {
+            amount: number;
+            count: number;
+            provider: components["schemas"]["PaymentProvider"];
+        };
         /** @description Everything with the same rate of GST. */
         Taxed: {
             /** @description Without the tax. */
@@ -5203,6 +5431,22 @@ export interface components {
             igst: number;
             percent: number;
             sgst: number;
+        };
+        /**
+         * @description Money that waits for a person, because no program can take it out of a cash box. Or because
+         *     the bank refused to send it.
+         */
+        ToGiveBack: {
+            /** Format: int64 */
+            amount: number;
+            /** Format: date-time */
+            readonly created_at: string;
+            customer_name: string;
+            /** Format: uuid */
+            readonly id: string;
+            reason: components["schemas"]["RefundReason"];
+            rental: string;
+            status: components["schemas"]["RefundStatus"];
         };
         TokenInputRequest: {
             token: string;
@@ -5436,6 +5680,8 @@ export interface operations {
                  *     * `payment.taken` - Payment taken
                  *     * `payment.undone` - Payment undone
                  *     * `payment.paid_back` - Paid back by hand
+                 *     * `cash.counted` - Cash counted
+                 *     * `cash.moved` - Cash taken out or put in
                  *     * `customer.id_seen` - ID checked
                  *     * `customer.id_looked_at` - Photo of an ID opened
                  *     * `customer.id_forgotten` - ID erased
@@ -5449,7 +5695,7 @@ export interface operations {
                  *     * `api_key.created` - API key created
                  *     * `api_key.revoked` - API key revoked
                  */
-                type?: "alert.ended" | "alert.started" | "api_key.created" | "api_key.revoked" | "asset.added" | "asset.changed" | "asset.maintenance_finished" | "assets.imported" | "checkout.created" | "checkout.overdue" | "checkout.returned" | "company.created" | "customer.id_forgotten" | "customer.id_looked_at" | "customer.id_seen" | "payment.paid_back" | "payment.taken" | "payment.undone" | "person.added" | "person.changed" | "person.invited" | "person.joined" | "rental.cancelled" | "rental.closed" | "rental.confirmed" | "rental.extended" | "rental.handed_over" | "rental.returned" | "rental.signed" | "reservation.cancelled" | "reservation.created" | "reservation.expired";
+                type?: "alert.ended" | "alert.started" | "api_key.created" | "api_key.revoked" | "asset.added" | "asset.changed" | "asset.maintenance_finished" | "assets.imported" | "cash.counted" | "cash.moved" | "checkout.created" | "checkout.overdue" | "checkout.returned" | "company.created" | "customer.id_forgotten" | "customer.id_looked_at" | "customer.id_seen" | "payment.paid_back" | "payment.taken" | "payment.undone" | "person.added" | "person.changed" | "person.invited" | "person.joined" | "rental.cancelled" | "rental.closed" | "rental.confirmed" | "rental.extended" | "rental.handed_over" | "rental.returned" | "rental.signed" | "reservation.cancelled" | "reservation.created" | "reservation.expired";
             };
             header?: never;
             path?: never;
@@ -7670,6 +7916,121 @@ export interface operations {
             };
         };
     };
+    money_cash_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashBox"];
+                };
+            };
+        };
+    };
+    money_cash_changes_list: {
+        parameters: {
+            query?: {
+                /** @description The pagination cursor value. */
+                cursor?: string;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+                /** @description A search term. */
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedCashChangeList"];
+                };
+            };
+        };
+    };
+    money_cash_count_create: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A unique value, such as a UUID. Repeating a request with the same key is safe for 4 days: you get the first answer again and nothing happens twice. */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CountInputRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashChange"];
+                };
+            };
+            /** @description A rule refused this. `code` says which one. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    money_cash_move_create: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A unique value, such as a UUID. Repeating a request with the same key is safe for 4 days: you get the first answer again and nothing happens twice. */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CashMoveInputRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashChange"];
+                };
+            };
+            /** @description A rule refused this. `code` says which one. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     money_entries_list: {
         parameters: {
             query?: {
@@ -8989,6 +9350,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    reports_gst_retrieve: {
+        parameters: {
+            query: {
+                /** @description Such as 2026-12. */
+                month: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GstReport"];
+                };
+            };
+        };
+    };
+    reports_gst_file_retrieve: {
+        parameters: {
+            query: {
+                /** @description Such as 2026-12. */
+                month: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
                 };
             };
         };

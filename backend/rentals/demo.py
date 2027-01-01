@@ -17,9 +17,9 @@ from common import clock
 from companies.models import Company
 from core.models import Asset, CheckOut, Employee
 from core.services import return_checkout
-from money import payouts
+from money import cash, payouts
 from money import services as money
-from money.models import PracticeOrder, Provider, Refund
+from money.models import CashChange, PracticeOrder, Provider, Refund
 from money.providers import name_of, practice
 
 from . import agreements, identity, services
@@ -159,6 +159,10 @@ def open_shop(company: Company, assets: list[Asset], manager: Employee) -> None:
         Play(shop, {asset.asset_tag: asset for asset in assets}, manager).run()
 
 
+# Someone who rents for a film company in Mumbai: with a GST number, and from another state.
+COMPANY_CUSTOMER = {"Dev Malhotra": ("MH", "27AAAAA0000A1Z5", "8 Link Road, Andheri, Mumbai")}
+
+
 class Visit(NamedTuple):
     """One rental. "-3" is three days ago."""
 
@@ -227,6 +231,12 @@ class Play:
         paid_on = {visit.first - 2 for visit in VISITS}
         closed_on = {visit.back for visit in VISITS if visit.back is not None and visit.is_closed}
         steps += [(self.at(day + 1, 6), self.get_paid) for day in paid_on | closed_on]
+        steps += [
+            (self.at(-62, 10), lambda: self.count_cash(3000)),
+            (self.at(-50, 19), lambda: self.move_cash(CashChange.Kind.BANK, -2400)),
+            (self.at(-8, 17), lambda: self.move_cash(CashChange.Kind.SPENT, -340, "Gaffer tape")),
+            (self.at(-1, 19, 30), lambda: self.count_cash(missing=50)),
+        ]
         for moment, step in sorted(steps, key=lambda one: one[0]):
             with clock.pretending(moment):
                 step()
@@ -258,6 +268,8 @@ class Play:
         first = self.today + timedelta(days=visit.first)
         email = f"{visit.customer.split()[0].lower()}@{self.shop.company.slug}.example"
         names = sorted({other.customer for other in VISITS})
+        here = (self.shop.state, "", "22 Palasia Square, Indore")
+        state, gstin, address = COMPANY_CUSTOMER.get(visit.customer, here)
         wish: dict[str, Any] = {
             "wanted": {product.slug: 1},
             "first_day": first,
@@ -266,9 +278,9 @@ class Play:
                 "full_name": visit.customer,
                 "email": email,
                 "phone": f"+91 98260 555{names.index(visit.customer):02}",
-                "address": "22 Palasia Square, Indore",
-                "gstin": "",
-                "state": self.shop.state,
+                "address": address,
+                "gstin": gstin,
+                "state": state,
             },
             "request_key": f"demo-{items[0].asset_tag}-{first}",
         }
@@ -323,6 +335,16 @@ class Play:
         # Usually, a worker does this. But then the deposit would come back today.
         for refund in Refund.objects.filter(payment__rental=rental, status="PENDING"):
             money.send_refund(refund.pk)
+
+    def count_cash(self, rupees: int | None = None, missing: int = 0) -> None:
+        company_id = self.shop.company_id
+        expected = cash.in_the_box(company_id)
+        counted = expected - missing * 100 if rupees is None else rupees * 100
+        note = "Probably the tea for the crew" if missing else ""
+        cash.count(company_id, counted, expected=expected, note=note, by=self.manager)
+
+    def move_cash(self, kind: CashChange.Kind, rupees: int, note: str = "") -> None:
+        cash.move(self.shop.company_id, kind, rupees * 100, note=note, by=self.manager)
 
     def get_paid(self) -> None:
         bank = practice.PracticeBank(self.shop.company_id)

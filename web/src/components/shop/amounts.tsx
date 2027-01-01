@@ -50,7 +50,7 @@ export function AmountRow({ name, isTotal, children }: RowProps) {
       )}
     >
       <dt className={isTotal ? "" : "text-soft"}>{name}</dt>
-      <dd className="figures">{children}</dd>
+      <dd className="figures shrink-0 whitespace-nowrap">{children}</dd>
     </div>
   );
 }

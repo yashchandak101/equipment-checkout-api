@@ -37,6 +37,8 @@ class Event(CompanyOwned):
         PAYMENT_TAKEN = "payment.taken", "Payment taken"
         PAYMENT_UNDONE = "payment.undone", "Payment undone"
         PAID_BACK = "payment.paid_back", "Paid back by hand"
+        CASH_COUNTED = "cash.counted", "Cash counted"
+        CASH_MOVED = "cash.moved", "Cash taken out or put in"
         ID_SEEN = "customer.id_seen", "ID checked"
         ID_LOOKED_AT = "customer.id_looked_at", "Photo of an ID opened"
         ID_FORGOTTEN = "customer.id_forgotten", "ID erased"

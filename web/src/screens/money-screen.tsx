@@ -7,18 +7,21 @@ import { api } from "@/api/browser";
 import { unwrap } from "@/api/problem";
 import { queries, rowsOf, type Schemas } from "@/api/queries";
 import { useChange } from "@/components/actions/use-change";
+import { CashBox } from "@/components/money/cash-box";
+import { GstMonth } from "@/components/money/gst-month";
 import { useHere, useNow } from "@/components/shell/context";
-import { AmountRow } from "@/components/shop/amounts";
+import { AmountRow, signed } from "@/components/shop/amounts";
 import { Button } from "@/components/ui/button";
 import { Choices } from "@/components/ui/choices";
 import { sayProblem } from "@/components/ui/messages";
 import { More, Nothing, PageHeader, Waiting } from "@/components/ui/page";
+import { foundText } from "@/lib/cash";
 import { dayText } from "@/lib/days";
 import { rupees } from "@/lib/money";
 import { dateTime } from "@/lib/time";
 
 type Account = Schemas["Account"];
-type View = "entries" | "payouts" | "mismatches";
+type View = "entries" | "cash" | "gst" | "payouts" | "mismatches";
 
 const ACCOUNTS: Record<Account, string> = {
   cash: "In the cash box",
@@ -36,6 +39,9 @@ const ACCOUNTS: Record<Account, string> = {
   damages: "Damage",
   provider_cost: "The provider's charges",
   rounding: "Rounding to whole rupees",
+  expenses: "Spent from the cash box",
+  cash_difference: "Missing, or too much, when counting",
+  owner: "Put in by the owner",
 };
 const GROUPS: { title: string; accounts: Account[] }[] = [
   { title: "What you have", accounts: ["cash", "bank", "provider", "receivable"] },
@@ -44,8 +50,17 @@ const GROUPS: { title: string; accounts: Account[] }[] = [
     accounts: ["advances", "deposits", "refunds", "cgst", "sgst", "igst"],
   },
   {
-    title: "What you earned",
-    accounts: ["rent", "fees", "damages", "provider_cost", "rounding"],
+    title: "What's yours",
+    accounts: [
+      "rent",
+      "fees",
+      "damages",
+      "provider_cost",
+      "expenses",
+      "cash_difference",
+      "rounding",
+      "owner",
+    ],
   },
 ];
 /**
@@ -66,14 +81,10 @@ export function MoneyScreen() {
     <>
       <PageHeader
         title="Money"
-        lead="What you have is always what isn't yours plus what you earned. A change that doesn't fit is never written down."
+        lead="What you have is always what isn't yours plus what is. A change that doesn't fit is never written down."
       />
-      {data.refunds_failed > 0 && (
-        <p role="alert" className="mb-6 rounded-md bg-late-wash px-4 py-3 text-late-ink">
-          {data.refunds_failed === 1 ? "A refund" : `${data.refunds_failed} refunds`} couldn't be
-          paid. Look at the rentals and pay it back by hand.
-        </p>
-      )}
+      <ToGiveBack refunds={data.to_give_back} />
+      <CashBox />
       <div className="mb-12 grid gap-x-12 gap-y-8 md:grid-cols-3">
         {GROUPS.map(({ title, accounts }) => {
           const shown = accounts.filter((account) => amounts[account] !== 0);
@@ -87,11 +98,11 @@ export function MoneyScreen() {
               <dl className="flex flex-col gap-1.5">
                 {shown.map((account) => (
                   <AmountRow key={account} name={ACCOUNTS[account]}>
-                    {rupees(asPeopleCount(account, amounts[account]))}
+                    {signed(asPeopleCount(account, amounts[account]))}
                   </AmountRow>
                 ))}
                 <AmountRow name="Total" isTotal>
-                  {rupees(total)}
+                  {signed(total)}
                 </AmountRow>
               </dl>
             </section>
@@ -104,6 +115,8 @@ export function MoneyScreen() {
         onChange={setView}
         choices={[
           { value: "entries", name: "Everything that happened" },
+          { value: "cash", name: "Cash box" },
+          { value: "gst", name: "For your accountant" },
           { value: "payouts", name: "Paid out to your bank" },
           {
             value: "mismatches",
@@ -112,6 +125,8 @@ export function MoneyScreen() {
         ]}
       />
       {view === "entries" && <Entries />}
+      {view === "cash" && <CashChanges />}
+      {view === "gst" && <GstMonth />}
       {view === "payouts" && <Payouts />}
       {view === "mismatches" && <Mismatches />}
     </>
@@ -127,7 +142,13 @@ const KINDS: Record<Schemas["EntryKind"], string> = {
   REFUND: "Promised back to a customer",
   REFUNDED: "Paid back to a customer",
   PAYOUT: "Arrived in the bank",
+  CASH_COUNTED: "Someone counted the cash",
+  CASH_MOVED: "Cash taken out, or put in",
 };
+
+/** On a day with large refunds, the provider takes money from the bank instead of sending some. */
+const isPaidToProvider = ({ kind, postings }: Schemas["Entry"]) =>
+  kind === "PAYOUT" && postings.some(({ account, amount }) => account === "bank" && amount < 0);
 
 function Entries() {
   const { timeZone } = useHere();
@@ -141,7 +162,9 @@ function Entries() {
         {list.data?.map((entry) => (
           <Row
             key={entry.id}
-            title={KINDS[entry.kind]}
+            title={
+              isPaidToProvider(entry) ? "Paid to the provider, for refunds" : KINDS[entry.kind]
+            }
             details={
               <>
                 {dateTime(entry.created_at, timeZone, now)}
@@ -163,9 +186,89 @@ function Entries() {
               {entry.postings.map(({ account, amount }) => (
                 <AmountRow key={account} name={ACCOUNTS[account]}>
                   {asPeopleCount(account, amount) > 0 && "+"}
-                  {rupees(asPeopleCount(account, amount))}
+                  {signed(asPeopleCount(account, amount))}
                 </AmountRow>
               ))}
+            </dl>
+          </Row>
+        ))}
+      </ul>
+      <More list={list} />
+    </>
+  );
+}
+
+/** Customers who wait for their money, because no program can take it out of a cash box. */
+function ToGiveBack({ refunds }: { refunds: Schemas["ToGiveBack"][] }) {
+  const { timeZone } = useHere();
+  const now = useNow();
+  if (refunds.length === 0) {
+    return null;
+  }
+  return (
+    <section aria-labelledby="to-give-back" className="mb-8 rounded-lg bg-late-wash p-5 sm:p-6">
+      <h2 id="to-give-back" className="title text-xl">
+        Still to give back
+      </h2>
+      <ul className="mt-3">
+        {refunds.map((refund) => (
+          <li
+            key={refund.id}
+            className="flex justify-between gap-6 border-t border-[#e9b8ac] py-2.5 first:border-t-0"
+          >
+            <span>
+              <Link
+                href={`/rentals/${refund.rental}`}
+                className="font-semibold underline underline-offset-3"
+              >
+                {refund.customer_name}
+              </Link>
+              <span className="block">
+                {refund.status === "FAILED" ? "The bank refused it, " : "Since "}
+                {dateTime(refund.created_at, timeZone, now)}
+              </span>
+            </span>
+            <span className="figures font-semibold">{rupees(refund.amount)}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+const CASH: Record<Schemas["CashChangeKind"], (amount: number) => string> = {
+  COUNTED: (amount) => `Counted, and ${foundText(amount)}`,
+  BANK: (amount) => (amount < 0 ? "Taken to the bank" : "Put in from the bank"),
+  OWNER: (amount) => (amount < 0 ? "Taken by the owner" : "Put in by the owner"),
+  SPENT: () => "Spent",
+};
+
+function CashChanges() {
+  const { timeZone } = useHere();
+  const now = useNow();
+  const list = useInfiniteQuery({ ...queries.cashChanges(), select: rowsOf });
+  return (
+    <>
+      <Waiting list={list} />
+      {list.data?.length === 0 && (
+        <Nothing>
+          Nobody has counted the cash yet. At the end of a day, count what's in the box. Then you
+          know on the same day if something is missing.
+        </Nothing>
+      )}
+      <ul>
+        {list.data?.map((change) => (
+          <Row
+            key={change.id}
+            title={CASH[change.kind](change.amount)}
+            details={`${dateTime(change.at, timeZone, now)}, ${change.by}`}
+          >
+            {change.note && <p className="mb-1.5">{change.note}</p>}
+            <dl className="flex flex-col gap-1">
+              {change.kind !== "COUNTED" && (
+                <AmountRow name="Cash box">{signed(change.amount)}</AmountRow>
+              )}
+              <AmountRow name="In the box after that">{rupees(change.left)}</AmountRow>
             </dl>
           </Row>
         ))}

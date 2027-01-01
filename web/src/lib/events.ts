@@ -1,4 +1,5 @@
 import type { components } from "@/api/schema";
+import { foundText } from "./cash";
 import { listText } from "./lists";
 import { rupees } from "./money";
 
@@ -8,6 +9,7 @@ type AlertKind = components["schemas"]["AlertKind"];
 
 const text = (value: unknown) => (typeof value === "string" ? value : "");
 const money = (value: unknown) => rupees(typeof value === "number" ? value : 0);
+const about = (note: unknown) => (text(note) ? `: ${text(note)}` : "");
 const capital = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 
 /**
@@ -69,6 +71,12 @@ export function sentenceFor(
       return `undid a payment of ${money(data.amount)} for rental ${text(data.reference)}`;
     case "payment.paid_back":
       return `gave ${text(data.customer_name)} ${money(data.amount)} back`;
+    case "cash.counted":
+      return `counted ${money(data.left)} in the cash box, and ${foundText(Number(data.amount))}`;
+    case "cash.moved":
+      return Number(data.amount) < 0
+        ? `took ${money(-Number(data.amount))} out of the cash box${about(data.note)}`
+        : `put ${money(data.amount)} into the cash box${about(data.note)}`;
     case "customer.id_seen":
       return `checked the ID of ${text(data.customer_name)}`;
     case "customer.id_looked_at":
@@ -144,6 +152,8 @@ export const EVENT_NAMES: Record<Event["type"], string> = {
   "payment.taken": "Payment taken",
   "payment.undone": "Payment undone",
   "payment.paid_back": "Paid back by hand",
+  "cash.counted": "Cash counted",
+  "cash.moved": "Cash taken out or put in",
   "rental.returned": "Rental back",
   "rental.closed": "Rental closed",
   "rental.cancelled": "Rental cancelled",

@@ -8,6 +8,17 @@ class CannotBePaidYet(DomainError):
     message = "This company can't take payments yet."
 
 
+class CashChanged(DomainError):
+    """Someone paid while it was being counted, so the difference would be a wrong one."""
+
+    code = "cash_changed"
+    message = "Money went in or out while you counted. Please check the amount again."
+
+
+class NotEnoughCash(DomainError):
+    code = "not_enough_cash"
+
+
 class ProviderUnavailable(DomainError):
     status = HTTPStatus.SERVICE_UNAVAILABLE
     code = "provider_unavailable"

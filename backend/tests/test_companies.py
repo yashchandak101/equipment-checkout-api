@@ -23,7 +23,7 @@ from documents.models import Document, Passage
 from events.models import Event, WebhookDelivery, WebhookEndpoint
 from events.services import new_event, record
 from money import books
-from money.models import Account, Entry, Mismatch, Payment, Payout, Refund
+from money.models import Account, CashChange, Entry, Mismatch, Payment, Payout, Refund
 from rentals.models import (
     Agreement,
     Contact,
@@ -153,6 +153,9 @@ def rival():
         {Account.BANK: 1, Account.RENT: -1},
         rental_id=rental.pk,
     )
+    CashChange.objects.create(
+        company=company, kind="SPENT", amount=-1, left=0, note="Secret lunch", by=owner
+    )
     Payout.objects.create(
         company=company,
         provider="razorpay",
@@ -230,6 +233,7 @@ LISTS = [
     "customers/",
     "customers/?search=secret",
     "money/entries/",
+    "money/cash/changes/",
     "money/payouts/",
     "money/mismatches/",
     "trackers/",
@@ -402,7 +406,8 @@ class TestTheApi:
         """A new address fails this until it's in a list above, or has a reason here."""
         own_tests = {"asset-history", "board", "dashboard", "asset-export", "search", "map"}
         own_tests |= {"month-report", "use-report", "product-report", "workbook-list"}
-        own_tests |= {"late-warnings", "document-search"}
+        own_tests |= {"late-warnings", "document-search", "gst-report", "gst-file"}
+        own_tests |= {"cash-box", "cash-count", "cash-move"}
         only_about_the_caller = {
             "me",
             "company",

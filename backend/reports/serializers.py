@@ -96,6 +96,41 @@ class ProductReportSerializer(serializers.Serializer):
     kits = KitUseSerializer(many=True, help_text="The same rent again, for each kit.")
 
 
+class GstMonthInput(serializers.Serializer):
+    month = serializers.RegexField(
+        r"^20\d\d-(0[1-9]|1[0-2])$",
+        help_text="Such as 2026-12.",
+        error_messages={"invalid": "Write it like 2026-12."},
+    )
+
+
+class GstSumSerializer(serializers.Serializer):
+    amount = serializers.IntegerField(help_text="Without the tax.")
+    cgst = serializers.IntegerField(source="gst.cgst")
+    sgst = serializers.IntegerField(source="gst.sgst")
+    igst = serializers.IntegerField(source="gst.igst")
+
+
+class GstReportSerializer(serializers.Serializer):
+    """What a shop tells the tax office about one month. The file has all the details."""
+
+    month = serializers.DateField(help_text="Its first day.")
+    first_month = serializers.DateField(
+        allow_null=True, help_text="When your first invoice was. Empty if there's none yet."
+    )
+    gstin = serializers.CharField(allow_blank=True, help_text="Empty if you don't have one.")
+    invoices = serializers.IntegerField()
+    to_companies = GstSumSerializer(help_text="To customers with a GST number.")
+    to_others = GstSumSerializer()
+    came_in_ahead = GstSumSerializer(
+        help_text="Paid in this month, for rentals that start later. The tax is due already."
+    )
+    used_up = GstSumSerializer(
+        help_text="Paid in an earlier month, and now there's an invoice. So that tax was declared."
+    )
+    to_declare = GstSumSerializer(help_text="All of it together.")
+
+
 class WorkbookSerializer(serializers.ModelSerializer):
     url = serializers.SerializerMethodField(help_text="Works for an hour. Empty until it's ready.")
 

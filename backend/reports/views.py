@@ -1,7 +1,10 @@
+from datetime import date
 from typing import Any
 
 from django.db.models import Q, QuerySet
-from drf_spectacular.utils import extend_schema
+from django.http import HttpResponse
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import mixins, status, viewsets
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -12,9 +15,12 @@ from common.views import CompanyScoped, valid
 from companies.access import access_of, requires
 from companies.roles import Can
 
-from . import services
+from . import gst, services
+from .gst_workbook import name_of, write_gst_workbook
 from .models import Workbook
 from .serializers import (
+    GstMonthInput,
+    GstReportSerializer,
     MonthReportSerializer,
     PeriodInput,
     ProductReportSerializer,
@@ -61,6 +67,37 @@ class ProductReportView(APIView):
         """What each product in the shop earned, and when there was nothing left to rent."""
         report = services.product_report(access_of(request).person.company, days_of(request))
         return Response(ProductReportSerializer(report).data)
+
+
+class GstReportView(APIView):
+    """A month of GST, for the person who files it."""
+
+    permission_classes = [requires(Can.MANAGE_RENTALS)]
+
+    def month(self, request: Request) -> gst.Month:
+        wanted = GstMonthInput(data=request.query_params)
+        wanted.is_valid(raise_exception=True)
+        first_day = date.fromisoformat(f"{wanted.validated_data['month']}-01")
+        return gst.month_of(access_of(request).person.company, first_day)
+
+    @extend_schema(parameters=[GstMonthInput], responses=GstReportSerializer)
+    def get(self, request: Request) -> Response:
+        """What you have to declare for this month, in a few numbers."""
+        month = self.month(request)
+        return Response(GstReportSerializer(services.gst_report(month)).data)
+
+
+class GstFileView(GstReportView):
+    @extend_schema(
+        parameters=[GstMonthInput],
+        responses={(200, "application/octet-stream"): OpenApiResponse(OpenApiTypes.BINARY)},
+    )
+    def get(self, request: Request) -> HttpResponse:  # type: ignore[override]
+        """The same as an Excel file, with every invoice and the tables of GSTR-1."""
+        month = self.month(request)
+        answer = HttpResponse(write_gst_workbook(month), content_type=services.EXCEL)
+        answer["Content-Disposition"] = f'attachment; filename="{name_of(month)}"'
+        return answer
 
 
 class WorkbookViewSet(

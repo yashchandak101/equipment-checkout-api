@@ -42,6 +42,8 @@ paths:
           - asset.changed
           - asset.maintenance_finished
           - assets.imported
+          - cash.counted
+          - cash.moved
           - checkout.created
           - checkout.overdue
           - checkout.returned
@@ -87,6 +89,8 @@ paths:
           * `payment.taken` - Payment taken
           * `payment.undone` - Payment undone
           * `payment.paid_back` - Paid back by hand
+          * `cash.counted` - Cash counted
+          * `cash.moved` - Cash taken out or put in
           * `customer.id_seen` - ID checked
           * `customer.id_looked_at` - Photo of an ID opened
           * `customer.id_forgotten` - ID erased
@@ -2360,6 +2364,132 @@ paths:
               schema:
                 $ref: '#/components/schemas/Money'
           description: ''
+  /api/v1/money/cash/:
+    get:
+      operationId: money_cash_retrieve
+      description: What should be in the cash box, and why. And what customers paid
+        today.
+      tags:
+      - money
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CashBox'
+          description: ''
+  /api/v1/money/cash/changes/:
+    get:
+      operationId: money_cash_changes_list
+      description: Who counted the cash, and who took some of it.
+      parameters:
+      - name: cursor
+        required: false
+        in: query
+        description: The pagination cursor value.
+        schema:
+          type: string
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      tags:
+      - money
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedCashChangeList'
+          description: ''
+  /api/v1/money/cash/count/:
+    post:
+      operationId: money_cash_count_create
+      description: You counted it. If something is missing, the books say so from
+        now on.
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        description: 'A unique value, such as a UUID. Repeating a request with the
+          same key is safe for 4 days: you get the first answer again and nothing
+          happens twice.'
+      tags:
+      - money
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CountInputRequest'
+        required: true
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CashChange'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A rule refused this. `code` says which one.
+  /api/v1/money/cash/move/:
+    post:
+      operationId: money_cash_move_create
+      description: Takes cash out without a customer, such as to the bank, or puts
+        some in.
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        description: 'A unique value, such as a UUID. Repeating a request with the
+          same key is safe for 4 days: you get the first answer again and nothing
+          happens twice.'
+      tags:
+      - money
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CashMoveInputRequest'
+        required: true
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CashChange'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A rule refused this. `code` says which one.
   /api/v1/money/entries/:
     get:
       operationId: money_entries_list
@@ -3778,6 +3908,58 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: A rule refused this. `code` says which one.
+  /api/v1/reports/gst/:
+    get:
+      operationId: reports_gst_retrieve
+      description: What you have to declare for this month, in a few numbers.
+      parameters:
+      - in: query
+        name: month
+        schema:
+          type: string
+          minLength: 1
+          pattern: ^20\d\d-(0[1-9]|1[0-2])$
+        description: Such as 2026-12.
+        required: true
+      tags:
+      - reports
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GstReport'
+          description: ''
+  /api/v1/reports/gst/file/:
+    get:
+      operationId: reports_gst_file_retrieve
+      description: The same as an Excel file, with every invoice and the tables of
+        GSTR-1.
+      parameters:
+      - in: query
+        name: month
+        schema:
+          type: string
+          minLength: 1
+          pattern: ^20\d\d-(0[1-9]|1[0-2])$
+        description: Such as 2026-12.
+        required: true
+      tags:
+      - reports
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+          description: ''
   /api/v1/reports/months/:
     get:
       operationId: reports_months_retrieve
@@ -4977,6 +5159,9 @@ components:
       - damages
       - provider_cost
       - rounding
+      - expenses
+      - cash_difference
+      - owner
       type: string
       description: |-
         * `cash` - In the cash box
@@ -4994,6 +5179,9 @@ components:
         * `damages` - Paid for damage
         * `provider_cost` - Payment provider's charges
         * `rounding` - Rounding to whole rupees
+        * `expenses` - Spent from the cash box
+        * `cash_difference` - Missing or too much when counting
+        * `owner` - The owner's own money
     AgreedItem:
       type: object
       properties:
@@ -5543,6 +5731,107 @@ components:
         * `upi` - UPI
         * `card` - Card machine
         * `transfer` - Bank transfer
+    CashBox:
+      type: object
+      properties:
+        expected:
+          type: integer
+          description: What should be in it.
+        last_count:
+          allOf:
+          - $ref: '#/components/schemas/CashChange'
+          nullable: true
+        since_then:
+          allOf:
+          - $ref: '#/components/schemas/SinceThen'
+          description: What changed after that. It adds up.
+        today:
+          type: array
+          items:
+            $ref: '#/components/schemas/TakenToday'
+          description: What customers paid today, to compare with your UPI app.
+      required:
+      - expected
+      - last_count
+      - since_then
+      - today
+    CashChange:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        kind:
+          $ref: '#/components/schemas/CashChangeKind'
+        amount:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          format: int64
+          description: Less than zero came out. For a count, it's what was missing,
+            or too much.
+        left:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          description: What was in the box after that.
+        note:
+          type: string
+          maxLength: 200
+        by:
+          type: string
+        at:
+          type: string
+          format: date-time
+      required:
+      - amount
+      - at
+      - by
+      - id
+      - kind
+      - left
+      - note
+    CashChangeKind:
+      enum:
+      - COUNTED
+      - BANK
+      - OWNER
+      - SPENT
+      type: string
+      description: |-
+        * `COUNTED` - Counted
+        * `BANK` - To the bank, or from it
+        * `OWNER` - To the owner, or from them
+        * `SPENT` - Spent
+    CashMoveInputRequest:
+      type: object
+      properties:
+        kind:
+          $ref: '#/components/schemas/CashMoveKind'
+        amount:
+          type: integer
+          maximum: 10000000000
+          minimum: -10000000000
+          format: int64
+          description: Less than zero takes it out.
+        note:
+          type: string
+          default: ''
+          maxLength: 200
+      required:
+      - amount
+      - kind
+    CashMoveKind:
+      enum:
+      - BANK
+      - OWNER
+      - SPENT
+      type: string
+      description: |-
+        * `BANK` - To the bank, or from it
+        * `OWNER` - To the owner, or from them
+        * `SPENT` - Spent
     Category:
       type: object
       properties:
@@ -5895,6 +6184,25 @@ components:
       - id
       - last_at
       - title
+    CountInputRequest:
+      type: object
+      properties:
+        counted:
+          type: integer
+          maximum: 10000000000
+          minimum: 0
+          format: int64
+        expected:
+          type: integer
+          description: What the page said while you counted. It's refused if that
+            isn't true any more.
+        note:
+          type: string
+          default: ''
+          maxLength: 200
+      required:
+      - counted
+      - expected
     CounterOffer:
       type: object
       properties:
@@ -6747,6 +7055,8 @@ components:
       - REFUND
       - REFUNDED
       - PAYOUT
+      - CASH_COUNTED
+      - CASH_MOVED
       type: string
       description: |-
         * `PAID` - Payment received
@@ -6757,6 +7067,8 @@ components:
         * `REFUND` - Refund started
         * `REFUNDED` - Refund done
         * `PAYOUT` - Paid out to the bank
+        * `CASH_COUNTED` - Cash counted
+        * `CASH_MOVED` - Cash taken out or put in
     Event:
       type: object
       properties:
@@ -6814,6 +7126,8 @@ components:
       - payment.taken
       - payment.undone
       - payment.paid_back
+      - cash.counted
+      - cash.moved
       - customer.id_seen
       - customer.id_looked_at
       - customer.id_forgotten
@@ -6848,6 +7162,8 @@ components:
         * `payment.taken` - Payment taken
         * `payment.undone` - Payment undone
         * `payment.paid_back` - Paid back by hand
+        * `cash.counted` - Cash counted
+        * `cash.moved` - Cash taken out or put in
         * `customer.id_seen` - ID checked
         * `customer.id_looked_at` - Photo of an ID opened
         * `customer.id_forgotten` - ID erased
@@ -6929,6 +7245,72 @@ components:
         * `5` - 5
         * `18` - 18
         * `40` - 40
+    GstReport:
+      type: object
+      description: What a shop tells the tax office about one month. The file has
+        all the details.
+      properties:
+        month:
+          type: string
+          format: date
+          description: Its first day.
+        first_month:
+          type: string
+          format: date
+          nullable: true
+          description: When your first invoice was. Empty if there's none yet.
+        gstin:
+          type: string
+          description: Empty if you don't have one.
+        invoices:
+          type: integer
+        to_companies:
+          allOf:
+          - $ref: '#/components/schemas/GstSum'
+          description: To customers with a GST number.
+        to_others:
+          $ref: '#/components/schemas/GstSum'
+        came_in_ahead:
+          allOf:
+          - $ref: '#/components/schemas/GstSum'
+          description: Paid in this month, for rentals that start later. The tax is
+            due already.
+        used_up:
+          allOf:
+          - $ref: '#/components/schemas/GstSum'
+          description: Paid in an earlier month, and now there's an invoice. So that
+            tax was declared.
+        to_declare:
+          allOf:
+          - $ref: '#/components/schemas/GstSum'
+          description: All of it together.
+      required:
+      - came_in_ahead
+      - first_month
+      - gstin
+      - invoices
+      - month
+      - to_companies
+      - to_declare
+      - to_others
+      - used_up
+    GstSum:
+      type: object
+      properties:
+        amount:
+          type: integer
+          description: Without the tax.
+        cgst:
+          type: integer
+        sgst:
+          type: integer
+        igst:
+          type: integer
+      required:
+      - amount
+      - cgst
+      - igst
+      - sgst
     HandOverInputRequest:
       type: object
       properties:
@@ -7675,6 +8057,11 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Balance'
+        to_give_back:
+          type: array
+          items:
+            $ref: '#/components/schemas/ToGiveBack'
+          description: At most fifty, the oldest first.
         refunds_waiting:
           type: integer
         refunds_failed:
@@ -7687,6 +8074,7 @@ components:
       - mismatches
       - refunds_failed
       - refunds_waiting
+      - to_give_back
     Month:
       type: object
       properties:
@@ -8102,6 +8490,27 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Asset'
+    PaginatedCashChangeList:
+      type: object
+      required:
+      - next
+      - previous
+      - results
+      properties:
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?cursor=cD00ODY%3D"
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?cursor=cj0xJnA9NDg3
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/CashChange'
     PaginatedCheckOutList:
       type: object
       required:
@@ -10946,6 +11355,21 @@ components:
       - access
       - company
       - refresh
+    SinceThen:
+      type: object
+      properties:
+        from_customers:
+          type: integer
+        back_to_customers:
+          type: integer
+          description: Less than zero.
+        taken_or_put_in:
+          type: integer
+          description: By your own people.
+      required:
+      - back_to_customers
+      - from_customers
+      - taken_or_put_in
     Someone:
       type: object
       description: The name and the address are the ones from that day.
@@ -11148,6 +11572,19 @@ components:
             Everything else that belongs to an item goes along.'
       required:
       - asset_tags
+    TakenToday:
+      type: object
+      properties:
+        provider:
+          $ref: '#/components/schemas/PaymentProvider'
+        count:
+          type: integer
+        amount:
+          type: integer
+      required:
+      - amount
+      - count
+      - provider
     Taxed:
       type: object
       description: Everything with the same rate of GST.
@@ -11169,6 +11606,41 @@ components:
       - igst
       - percent
       - sgst
+    ToGiveBack:
+      type: object
+      description: |-
+        Money that waits for a person, because no program can take it out of a cash box. Or because
+        the bank refused to send it.
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        rental:
+          type: string
+        customer_name:
+          type: string
+        amount:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        reason:
+          $ref: '#/components/schemas/RefundReason'
+        status:
+          $ref: '#/components/schemas/RefundStatus'
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - amount
+      - created_at
+      - customer_name
+      - id
+      - reason
+      - rental
+      - status
     TokenInputRequest:
       type: object
       properties:

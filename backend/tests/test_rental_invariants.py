@@ -17,8 +17,16 @@ from common.errors import DomainError
 from companies.tenancy import for_all_companies
 from core import services as lending
 from core.models import Asset, CheckOut, Reservation
-from money import books
-from money.models import Invoice, Payment, PracticeOrder, Provider, Refund, arrives_in
+from money import books, cash
+from money.models import (
+    CashChange,
+    Invoice,
+    Payment,
+    PracticeOrder,
+    Provider,
+    Refund,
+    arrives_in,
+)
 from money.providers import practice
 from money.services import send_refund
 from rentals import payments, services
@@ -286,6 +294,15 @@ class RentalDesk(RuleBasedStateMachine):
         for refund in Refund.objects.filter(status=Refund.Status.PENDING):
             send_refund(refund.pk)
 
+    @rule(off=st.sampled_from([0, 0, -50_00, 20_00]), takes=st.sampled_from([0, 100, 50]))
+    def someone_closes_the_shop(self, off, takes):
+        """They count the cash, and bring some of it to the bank."""
+        box, by = cash.in_the_box(home().pk), self.employee
+        counted = max(0, box + off)
+        self.attempt(cash.count, home().pk, counted, expected=box, note="", by=by)
+        if amount := counted * takes // 100:
+            self.attempt(cash.move, home().pk, CashChange.Kind.BANK, -amount, note="", by=by)
+
     @rule(hours=st.sampled_from([1, 10, 26, 50]))
     def time_passes(self, hours):
         self.clock += timedelta(hours=hours)
@@ -314,6 +331,9 @@ class RentalDesk(RuleBasedStateMachine):
         for refund in refunds:
             if refund.status == "DONE":
                 now_in[arrives_in(refund.provider or refund.payment.provider)] -= refund.amount
+        for change in CashChange.objects.all():
+            now_in["cash"] += change.amount
+            now_in["bank"] -= change.amount if change.kind == "BANK" else 0
         for account in ("cash", "bank", "provider"):
             assert money[account] == now_in[account]
         waiting = {"PENDING", "BY_HAND"}

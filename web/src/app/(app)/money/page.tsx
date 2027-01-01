@@ -9,6 +9,7 @@ export default function Page() {
     <Prefetched
       load={(cache, queries) => [
         cache.fetchQuery(queries.money()),
+        cache.prefetchQuery(queries.cashBox()),
         cache.prefetchInfiniteQuery(queries.entries()),
       ]}
     >

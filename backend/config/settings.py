@@ -480,6 +480,8 @@ SPECTACULAR_SETTINGS = {
         "RefundReason": "money.models.Refund.Reason",
         "Account": "money.models.Account",
         "EntryKind": "money.models.Entry.Kind",
+        "CashChangeKind": "money.models.CashChange.Kind",
+        "CashMoveKind": "money.models.CASH_MOVES",
         "MismatchKind": "money.models.Mismatch.Kind",
         "State": "rentals.states.State",
         "IdKind": "rentals.models.IdKind",

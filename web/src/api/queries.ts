@@ -240,6 +240,21 @@ export function queriesFor(client: Client<paths>) {
         queryKey: ["money", "now"],
         queryFn: () => unwrap(client.GET("/api/v1/money/")),
       }),
+    cashBox: () =>
+      queryOptions({
+        queryKey: ["money", "cash"],
+        queryFn: () => unwrap(client.GET("/api/v1/money/cash/")),
+      }),
+    cashChanges: () =>
+      pages(["money", "cash-changes"], (cursor) =>
+        unwrap(client.GET("/api/v1/money/cash/changes/", { params: { query: { cursor } } })),
+      ),
+    gst: (month: string) =>
+      queryOptions({
+        queryKey: ["money", "gst", month],
+        queryFn: () => unwrap(client.GET("/api/v1/reports/gst/", { params: { query: { month } } })),
+        placeholderData: keepPreviousData,
+      }),
     entries: () =>
       pages(["money", "entries"], (cursor) =>
         unwrap(client.GET("/api/v1/money/entries/", { params: { query: { cursor } } })),

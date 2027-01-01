@@ -35,6 +35,10 @@ class Account(models.TextChoices):
     DAMAGES = "damages", "Paid for damage"
     PROVIDER_COST = "provider_cost", "Payment provider's charges"
     ROUNDING = "rounding", "Rounding to whole rupees"
+    EXPENSES = "expenses", "Spent from the cash box"
+    CASH_DIFFERENCE = "cash_difference", "Missing or too much when counting"
+    # What the owner put in, without what they took home.
+    OWNER = "owner", "The owner's own money"
 
 
 class Entry(CompanyOwned):
@@ -49,6 +53,8 @@ class Entry(CompanyOwned):
         REFUND = "REFUND", "Refund started"
         REFUNDED = "REFUNDED", "Refund done"
         PAYOUT = "PAYOUT", "Paid out to the bank"
+        CASH_COUNTED = "CASH_COUNTED", "Cash counted"
+        CASH_MOVED = "CASH_MOVED", "Cash taken out or put in"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid7, editable=False)
     kind = models.CharField(max_length=16, choices=Kind.choices)
@@ -119,6 +125,43 @@ def arrives_in(provider: str) -> Account:
     if provider == Provider.CASH:
         return Account.CASH
     return Account.BANK if provider in BY_HAND else Account.PROVIDER
+
+
+class CashChange(CompanyOwned):
+    """Someone opened the cash box without a customer: to count what's in it, to bring some of it
+    to the bank, or to buy tape. Like the books, these only get more."""
+
+    class Kind(models.TextChoices):
+        COUNTED = "COUNTED", "Counted"
+        BANK = "BANK", "To the bank, or from it"
+        OWNER = "OWNER", "To the owner, or from them"
+        SPENT = "SPENT", "Spent"
+
+    kind = models.CharField(max_length=8, choices=Kind.choices)
+    amount = models.BigIntegerField(
+        help_text="Less than zero came out. For a count, it's what was missing, or too much."
+    )
+    left = models.PositiveBigIntegerField(help_text="What was in the box after that.")
+    note = models.CharField(max_length=200, blank=True)
+    by = models.ForeignKey(
+        "core.Employee", on_delete=models.PROTECT, related_name="+", db_constraint=False
+    )
+    at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(kind="COUNTED") | ~Q(amount=0), name="only_a_count_changes_nothing"
+            )
+        ]
+        indexes = [models.Index(fields=["company", "-id"], name="cash_change_newest")]
+
+    def __str__(self) -> str:
+        return f"{self.kind} {self.amount:+}"
+
+
+CASH_MOVES = [one for one in CashChange.Kind.choices if one[0] != CashChange.Kind.COUNTED]
 
 
 class PaymentAccount(CompanyOwned):

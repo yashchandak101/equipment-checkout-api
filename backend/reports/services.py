@@ -20,8 +20,10 @@ from companies.access import Access
 from companies.models import Company
 from companies.roles import ROLE_CAN, Can
 from core.models import Employee
+from money.models import Invoice
+from rentals.models import shop_of
 
-from . import mail, numbers
+from . import gst, mail, numbers
 from .models import Workbook
 from .workbook import write_workbook
 
@@ -83,6 +85,23 @@ def product_report(company: Company, days: int) -> dict[str, Any]:
         }
 
     return remembered(f"report:products-and-kits:{company.pk}:{days}", work)
+
+
+def gst_report(month: gst.Month) -> dict[str, Any]:
+    company = month.company
+    first = Invoice.objects.filter(company=company).order_by("pk").first()
+    zone = ZoneInfo(company.timezone)
+    return {
+        "month": month.first_day,
+        "first_month": first.created_at.astimezone(zone).date().replace(day=1) if first else None,
+        "gstin": shop_of(company).gstin,
+        "invoices": len(month.numbers),
+        "to_companies": month.sold(to_companies=True),
+        "to_others": month.sold(to_companies=False),
+        "came_in_ahead": gst.total_of(part for _, part in month.came_in_ahead),
+        "used_up": gst.total_of(part for _, part in month.used_up),
+        "to_declare": month.to_declare,
+    }
 
 
 def records(table: pd.DataFrame, *columns: str) -> list[dict[str, Any]]:
