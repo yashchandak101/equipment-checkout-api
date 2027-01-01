@@ -47,8 +47,9 @@ class Practice:
     breaker = breaker
 
     def reply(self, request: Request, on_text: Callable[[str], None]) -> Reply:
-        question, found = this_turn(request.messages)
-        answer = think(question, found, now_in(request.system))
+        asked, found = this_turn(request.messages)
+        now, question = time_and_question(asked)
+        answer = think(question, found, now)
         if isinstance(answer, str):
             on_text(answer)
             return Reply(answer, provider=self.name)
@@ -83,10 +84,12 @@ def read(text: str) -> Any:
         return {"text": text}
 
 
-def now_in(system: str) -> datetime:
-    """The assistant's instructions say what time it is."""
-    words = re.search(r"\w{3} \d{1,2} \w{3} \d{4}, \d\d:\d\d", system)
-    return datetime.strptime(words[0], "%a %d %b %Y, %H:%M") if words else datetime.now()
+def time_and_question(asked: str) -> tuple[datetime, str]:
+    """Every question starts with its time. What someone did before that may be in front of it."""
+    parts = re.search(r"\[(\w{3} \d{1,2} \w{3} \d{4}, \d\d:\d\d)\] (.*)", asked, re.DOTALL)
+    if parts is None:
+        return datetime.now(), asked
+    return datetime.strptime(parts[1], "%a %d %b %Y, %H:%M"), parts[2]
 
 
 def think(question: str, found: dict[str, Any], now: datetime) -> str | Step:

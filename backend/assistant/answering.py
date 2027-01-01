@@ -6,6 +6,7 @@ import time
 from datetime import timedelta
 from typing import Any
 
+from django.conf import settings
 from django.db import connection
 from django.db.models import Q
 from django.utils import timezone
@@ -15,7 +16,7 @@ from companies.access import access_for
 
 from .metrics import ANSWER_SECONDS, ANSWERS, FIRST_WORD_SECONDS
 from .models import Proposal, Turn
-from .prompt import system_prompt
+from .prompt import asked_at, system_prompt
 from .providers import Call, Message, NobodyAnswers, Question, Reply, Request, Results, ask
 from .tools import CannotUse, Outcome, Tool, Work, prepare, rehearse, tools_for, use
 
@@ -24,9 +25,8 @@ logger = logging.getLogger(__name__)
 # Most questions need two rounds: one to look something up, and one to answer.
 MOST_ROUNDS = 6
 MOST_CALLS = 12
-SECONDS = 120
 # If a worker died in the middle, another one starts again after this long.
-STUCK_AFTER = timedelta(seconds=2 * SECONDS)
+STUCK_AFTER = timedelta(seconds=2 * settings.ASSISTANT_SECONDS)
 SAVE_EVERY = 0.4
 # How many earlier questions it still knows about. More of them cost more for every new one.
 REMEMBERED = 6
@@ -118,8 +118,8 @@ class Answering:
         self.calls = 0
 
     def run(self) -> str:
-        messages = [*what_was_said(self.turn), Question(self.turn.question)]
-        deadline = time.monotonic() + SECONDS
+        messages = what_was_said(self.turn, self.work)
+        deadline = time.monotonic() + settings.ASSISTANT_SECONDS
         system = system_prompt(self.work)
         text = ""
         for left in reversed(range(MOST_ROUNDS)):
@@ -150,10 +150,8 @@ class Answering:
         except CannotUse as problem:
             return Outcome(str(problem), is_error=True)
         outcome = self.propose(tool, values) if tool.changes else use(self.work, tool, values)
-        self.turn.steps = [
-            *self.turn.steps,
-            {"says": tool.says(values), "ok": not outcome.is_error},
-        ]
+        step = {"tool": tool.name, "says": tool.says(values), "ok": not outcome.is_error}
+        self.turn.steps = [*self.turn.steps, step]
         self.writer.save()
         return outcome
 
@@ -182,17 +180,17 @@ def let_go_of_the_database() -> None:
         connection.close()
 
 
-def what_was_said(turn: Turn) -> list[Message]:
-    """The last few questions and answers, and what became of the buttons."""
+def what_was_said(turn: Turn, work: Work) -> list[Message]:
+    """The last few questions and answers, what became of the buttons, and the new question."""
     earlier = turn.conversation.turns.filter(pk__lt=turn.pk, status=Turn.Status.DONE)
+    known = reversed(earlier.prefetch_related("proposals").order_by("-pk")[:REMEMBERED])
     messages: list[Message] = []
     news = ""
-    for before in reversed(earlier.prefetch_related("proposals").order_by("-pk")[:REMEMBERED]):
-        messages += [Question(news + before.question), Reply(before.answer)]
+    for before in known:
+        question = asked_at(work, before.created_at, before.question)
+        messages += [Question(news + question), Reply(before.answer)]
         news = "".join(f"[{decision(proposal)}]\n" for proposal in before.proposals.all())
-    if news and messages:
-        # It belongs in front of the new question, which comes after these.
-        messages.append(Question(news.strip()))
+    messages.append(Question(news + asked_at(work, turn.created_at, turn.question)))
     return messages
 
 

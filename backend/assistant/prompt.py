@@ -1,4 +1,11 @@
-"""What the model is told before every question."""
+"""What the model is told before every question.
+
+It's the same for every question of one person, and comes before everything else. So a model that
+remembers what it has just read doesn't have to read it again. On a small computer, that's the
+difference between half a minute and two seconds. The time isn't in here for that reason.
+"""
+
+from datetime import datetime
 
 from companies.roles import Role
 
@@ -29,8 +36,8 @@ headings, no tables, no links.
 - You only know about the equipment of {company}. If someone asks about something else, say that \
 in one sentence.
 
-It's {now} where they are. When someone names a day, it's the next one with that name. Times are \
-local times."""
+Every question starts with the time when it was asked. When someone names a day, it's the next \
+one with that name. All times are local times."""
 ROLES = {
     Role.OWNER: "the owner",
     Role.MANAGER: "a manager, who may also act for others",
@@ -44,5 +51,8 @@ def system_prompt(work: Work) -> str:
         company=work.company.name,
         name=person.full_name,
         role=ROLES[Role(person.role)],
-        now=work.text(work.now),
     )
+
+
+def asked_at(work: Work, moment: datetime, question: str) -> str:
+    return f"[{work.text(moment)}] {question}"

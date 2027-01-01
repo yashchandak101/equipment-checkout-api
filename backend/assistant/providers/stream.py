@@ -6,12 +6,11 @@ from collections.abc import Iterator
 from typing import Any
 
 import urllib3
+from django.conf import settings
 
 from . import ProviderError
 
 http = urllib3.PoolManager(maxsize=16)
-# The longest silence. A small model on a slow computer thinks for a while before its first word.
-SILENCE = 90
 
 
 def events(
@@ -21,6 +20,8 @@ def events(
     left = deadline - time.monotonic()
     if left <= 0:
         raise ProviderError("there's no time left")
+    # After a long silence, there has to be enough time left for another one to answer.
+    silence = min(settings.ASSISTANT_SECONDS / 2, left)
     answer = None
     try:
         answer = http.request(
@@ -28,7 +29,7 @@ def events(
             url,
             json=body,
             headers=headers,
-            timeout=urllib3.Timeout(connect=3, read=min(SILENCE, left)),
+            timeout=urllib3.Timeout(connect=3, read=silence),
             retries=False,
             preload_content=False,
         )

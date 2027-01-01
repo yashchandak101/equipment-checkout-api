@@ -1,6 +1,7 @@
 """The assistant, from the question to the button that changes something."""
 
 import json
+import re
 from datetime import timedelta
 
 import pytest
@@ -369,10 +370,11 @@ class TestWithAModel:
             turn = ask(person, "Take the FX3 until tomorrow")
             press(person, turn)
             ask(person, "Thanks!", turn["conversation"])
-        said = [message["content"] for message in asked[-1]["body"]["messages"][1:]]
-        assert said[:2] == ["Take the FX3 until tomorrow", "It's ready."]
-        assert said[2].startswith("[They pressed the button. Checked out Sony FX3 (CAM-001)")
-        assert said[3] == "Thanks!"
+        first, second, third = (m["content"] for m in asked[-1]["body"]["messages"][1:])
+        assert re.fullmatch(r"\[\w{3} .*\d\d:\d\d\] Take the FX3 until tomorrow", first)
+        assert second == "It's ready."
+        assert third.startswith("[They pressed the button. Checked out Sony FX3 (CAM-001)")
+        assert third.endswith("] Thanks!")
 
     def test_claude_gets_its_own_words_back(self, settings, monkeypatch, camera):
         """It signs what it was thinking, and refuses to go on if that's missing or changed."""

@@ -327,6 +327,8 @@ LLM_URL = os.environ.get("LLM_URL", "").rstrip("/")
 LLM_MODEL = os.environ.get("LLM_MODEL", "")
 LLM_KEY = os.environ.get("LLM_KEY", "")
 LLM_OPTIONS = json.loads(os.environ.get("LLM_OPTIONS") or "{}")
+# How long an answer may take. A model on a small computer needs more.
+ASSISTANT_SECONDS = int(os.environ.get("ASSISTANT_SECONDS", "120"))
 # What all questions of one company may use in a month, as the models count it.
 ASSISTANT_TOKENS_PER_MONTH = int(os.environ.get("ASSISTANT_TOKENS_PER_MONTH", "2000000"))
 SEARCH_INDEX = os.environ.get("SEARCH_INDEX", "kitroom")

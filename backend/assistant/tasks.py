@@ -2,6 +2,7 @@ import logging
 from datetime import timedelta
 
 from celery import shared_task
+from django.conf import settings
 from django.db.models import Q
 from django.utils import timezone
 
@@ -13,7 +14,9 @@ from .models import Turn
 logger = logging.getLogger(__name__)
 
 
-@shared_task(soft_time_limit=answering.SECONDS + 30, time_limit=answering.SECONDS + 60)
+@shared_task(
+    soft_time_limit=settings.ASSISTANT_SECONDS + 30, time_limit=settings.ASSISTANT_SECONDS + 60
+)
 def answer_turn(turn_id: str) -> None:
     with for_all_companies():
         turn = answering.claim(turn_id)

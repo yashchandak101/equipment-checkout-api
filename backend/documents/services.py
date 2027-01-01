@@ -15,6 +15,7 @@ from .models import Document, Passage
 
 logger = logging.getLogger(__name__)
 
+EXAMPLES = Path(__file__).parent / "examples"
 MOST_BYTES = 25 * 1024 * 1024
 KINDS = {
     "application/pdf": Document.Kind.PDF,
@@ -145,6 +146,6 @@ def write_examples(company_id: int) -> None:
 
 def examples() -> dict[str, bytes]:
     """By their titles."""
-    files = sorted((Path(__file__).parent / "examples").glob("*.md"))
+    files = sorted(EXAMPLES.glob("*.md"))
     contents = [file.read_bytes() for file in files]
     return {content.decode().split("\n", 1)[0].removeprefix("# "): content for content in contents}
