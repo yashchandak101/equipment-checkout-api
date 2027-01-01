@@ -36,7 +36,7 @@ export function ShopDialog({ shop, open, isOpening = false, onClose }: Props) {
 }
 
 function ShopForm({ shop, isOpening, onClose }: Omit<Props, "open">) {
-  const { timeZone } = useHere();
+  const { timeZone, me } = useHere();
   const [isOpen, setIsOpen] = useState(shop.is_open || Boolean(isOpening));
   const [closed, setClosed] = useState<ClosedDays>({
     weekdays: shop.closed_weekdays,
@@ -185,7 +185,13 @@ function ShopForm({ shop, isOpening, onClose }: Omit<Props, "open">) {
           error={problems.orders_email}
         >
           {(control) => (
-            <Input {...control} name="orders_email" type="email" defaultValue={shop.orders_email} />
+            <Input
+              {...control}
+              name="orders_email"
+              type="email"
+              // Customers wait for an answer. So a new shop hears about them from the start.
+              defaultValue={shop.orders_email || (isOpening ? me.email : "")}
+            />
           )}
         </Field>
         <Field

@@ -40,7 +40,9 @@ test("a new company starts from its spreadsheet", async ({ page }) => {
 
   await page.goto("/shop");
   await page.getByRole("button", { name: "Open the shop" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
+  const dialog = page.getByRole("dialog", { name: "Open the shop" });
+  await expect(dialog.getByLabel("Email for new orders")).toHaveValue(/^nadia-/);
+  await dialog.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("heading", { name: "Your shop is open" })).toBeVisible();
   await page.getByRole("link", { name: "Visit the shop" }).click();
   await expect(page.getByRole("link", { name: "Honda EU70is" })).toBeVisible();
