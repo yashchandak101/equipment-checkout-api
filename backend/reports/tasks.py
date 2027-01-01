@@ -4,6 +4,7 @@ from datetime import timedelta
 from celery import shared_task
 from django.utils import timezone
 
+from companies.accounts import may_send_emails
 from companies.models import Company
 from companies.tenancy import for_all_companies, for_company
 
@@ -41,7 +42,7 @@ def send_monthly_reports() -> None:
     for company in companies:
         with for_company(company.pk):
             try:
-                if services.send_monthly_report(company):
+                if may_send_emails(company) and services.send_monthly_report(company):
                     logger.info("monthly report sent", extra={"company_id": company.pk})
             except Exception:
                 # The others still get theirs.

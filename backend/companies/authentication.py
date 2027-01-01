@@ -13,7 +13,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from core.models import Employee
 
 from .access import Access, access_for
-from .models import ApiKey, digest
+from .models import ApiKey, digest, generation_of
 from .tenancy import enter_company, enter_company_of
 
 NOT_ALLOWED = "Your access to this company has ended. Please sign in again."
@@ -24,6 +24,7 @@ def tokens_for(person: Employee) -> dict[str, str]:
     assert person.user, "only people with an account can sign in"  # noqa: S101
     refresh = RefreshToken.for_user(person.user)
     refresh["company"] = person.company_id
+    refresh["generation"] = generation_of(person.user)
     return {"access": str(refresh.access_token), "refresh": str(refresh)}
 
 
@@ -41,7 +42,7 @@ class TokenAuthentication(JWTAuthentication):
         # works there can't be, so that's looked up every time.
         enter_company(company_id)
         person = (
-            Employee.objects.select_related("company", "user")
+            Employee.objects.select_related("company", "user__login")
             .filter(
                 company_id=company_id,
                 user_id=token.get("user_id"),
@@ -52,6 +53,8 @@ class TokenAuthentication(JWTAuthentication):
         )
         if person is None or person.user is None:
             raise AuthenticationFailed(NOT_ALLOWED)
+        if token.get("generation", 0) != generation_of(person.user):
+            raise AuthenticationFailed("You signed out everywhere, or changed your password.")
         return person.user, access_for(person)
 
 

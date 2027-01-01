@@ -3,7 +3,6 @@ from contextlib import suppress
 from typing import Any, cast
 
 from django.conf import settings
-from django.contrib.auth import authenticate
 from django.contrib.auth.models import User
 from django.contrib.auth.password_validation import validate_password
 from django.core.cache import cache
@@ -19,6 +18,8 @@ from rest_framework.permissions import AllowAny, BasePermission, IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from rest_framework_simplejwt.exceptions import InvalidToken
+from rest_framework_simplejwt.serializers import TokenRefreshSerializer
 from rest_framework_simplejwt.views import TokenRefreshView
 
 from common.errors import REFUSAL
@@ -27,12 +28,12 @@ from common.queue import wake
 from common.views import CompanyScoped, valid
 from core.models import Employee
 
-from . import phone_link, services
+from . import accounts, phone_link, services
 from .access import IsSession, access_of, requires
 from .authentication import tokens_for
 from .demo import create_demo_company
-from .exceptions import PhoneLinkNotValid, WrongCredentials
-from .models import ApiKey, digest
+from .exceptions import PhoneLinkNotValid
+from .models import ApiKey, digest, generation_of
 from .roles import Can
 from .serializers import (
     AcceptInvitationInput,
@@ -107,11 +108,18 @@ class SignInView(PublicView):
     def post(self, request: Request) -> Response:
         """Exchanges an email and password for tokens."""
         data = valid(SignInInput, request)
-        user = authenticate(request, username=data["email"], password=data["password"])
-        if user is None:
-            raise WrongCredentials()
+        user = accounts.check_sign_in(data["email"], data["password"], data["code"])
         person, _ = services.choose_place(user, data.get("company"))
         return signed_in_as(person)
+
+
+class RefreshInput(TokenRefreshSerializer):
+    def validate(self, attrs: dict[str, Any]) -> dict[str, str]:
+        token = self.token_class(attrs["refresh"])
+        user = User.objects.select_related("login").filter(pk=token.get("user_id")).first()
+        if user is None or token.get("generation", 0) != generation_of(user):
+            raise InvalidToken("You signed out everywhere, or changed your password.")
+        return super().validate(attrs)
 
 
 class RefreshView(TokenRefreshView):
@@ -123,6 +131,7 @@ class RefreshView(TokenRefreshView):
     """
 
     SAME_ANSWER_FOR = 20
+    serializer_class = RefreshInput
 
     def post(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         body = request.data if isinstance(request.data, dict) else {}
@@ -188,6 +197,7 @@ class MeView(APIView):
             "person": access.person,
             "permissions": sorted(access.permissions),
             "companies": [place.company for place in places],
+            "has_to_confirm_email": accounts.has_to_confirm(cast(User, request.user)),
             "has_tracking": bool(settings.KAFKA_SERVERS),
         }
         return Response(MeSerializer(data).data)

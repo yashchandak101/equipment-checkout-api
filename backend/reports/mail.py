@@ -1,14 +1,10 @@
-import logging
-from smtplib import SMTPException
 from typing import Any
 
 from django.conf import settings
-from django.core.mail import send_mail
 
+from common.mail import deliver
 from core.models import Employee
 from rentals.mail import rupees
-
-logger = logging.getLogger(__name__)
 
 
 def monthly(person: Employee, month_name: str, numbers: dict[str, Any]) -> None:
@@ -21,16 +17,11 @@ def monthly(person: Employee, month_name: str, numbers: dict[str, Any]) -> None:
     ]
     if earned:
         sentences.append(f"The shop earned {rupees(earned)}.")
-    try:
-        send_mail(
-            subject=f"{person.company.name} in {month_name}",
-            message=(
-                f"Hi {person.full_name},\n\n{' '.join(sentences)}\n\n"
-                f"What gets used, what doesn't, and an Excel file with all of it:\n"
-                f"{settings.WEB_URL}/reports\n"
-            ),
-            from_email=None,
-            recipient_list=[person.email],
-        )
-    except SMTPException, OSError:
-        logger.exception("a monthly report couldn't be sent", extra={"person_id": person.pk})
+    deliver(
+        person.email,
+        f"{person.company.name} in {month_name}",
+        f"Hi {person.full_name},",
+        " ".join(sentences),
+        "What gets used, what doesn't, and an Excel file with all of it:"
+        f"\n{settings.WEB_URL}/reports",
+    )

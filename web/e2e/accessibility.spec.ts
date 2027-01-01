@@ -1,17 +1,16 @@
-import AxeBuilder from "@axe-core/playwright";
-import type { Page } from "@playwright/test";
+import { expectNoBarriers } from "./barriers";
 import { expect, test } from "./session";
 
-async function expectNoBarriers(page: Page): Promise<void> {
-  // That rule wants the letters on a tag, such as "AM", in the item's name. But they stand for
-  // a person, and the name has that person in full.
-  const axe = new AxeBuilder({ page }).disableRules("label-content-name-mismatch");
-  const { violations } = await axe.analyze();
-  const found = violations.map(({ id, nodes }) => `${id}: ${nodes[0]?.html}`);
-  expect(found).toEqual([]);
-}
-
-for (const path of ["/", "/sign-in", "/sign-up"]) {
+const OPEN_TO_EVERYONE = [
+  "/",
+  "/sign-in",
+  "/sign-in?new-password",
+  "/sign-up",
+  "/forgot-password",
+  "/reset-password?token=x",
+  "/confirm-email?token=x",
+];
+for (const path of OPEN_TO_EVERYONE) {
   test(`${path} has no barriers @phone`, async ({ page }) => {
     await page.goto(path);
     await expectNoBarriers(page);
@@ -30,6 +29,9 @@ test("the pages behind the sign-in have no barriers @phone", async ({ demo: page
     "/activity",
     "/labels",
     "/rentals",
+    "/rentals/new",
+    "/customers",
+    "/account",
     "/shop",
     "/money",
     "/map",

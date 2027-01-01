@@ -30,6 +30,11 @@ x-api: &api
     # The web app stands in front of the API and passes on the visitor's address.
     TRUSTED_PROXIES: "1"
     WEB_URL: http://${KITROOM_HOST:-localhost}:3000
+    # Nobody gets real emails from here. They all arrive at http://localhost:1080.
+    EMAIL_HOST: mail
+    EMAIL_PORT: "1025"
+    EMAIL_TLS: "0"
+    CONFIRM_EMAILS: "1"
     POSTGRES_HOST: db
     REDIS_URL: redis://redis:6379
     # Empty ones aren't used, see full.env.
@@ -129,6 +134,11 @@ services:
       rabbitmq:
         condition: service_healthy
         required: false
+
+  # A mailbox to look into. Everything that Kitroom sends ends up here.
+  mail:
+    image: maildev/maildev:3.0.1
+    ports: ["1080:1080"]
 
   # Takes positions from trackers, and answers once Kafka has them.
   gateway:

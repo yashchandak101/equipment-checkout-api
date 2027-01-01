@@ -2,8 +2,11 @@
 
 import Link from "next/link";
 import { useState, useTransition } from "react";
+import { api } from "@/api/browser";
+import { unwrap } from "@/api/problem";
 import type { Schemas } from "@/api/queries";
 import { PhoneDialog } from "@/components/actions/phone-dialog";
+import { useChange } from "@/components/actions/use-change";
 import { Bars, Check, Chevron, Mark } from "@/components/ui/icons";
 import { Menu, MenuHeading, MenuItem, MenuLine } from "@/components/ui/menu";
 import { sayProblem } from "@/components/ui/messages";
@@ -197,6 +200,7 @@ function PersonMenu({ short }: { short?: boolean }) {
       >
         <MenuHeading>{me.email}</MenuHeading>
         <MenuLine />
+        <MenuItem render={<Link href="/account" />}>Your account</MenuItem>
         <MenuItem onClick={() => setIsLinking(true)}>Use it on your phone</MenuItem>
         <MenuItem onClick={() => change(signOut)}>Sign out</MenuItem>
       </Menu>
@@ -248,6 +252,38 @@ export function DemoBar() {
           </MenuItem>
         ))}
       </Menu>
+    </aside>
+  );
+}
+
+/** Anyone can sign up with someone else's email, so nothing goes out in their name until then. */
+export function ConfirmBar() {
+  const { me } = useHere();
+  const send = useChange({
+    run: () => unwrap(api.POST("/api/v1/me/confirm-email/")),
+    success: () => `Sent a new link to ${me.email}.`,
+    onError: sayProblem,
+  });
+  if (!me.has_to_confirm_email) {
+    return null;
+  }
+  return (
+    <aside
+      aria-label="Your email"
+      className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 bg-tape px-4 py-2 text-xs sm:px-8"
+    >
+      <p>
+        <strong>Please open the link that we sent to {me.email}.</strong> Until then, colleagues and
+        customers don't get emails from you.
+      </p>
+      <button
+        type="button"
+        onClick={() => send.mutate(undefined)}
+        disabled={send.isPending}
+        className="cursor-pointer font-semibold underline underline-offset-3"
+      >
+        Send it again
+      </button>
     </aside>
   );
 }

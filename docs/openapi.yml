@@ -862,6 +862,93 @@ paths:
               schema:
                 $ref: '#/components/schemas/Turn'
           description: ''
+  /api/v1/auth/confirm-email/:
+    post:
+      operationId: auth_confirm_email_create
+      description: Says that an email address is really theirs, with the link that
+        we sent there.
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TokenInputRequest'
+        required: true
+      security:
+      - {}
+      responses:
+        '204':
+          description: No response body
+        '410':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A rule refused this. `code` says which one.
+  /api/v1/auth/forgot-password/:
+    post:
+      operationId: auth_forgot_password_create
+      description: |-
+        Emails a link to choose a new password, if there's such an account. The answer is
+        always the same, and always as quick.
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ForgotPasswordInputRequest'
+        required: true
+      security:
+      - {}
+      responses:
+        '202':
+          description: No response body
+  /api/v1/auth/reset-password/:
+    post:
+      operationId: auth_reset_password_create
+      description: |-
+        Chooses a new password with the link from the email. Everyone who's signed in to this
+        account is signed out.
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResetPasswordInputRequest'
+        required: true
+      security:
+      - {}
+      responses:
+        '204':
+          description: No response body
+        '410':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A rule refused this. `code` says which one.
+  /api/v1/auth/sign-out/:
+    post:
+      operationId: auth_sign_out_create
+      description: |-
+        Ends this session for everyone who has a copy of it. An access token from it still
+        works until it runs out, which is 15 minutes at most.
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshTokenInputRequest'
+        required: true
+      security:
+      - {}
+      responses:
+        '204':
+          description: No response body
   /api/v1/auth/switch/:
     post:
       operationId: auth_switch_create
@@ -932,14 +1019,14 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/TokenRefreshRequest'
+              $ref: '#/components/schemas/RefreshInputRequest'
         required: true
       responses:
         '200':
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/TokenRefresh'
+                $ref: '#/components/schemas/RefreshInput'
           description: ''
   /api/v1/board/:
     get:
@@ -2011,6 +2098,160 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Me'
+          description: ''
+  /api/v1/me/confirm-email/:
+    post:
+      operationId: me_confirm_email_create
+      description: Sends the link to confirm your email again.
+      tags:
+      - me
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '202':
+          description: No response body
+  /api/v1/me/login/:
+    get:
+      operationId: me_login_retrieve
+      description: How you sign in.
+      tags:
+      - me
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Login'
+          description: ''
+  /api/v1/me/password/:
+    post:
+      operationId: me_password_create
+      description: Everyone else who's signed in to this account is signed out. You
+        get new tokens.
+      tags:
+      - me
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangePasswordInputRequest'
+        required: true
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SignedIn'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A rule refused this. `code` says which one.
+  /api/v1/me/second-step/:
+    post:
+      operationId: me_second_step_create
+      description: A secret for your authenticator app. It counts once you've typed
+        a code from it.
+      tags:
+      - me
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SecondStep'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A rule refused this. `code` says which one.
+  /api/v1/me/second-step/confirm/:
+    post:
+      operationId: me_second_step_confirm_create
+      description: |-
+        From now on, signing in needs a code. The answer has codes for a lost phone, which
+        aren't shown again.
+      tags:
+      - me
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CodeInputRequest'
+        required: true
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecoveryCodes'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A rule refused this. `code` says which one.
+  /api/v1/me/second-step/stop/:
+    post:
+      operationId: me_second_step_stop_create
+      description: Signing in only needs the password again.
+      tags:
+      - me
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordInputRequest'
+        required: true
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Login'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A rule refused this. `code` says which one.
+  /api/v1/me/sign-out-everywhere/:
+    post:
+      operationId: me_sign_out_everywhere_create
+      description: For a lost phone. Only this session goes on, with new tokens.
+      tags:
+      - me
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SignedIn'
           description: ''
   /api/v1/money/:
     get:
@@ -4432,6 +4673,12 @@ components:
           description: A new password, or your current one if you already have an
             account.
           maxLength: 128
+        code:
+          type: string
+          writeOnly: true
+          default: ''
+          description: If your account has a second step, like at sign-in.
+          maxLength: 40
       required:
       - password
       - token
@@ -4938,6 +5185,22 @@ components:
       - checkouts
       - items
       - share
+    ChangePasswordInputRequest:
+      type: object
+      properties:
+        current:
+          type: string
+          writeOnly: true
+          minLength: 1
+          maxLength: 128
+        password:
+          type: string
+          writeOnly: true
+          minLength: 1
+          maxLength: 128
+      required:
+      - current
+      - password
     CheckOut:
       type: object
       description: 'Who has something, or who booked it: an employee, or a customer
@@ -5068,6 +5331,15 @@ components:
         * `is_due_on_weekend` - is_due_on_weekend
         * `holding` - holding
         * `still_out` - still_out
+    CodeInputRequest:
+      type: object
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 12
+      required:
+      - code
     Company:
       type: object
       properties:
@@ -5998,6 +6270,16 @@ components:
       - rent
       - sgst
       - total
+    ForgotPasswordInputRequest:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+          minLength: 1
+          maxLength: 150
+      required:
+      - email
     FreeDay:
       type: object
       properties:
@@ -6389,6 +6671,20 @@ components:
           maxLength: 300
       required:
       - name
+    Login:
+      type: object
+      properties:
+        has_password:
+          type: boolean
+          description: People in a demo don't have one.
+        has_second_step:
+          type: boolean
+        recovery_codes_left:
+          type: integer
+      required:
+      - has_password
+      - has_second_step
+      - recovery_codes_left
     Map:
       type: object
       properties:
@@ -6459,6 +6755,10 @@ components:
           items:
             $ref: '#/components/schemas/Company'
           description: Every company you can switch to.
+        has_to_confirm_email:
+          type: boolean
+          description: Until an owner has, nothing is sent to other people for their
+            company.
         has_tracking:
           type: boolean
           description: Whether this installation can follow trackers on a map.
@@ -6468,6 +6768,7 @@ components:
       - email
       - employee_code
       - full_name
+      - has_to_confirm_email
       - has_tracking
       - permissions
       - role
@@ -7309,6 +7610,16 @@ components:
       required:
       - by_meaning
       - passages
+    PasswordInputRequest:
+      type: object
+      properties:
+        password:
+          type: string
+          writeOnly: true
+          minLength: 1
+          maxLength: 128
+      required:
+      - password
     PatchedAssetRequest:
       type: object
       properties:
@@ -8569,6 +8880,43 @@ components:
       - clue
       - late
       - of
+    RecoveryCodes:
+      type: object
+      properties:
+        recovery_codes:
+          type: array
+          items:
+            type: string
+      required:
+      - recovery_codes
+    RefreshInput:
+      type: object
+      properties:
+        refresh:
+          type: string
+        access:
+          type: string
+          readOnly: true
+      required:
+      - access
+      - refresh
+    RefreshInputRequest:
+      type: object
+      properties:
+        refresh:
+          type: string
+          minLength: 1
+      required:
+      - refresh
+    RefreshTokenInputRequest:
+      type: object
+      properties:
+        refresh:
+          type: string
+          minLength: 1
+          maxLength: 2000
+      required:
+      - refresh
     Refund:
       type: object
       properties:
@@ -9073,6 +9421,21 @@ components:
         * `FULFILLED` - Collected
         * `CANCELLED` - Cancelled
         * `EXPIRED` - Not collected
+    ResetPasswordInputRequest:
+      type: object
+      properties:
+        token:
+          type: string
+          minLength: 1
+          maxLength: 200
+        password:
+          type: string
+          writeOnly: true
+          minLength: 1
+          maxLength: 128
+      required:
+      - password
+      - token
     ReturnInputRequest:
       type: object
       properties:
@@ -9129,6 +9492,18 @@ components:
         * `product` - Product
         * `person` - Person
         * `rental` - Rental
+    SecondStep:
+      type: object
+      properties:
+        secret:
+          type: string
+          description: For typing it in by hand.
+        link:
+          type: string
+          description: Show this as a QR code.
+      required:
+      - link
+      - secret
     Shape:
       enum:
       - camera
@@ -9324,6 +9699,13 @@ components:
           writeOnly: true
           minLength: 1
           maxLength: 128
+        code:
+          type: string
+          writeOnly: true
+          default: ''
+          description: From the authenticator app, or a recovery code. It's refused
+            with `code_needed` if this account has a second step and there's no code.
+          maxLength: 40
         company:
           type: string
           minLength: 1
@@ -9538,25 +9920,15 @@ components:
           pattern: ^[-a-zA-Z0-9_]+$
       required:
       - company
-    TokenRefresh:
+    TokenInputRequest:
       type: object
       properties:
-        access:
-          type: string
-          readOnly: true
-        refresh:
-          type: string
-      required:
-      - access
-      - refresh
-    TokenRefreshRequest:
-      type: object
-      properties:
-        refresh:
+        token:
           type: string
           minLength: 1
+          maxLength: 500
       required:
-      - refresh
+      - token
     Track:
       type: object
       description: The way that a tracker took.

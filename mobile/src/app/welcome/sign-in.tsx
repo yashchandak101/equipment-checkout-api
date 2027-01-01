@@ -18,6 +18,8 @@ export default function SignInScreen() {
   );
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [code, setCode] = useState("");
+  const [needsCode, setNeedsCode] = useState(false);
   const [problem, setProblem] = useState("");
   const [isBusy, setIsBusy] = useState(false);
 
@@ -29,12 +31,21 @@ export default function SignInScreen() {
     }
     setIsBusy(true);
     setProblem("");
-    const answer = await accounts.signIn({ server: address, email: email.trim(), password });
+    const answer = await accounts.signIn({ server: address, email: email.trim(), password, code });
     setIsBusy(false);
-    if (answer.kind !== "ok") {
+    setCode("");
+    if (answer.kind === "ok") {
+      return;
+    }
+    if (answer.code === "code_needed") {
+      setNeedsCode(true);
+    } else if (answer.kind === "signed-out") {
+      setNeedsCode(false);
+      setProblem("This email and password don't match.");
+    } else {
       setProblem(
-        answer.kind === "refused" || answer.kind === "signed-out"
-          ? "This email and password don't match."
+        answer.kind === "refused"
+          ? answer.problem
           : "The server can't be reached right now. Is its address right?",
       );
     }
@@ -76,6 +87,18 @@ export default function SignInScreen() {
           onChangeText={setServer}
           onSubmitEditing={() => void signIn()}
         />
+        {needsCode && (
+          <Field
+            label="The code from your authenticator app, or a recovery code"
+            autoCapitalize="characters"
+            autoComplete="one-time-code"
+            textContentType="oneTimeCode"
+            autoFocus
+            value={code}
+            onChangeText={setCode}
+            onSubmitEditing={() => void signIn()}
+          />
+        )}
         {problem !== "" && (
           <Words color={colors.lateInk} accessibilityLiveRegion="assertive">
             {problem}
@@ -84,7 +107,7 @@ export default function SignInScreen() {
         <View style={{ gap: 12 }}>
           <Button
             look="main"
-            disabled={isBusy || !email || !password}
+            disabled={isBusy || !email || !password || (needsCode && !code)}
             onPress={() => void signIn()}
           >
             {isBusy ? "Signing in…" : "Sign in"}

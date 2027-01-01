@@ -24,8 +24,9 @@ export async function ask<R extends Reply>(
     const isOurs = typeof reply.data === "object" && reply.data !== null;
     return isOurs ? { kind: "ok", data: reply.data as NonNullable<R["data"]> } : { kind: "later" };
   }
+  const problem: Problem = typeof reply.error === "object" && reply.error ? reply.error : {};
   if (status === 401) {
-    return { kind: "signed-out" };
+    return { kind: "signed-out", code: problem.code };
   }
   if (COME_BACK_LATER.has(status)) {
     return { kind: "later" };
@@ -33,7 +34,6 @@ export async function ask<R extends Reply>(
   if (status >= 500) {
     return { kind: "fault" };
   }
-  const problem: Problem = typeof reply.error === "object" && reply.error ? reply.error : {};
   return {
     kind: "refused",
     problem: problem.detail ?? "The server didn't accept this.",

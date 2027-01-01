@@ -17,7 +17,10 @@ export type Account = {
 };
 
 export type Proof =
-  { server: string; code: string } | { server: string; email: string; password: string };
+  // What the phone scanned from a computer's screen.
+  | { server: string; code: string }
+  // This code is from an authenticator app, and empty for people who don't use one.
+  | { server: string; email: string; password: string; code: string };
 
 let account: Account = { kitroom: undefined, endedFor: null };
 let tokens: Tokens | null = null;
@@ -62,9 +65,9 @@ export const accounts = {
   async signIn({ server, ...proof }: Proof): Promise<Answer<Session>> {
     const visitor = connect(server);
     const answer = await ask(
-      "code" in proof
-        ? visitor.POST("/api/v1/phone-link/claim/", { body: proof })
-        : visitor.POST("/api/v1/auth/token/", { body: proof }),
+      "email" in proof
+        ? visitor.POST("/api/v1/auth/token/", { body: proof })
+        : visitor.POST("/api/v1/phone-link/claim/", { body: proof }),
     );
     if (answer.kind !== "ok") {
       return answer;

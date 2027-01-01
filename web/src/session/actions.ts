@@ -7,7 +7,13 @@ import type { components } from "@/api/schema";
 import { serverApi } from "@/api/server";
 import { ACCESS, REFRESH, sessionCookies } from "./cookies";
 
-export type FormState = { message?: string; fields?: Record<string, string> };
+export type FormState = {
+  message?: string;
+  fields?: Record<string, string>;
+  /** The password is right, and this account has a second step. */
+  needsCode?: boolean;
+  isDone?: boolean;
+};
 
 async function open(session: components["schemas"]["SignedIn"]): Promise<void> {
   const jar = await cookies();
@@ -18,8 +24,13 @@ async function open(session: components["schemas"]["SignedIn"]): Promise<void> {
 
 function problemIn(error: unknown): FormState {
   if (error instanceof ApiError) {
+    if (error.code === "code_needed") {
+      return { needsCode: true };
+    }
     const hasFields = Object.keys(error.fields).length > 0;
-    return hasFields ? { fields: error.fields } : { message: error.message };
+    return hasFields
+      ? { fields: error.fields }
+      : { message: error.message, needsCode: error.code === "wrong_code" };
   }
   return { message: "Kitroom can't be reached right now. Try again in a moment." };
 }
@@ -33,7 +44,11 @@ function placeAfterwards(form: FormData): string {
 }
 
 export async function signIn(_: FormState, form: FormData): Promise<FormState> {
-  const body = { email: text(form, "email"), password: text(form, "password") };
+  const body = {
+    email: text(form, "email"),
+    password: text(form, "password"),
+    code: text(form, "code"),
+  };
   try {
     await open(await unwrap((await serverApi()).POST("/api/v1/auth/token/", { body })));
   } catch (error) {
@@ -58,13 +73,68 @@ export async function signUp(_: FormState, form: FormData): Promise<FormState> {
 }
 
 export async function join(_: FormState, form: FormData): Promise<FormState> {
-  const body = { token: text(form, "token"), password: text(form, "password") };
+  const body = {
+    token: text(form, "token"),
+    password: text(form, "password"),
+    code: text(form, "code"),
+  };
   try {
     await open(await unwrap((await serverApi()).POST("/api/v1/invitations/accept/", { body })));
   } catch (error) {
     return problemIn(error);
   }
   redirect("/board");
+}
+
+export async function forgotPassword(_: FormState, form: FormData): Promise<FormState> {
+  const body = { email: text(form, "email") };
+  try {
+    await unwrap((await serverApi()).POST("/api/v1/auth/forgot-password/", { body }));
+  } catch (error) {
+    return problemIn(error);
+  }
+  return { isDone: true };
+}
+
+export async function resetPassword(_: FormState, form: FormData): Promise<FormState> {
+  const body = { token: text(form, "token"), password: text(form, "password") };
+  try {
+    await unwrap((await serverApi()).POST("/api/v1/auth/reset-password/", { body }));
+  } catch (error) {
+    return problemIn(error);
+  }
+  await forgetSession();
+  redirect("/sign-in?new-password");
+}
+
+export async function confirmEmail(_: FormState, form: FormData): Promise<FormState> {
+  const body = { token: text(form, "token") };
+  try {
+    await unwrap((await serverApi()).POST("/api/v1/auth/confirm-email/", { body }));
+  } catch (error) {
+    return problemIn(error);
+  }
+  return { isDone: true };
+}
+
+/** The answer has new tokens, because all the others stop working. */
+export async function changePassword(_: FormState, form: FormData): Promise<FormState> {
+  const body = { current: text(form, "current"), password: text(form, "password") };
+  try {
+    await open(await unwrap((await serverApi()).POST("/api/v1/me/password/", { body })));
+  } catch (error) {
+    return problemIn(error);
+  }
+  return { isDone: true };
+}
+
+export async function signOutEverywhere(_: FormState, __: FormData): Promise<FormState> {
+  try {
+    await open(await unwrap((await serverApi()).POST("/api/v1/me/sign-out-everywhere/")));
+  } catch (error) {
+    return problemIn(error);
+  }
+  return { isDone: true };
 }
 
 export async function openDemo(): Promise<FormState> {
@@ -88,8 +158,20 @@ export async function switchCompany(company: string): Promise<void> {
 }
 
 export async function signOut(): Promise<void> {
+  const refresh = (await cookies()).get(REFRESH)?.value;
+  if (refresh) {
+    try {
+      await (await serverApi()).POST("/api/v1/auth/sign-out/", { body: { refresh } });
+    } catch {
+      // Forgetting it here still signs out this browser.
+    }
+  }
+  await forgetSession();
+  redirect("/");
+}
+
+async function forgetSession(): Promise<void> {
   const jar = await cookies();
   jar.delete(ACCESS);
   jar.delete(REFRESH);
-  redirect("/");
 }

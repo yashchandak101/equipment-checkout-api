@@ -390,6 +390,12 @@ SIMPLE_JWT = {
     "BLACKLIST_AFTER_ROTATION": True,
 }
 
+# How long the link for a new password works.
+PASSWORD_RESET_TIMEOUT = 60 * 60
+# Anyone can sign up with someone else's email. So until an owner has shown that theirs is real,
+# nothing is sent to other people in their name.
+CONFIRM_EMAILS = not DEBUG or flag("CONFIRM_EMAILS")
+
 # Gives anyone a demo company of their own, for a day.
 DEMO_COMPANIES = flag("DEMO_COMPANIES")
 
@@ -426,6 +432,7 @@ REST_FRAMEWORK = {
         "checkout-create": "20/minute",
         # From one address. A large office shares one, so it may need more.
         "sign-in": f"{os.environ.get('SIGN_INS_PER_MINUTE', '10')}/minute",
+        "account": "20/minute",
         "invite": "30/hour",
         "photo": "60/minute",
         "shop": "600/minute",
@@ -487,7 +494,8 @@ MAILERS = {
             "port": int(os.environ.get("EMAIL_PORT", "587")),
             "username": os.environ.get("EMAIL_USER", ""),
             "password": os.environ.get("EMAIL_PASSWORD", ""),
-            "use_tls": True,
+            # Only a mailbox on your own machine gets them without encryption.
+            "use_tls": not (DEBUG and os.environ.get("EMAIL_TLS") == "0"),
             "timeout": 10,
         },
     }

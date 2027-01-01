@@ -9,6 +9,57 @@ class WrongCredentials(DomainError):
     message = "That email and password don't match an account."
 
 
+class CodeNeeded(DomainError):
+    status = HTTPStatus.UNAUTHORIZED
+    code = "code_needed"
+    message = "Type the code from your authenticator app."
+
+
+class WrongCode(DomainError):
+    status = HTTPStatus.FORBIDDEN
+    code = "wrong_code"
+    message = "That code is wrong or too old. Wait for the next one."
+
+
+class TooManyWrongCodes(DomainError):
+    status = HTTPStatus.FORBIDDEN
+    code = "too_many_wrong_codes"
+    message = "There were too many wrong codes. Choose a new password, and then sign in with it."
+
+
+class WrongPassword(DomainError):
+    status = HTTPStatus.FORBIDDEN
+    code = "wrong_password"
+    message = "That isn't your password."
+
+
+class NoPassword(DomainError):
+    code = "no_password"
+    message = "People in a demo company don't have a password."
+
+
+class ResetLinkNotValid(DomainError):
+    status = HTTPStatus.GONE
+    code = "reset_link_not_valid"
+    message = "This link was used or is too old. Ask for a new one."
+
+
+class ConfirmLinkNotValid(DomainError):
+    status = HTTPStatus.GONE
+    code = "confirm_link_not_valid"
+    message = "This link is too old. Ask for a new one on your account page."
+
+
+class SecondStepIsOn(DomainError):
+    code = "second_step_is_on"
+    message = "Your account already has a second step."
+
+
+class ConfirmEmailFirst(DomainError):
+    code = "confirm_email_first"
+    message = "Confirm your own email first. We sent you a link for that."
+
+
 class NoCompany(DomainError):
     status = HTTPStatus.FORBIDDEN
     code = "no_company"

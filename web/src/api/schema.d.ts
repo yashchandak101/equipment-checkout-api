@@ -383,6 +383,83 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/confirm-email/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Says that an email address is really theirs, with the link that we sent there. */
+        post: operations["auth_confirm_email_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/forgot-password/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Emails a link to choose a new password, if there's such an account. The answer is
+         *     always the same, and always as quick.
+         */
+        post: operations["auth_forgot_password_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/reset-password/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Chooses a new password with the link from the email. Everyone who's signed in to this
+         *     account is signed out.
+         */
+        post: operations["auth_reset_password_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/sign-out/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Ends this session for everyone who has a copy of it. An access token from it still
+         *     works until it runs out, which is 15 minutes at most.
+         */
+        post: operations["auth_sign_out_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/switch/": {
         parameters: {
             query?: never;
@@ -966,6 +1043,128 @@ export interface paths {
         get: operations["me_retrieve"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/confirm-email/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Sends the link to confirm your email again. */
+        post: operations["me_confirm_email_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/login/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description How you sign in. */
+        get: operations["me_login_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/password/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Everyone else who's signed in to this account is signed out. You get new tokens. */
+        post: operations["me_password_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/second-step/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description A secret for your authenticator app. It counts once you've typed a code from it. */
+        post: operations["me_second_step_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/second-step/confirm/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description From now on, signing in needs a code. The answer has codes for a lost phone, which
+         *     aren't shown again.
+         */
+        post: operations["me_second_step_confirm_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/second-step/stop/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Signing in only needs the password again. */
+        post: operations["me_second_step_stop_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/sign-out-everywhere/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description For a lost phone. Only this session goes on, with new tokens. */
+        post: operations["me_sign_out_everywhere_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2095,6 +2294,11 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         AcceptInvitationInputRequest: {
+            /**
+             * @description If your account has a second step, like at sign-in.
+             * @default
+             */
+            code: string;
             /** @description A new password, or your current one if you already have an account. */
             password: string;
             token: string;
@@ -2299,6 +2503,10 @@ export interface components {
              */
             share: number;
         };
+        ChangePasswordInputRequest: {
+            current: string;
+            password: string;
+        };
         /** @description Who has something, or who booked it: an employee, or a customer who rents it. */
         CheckOut: {
             readonly asset_id: number;
@@ -2360,6 +2568,9 @@ export interface components {
          * @enum {string}
          */
         ClueEnum: "holder_late" | "item_late" | "category_late" | "days" | "is_due_on_weekend" | "holding" | "still_out";
+        CodeInputRequest: {
+            code: string;
+        };
         Company: {
             /**
              * Format: date-time
@@ -2796,6 +3007,10 @@ export interface components {
             sgst: number;
             total: number;
         };
+        ForgotPasswordInputRequest: {
+            /** Format: email */
+            email: string;
+        };
         FreeDay: {
             /** Format: date */
             day: string;
@@ -2963,6 +3178,12 @@ export interface components {
             address?: string;
             name: string;
         };
+        Login: {
+            /** @description People in a demo don't have one. */
+            has_password: boolean;
+            has_second_step: boolean;
+            recovery_codes_left: number;
+        };
         Map: {
             pins: components["schemas"]["Pin"][];
             zones: components["schemas"]["Zone"][];
@@ -3001,6 +3222,8 @@ export interface components {
             email: string;
             employee_code: string;
             full_name: string;
+            /** @description Until an owner has, nothing is sent to other people for their company. */
+            has_to_confirm_email: boolean;
             /** @description Whether this installation can follow trackers on a map. */
             has_tracking: boolean;
             permissions: components["schemas"]["Permission"][];
@@ -3425,6 +3648,9 @@ export interface components {
             by_meaning: boolean;
             /** @description At most five, the best first. */
             passages: components["schemas"]["Passage"][];
+        };
+        PasswordInputRequest: {
+            password: string;
         };
         PatchedAssetRequest: {
             asset_tag?: string;
@@ -4004,6 +4230,19 @@ export interface components {
             /** @description ... of so many. Or how many days, or how many other items. */
             of: number | null;
         };
+        RecoveryCodes: {
+            recovery_codes: string[];
+        };
+        RefreshInput: {
+            readonly access: string;
+            refresh: string;
+        };
+        RefreshInputRequest: {
+            refresh: string;
+        };
+        RefreshTokenInputRequest: {
+            refresh: string;
+        };
         Refund: {
             /** Format: int64 */
             amount: number;
@@ -4233,6 +4472,10 @@ export interface components {
          * @enum {string}
          */
         ReservationStatus: "ACTIVE" | "FULFILLED" | "CANCELLED" | "EXPIRED";
+        ResetPasswordInputRequest: {
+            password: string;
+            token: string;
+        };
         ReturnInputRequest: {
             /** @default  */
             condition_note: string;
@@ -4266,6 +4509,12 @@ export interface components {
          * @enum {string}
          */
         SearchKind: "item" | "product" | "person" | "rental";
+        SecondStep: {
+            /** @description Show this as a QR code. */
+            link: string;
+            /** @description For typing it in by hand. */
+            secret: string;
+        };
         /**
          * @description * `camera` - Camera
          *     * `lens` - Lens
@@ -4341,6 +4590,11 @@ export interface components {
             refresh: string;
         };
         SignInInputRequest: {
+            /**
+             * @description From the authenticator app, or a recovery code. It's refused with `code_needed` if this account has a second step and there's no code.
+             * @default
+             */
+            code: string;
             /** @description For people in several companies. The first one by default. */
             company?: string;
             /** Format: email */
@@ -4428,12 +4682,8 @@ export interface components {
         SwitchInputRequest: {
             company: string;
         };
-        TokenRefresh: {
-            readonly access: string;
-            refresh: string;
-        };
-        TokenRefreshRequest: {
-            refresh: string;
+        TokenInputRequest: {
+            token: string;
         };
         /** @description The way that a tracker took. */
         Track: {
@@ -5397,6 +5647,112 @@ export interface operations {
             };
         };
     };
+    auth_confirm_email_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TokenInputRequest"];
+            };
+        };
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A rule refused this. `code` says which one. */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    auth_forgot_password_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ForgotPasswordInputRequest"];
+            };
+        };
+        responses: {
+            /** @description No response body */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    auth_reset_password_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResetPasswordInputRequest"];
+            };
+        };
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A rule refused this. `code` says which one. */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    auth_sign_out_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RefreshTokenInputRequest"];
+            };
+        };
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     auth_switch_create: {
         parameters: {
             query?: never;
@@ -5470,7 +5826,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["TokenRefreshRequest"];
+                "application/json": components["schemas"]["RefreshInputRequest"];
             };
         };
         responses: {
@@ -5479,7 +5835,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TokenRefresh"];
+                    "application/json": components["schemas"]["RefreshInput"];
                 };
             };
         };
@@ -6506,6 +6862,186 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Me"];
+                };
+            };
+        };
+    };
+    me_confirm_email_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    me_login_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Login"];
+                };
+            };
+        };
+    };
+    me_password_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangePasswordInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignedIn"];
+                };
+            };
+            /** @description A rule refused this. `code` says which one. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    me_second_step_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecondStep"];
+                };
+            };
+            /** @description A rule refused this. `code` says which one. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    me_second_step_confirm_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CodeInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecoveryCodes"];
+                };
+            };
+            /** @description A rule refused this. `code` says which one. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    me_second_step_stop_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Login"];
+                };
+            };
+            /** @description A rule refused this. `code` says which one. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    me_sign_out_everywhere_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignedIn"];
                 };
             };
         };

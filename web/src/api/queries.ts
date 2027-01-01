@@ -109,6 +109,11 @@ export function queriesFor(client: Client<paths>) {
       pages(["activity", query], (cursor) =>
         unwrap(client.GET("/api/v1/activity/", { params: { query: { ...query, cursor } } })),
       ),
+    login: () =>
+      queryOptions({
+        queryKey: ["login"],
+        queryFn: () => unwrap(client.GET("/api/v1/me/login/")),
+      }),
     apiKeys: () =>
       pages(["api-keys"], (cursor) =>
         unwrap(client.GET("/api/v1/api-keys/", { params: { query: { cursor } } })),

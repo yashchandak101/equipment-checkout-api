@@ -67,8 +67,17 @@ describe("the session", () => {
 
   it("ends when the server doesn't accept it any more", async () => {
     answer = () => json({}, 401);
-    expect(await ask(api().GET("/api/v1/board/"))).toEqual({ kind: "signed-out" });
+    expect(await ask(api().GET("/api/v1/board/"))).toMatchObject({ kind: "signed-out" });
     expect(tokens).toBeNull();
+  });
+
+  it("says when only a code is missing", async () => {
+    answer = () => json({ code: "code_needed" }, 401);
+    const body = { email: "asha@example.com", password: "right", code: "" };
+    expect(await ask(api().POST("/api/v1/auth/token/", { body }))).toEqual({
+      kind: "signed-out",
+      code: "code_needed",
+    });
   });
 
   it("doesn't end because the internet is gone while renewing", async () => {

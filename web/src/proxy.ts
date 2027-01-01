@@ -48,7 +48,16 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   return response;
 }
 
-const PUBLIC = new Set(["/", "/sign-in", "/sign-up", "/join", "/phone"]);
+const PUBLIC = new Set([
+  "/",
+  "/sign-in",
+  "/sign-up",
+  "/join",
+  "/phone",
+  "/forgot-password",
+  "/reset-password",
+  "/confirm-email",
+]);
 /** Customers don't have an account. The shop is open to everyone, and a rental has its own link. */
 const FOR_CUSTOMERS = ["/shop/", "/rental/", "/practice-bank/"];
 

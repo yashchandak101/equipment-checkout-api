@@ -1,6 +1,8 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import type { components } from "../src/api/schema";
 import { holdUp, installCamera } from "./camera";
+import { codeFor } from "./codes";
+import { emailTo, linkIn } from "./mailbox";
 
 type Schemas = components["schemas"];
 const SERVER = "http://localhost:8090";
@@ -83,6 +85,42 @@ async function signIn(page: Page) {
   await expect(page.getByRole("heading", { name: "Scan a label" })).toBeVisible();
   await holdUp(page, null);
 }
+
+test("someone signs in with a password, and a code from another app", async ({ page, request }) => {
+  const email = `nadia-${Date.now()}@example.com`;
+  const password = "a-long-test-password";
+  const signedUp = await request.post(`${API}/signup/`, {
+    data: { company_name: "Nadia Films", full_name: "Nadia Khan", email, password },
+  });
+  const { access } = (await signedUp.json()) as Schemas["SignedIn"];
+  const headers = { Authorization: `Bearer ${access}` };
+  const link = linkIn(await emailTo(request, email, /your email/));
+  const token = new URLSearchParams(link.split("?")[1]).get("token");
+  await request.post(`${API}/auth/confirm-email/`, { data: { token } });
+  const started = await request.post(`${API}/me/second-step/`, { headers });
+  const { secret } = (await started.json()) as Schemas["SecondStep"];
+  const confirmed = await request.post(`${API}/me/second-step/confirm/`, {
+    headers,
+    // Each code works once, and the phone needs the next one.
+    data: { code: codeFor(secret, -1) },
+  });
+  expect(confirmed.ok(), await confirmed.text()).toBe(true);
+
+  await page.goto("/");
+  await page.getByRole("button", { name: "Use an email and password" }).click();
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill(password);
+  await page.getByLabel("Your company's Kitroom server").fill(SERVER);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  const code = page.getByLabel("The code from your authenticator app, or a recovery code");
+  await code.fill("000000");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByText("That code is wrong or too old.")).toBeVisible();
+  await code.fill(codeFor(secret));
+  await page.getByRole("button", { name: "Sign in" }).click();
+
+  await expect(page.getByRole("heading", { name: "Scan a label" })).toBeVisible();
+});
 
 const tab = (page: Page, name: string) => page.getByRole("tab", { name }).click();
 

@@ -3,10 +3,16 @@ import logging
 from celery import shared_task
 from django.utils import timezone
 
+from . import accounts
 from .erase import erase_company
 from .models import Company
 
 logger = logging.getLogger(__name__)
+
+
+@shared_task
+def send_reset_link(email: str) -> None:
+    accounts.send_reset_link(email)
 
 
 @shared_task

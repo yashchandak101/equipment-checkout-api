@@ -6,6 +6,7 @@ Each function is one transaction and records what happened, like core/services.p
 import secrets
 from typing import Any
 
+from django.conf import settings
 from django.contrib.auth.models import User
 from django.db import IntegrityError, transaction
 from django.utils import timezone
@@ -16,7 +17,7 @@ from core.shapes import shape_for
 from events.models import Event
 from events.services import new_event, record
 
-from . import exceptions
+from . import accounts, exceptions
 from .access import Access
 from .mail import send_invitation
 from .models import ApiKey, Company, Invitation, digest
@@ -44,14 +45,18 @@ def free_slug(name: str) -> str:
     )
 
 
+def new_account(email: str, password: str) -> User:
+    try:
+        with transaction.atomic():
+            return User.objects.create_user(username=email, email=email, password=password)
+    except IntegrityError as error:
+        raise exceptions.EmailTaken() from error
+
+
 @transaction.atomic
 def sign_up(*, company_name: str, full_name: str, email: str, password: str) -> Employee:
     """Creates a company, with this person as its owner."""
-    try:
-        with transaction.atomic():
-            user = User.objects.create_user(username=email, email=email, password=password)
-    except IntegrityError as error:
-        raise exceptions.EmailTaken() from error
+    user = new_account(email, password)
     company = Company.objects.create(name=company_name, slug=free_slug(company_name))
     with for_company(company.pk):
         owner = Employee.objects.create(
@@ -67,6 +72,8 @@ def sign_up(*, company_name: str, full_name: str, email: str, password: str) -> 
             for name in FIRST_CATEGORIES
         )
         record([new_event(Event.Type.COMPANY_CREATED, company.pk, {"name": company.name}, owner)])
+    if settings.CONFIRM_EMAILS:
+        accounts.send_confirmation(user)
     return owner
 
 
@@ -120,6 +127,9 @@ def change_person(access: Access, person_id: int, **changes: Any) -> Employee:
         )
         if not owners.exclude(pk=person.pk).exists():
             raise exceptions.LastOwner()
+    if changes.get("email", person.email) != person.email:
+        # An open invitation went to the old address, and would show that the new one is theirs.
+        person.invitations.filter(accepted_at=None).update(expires_at=timezone.now())
     for name, value in changes.items():
         setattr(person, name, value)
     try:
@@ -138,6 +148,8 @@ def invite(access: Access, person_id: int) -> Invitation:
     if company.erase_after:
         # Anyone can open a demo. It mustn't become a way to send emails to strangers.
         raise exceptions.NoEmailsFromDemos()
+    if not accounts.may_send_emails(company):
+        raise exceptions.ConfirmEmailFirst()
     person = Employee.objects.select_for_update(of=("self",), no_key=True).get(
         company_id=access.company_id, pk=person_id
     )
@@ -176,16 +188,19 @@ def preview_invitation(token: str) -> tuple[Invitation, bool]:
     return invitation, User.objects.filter(username=invitation.employee.email).exists()
 
 
-def accept_invitation(token: str, password: str) -> Employee:
+def accept_invitation(token: str, password: str, code: str = "") -> Employee:
     """Someone new picks a password. Someone with an account proves it with theirs."""
+    invitation, has_account = preview_invitation(token)
+    email = invitation.employee.email
+    # This isn't part of the transaction, because a wrong code has to count.
+    user = accounts.check_sign_in(email, password, code) if has_account else None
     with for_all_companies(), transaction.atomic():
         invitation = open_invitation(token, lock=True)
         person = invitation.employee
-        user = User.objects.filter(username=person.email).first()
         if user is None:
-            user = User.objects.create_user(person.email, person.email, password)
-        elif not user.check_password(password) or not user.is_active:
-            raise exceptions.WrongCredentials()
+            user = new_account(email, password)
+            # The link was in an email, so that one is really theirs.
+            accounts.mark_confirmed(user)
         person.user = user
         person.save(update_fields=["user"])
         invitation.accepted_at = timezone.now()

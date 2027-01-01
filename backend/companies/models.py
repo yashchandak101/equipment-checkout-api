@@ -3,6 +3,8 @@ import secrets
 from datetime import timedelta
 from typing import Self
 
+from django.conf import settings
+from django.contrib.auth.models import AbstractBaseUser
 from django.contrib.postgres.fields import ArrayField
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
@@ -67,6 +69,40 @@ class CompanyOwned(models.Model):
 def digest(secret: str) -> str:
     """These secrets are long and random, so a fast hash is enough. Passwords need a slow one."""
     return hashlib.sha256(secret.encode()).hexdigest()
+
+
+class Login(models.Model):
+    """How someone signs in, next to what Django's own user has. It belongs to the person, and not
+    to one of their companies."""
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, primary_key=True, related_name="login"
+    )
+    # Every token has this number in it. When it goes up, all tokens from before stop working.
+    generation = models.PositiveIntegerField(default=0)
+    email_confirmed_at = models.DateTimeField(null=True)
+    # For the second step at sign-in, sealed with common/sealing.py. It counts from `totp_since` on.
+    totp_secret = models.TextField(blank=True)
+    totp_since = models.DateTimeField(null=True)
+    # The newest code that was used, so that none works twice.
+    totp_last_step = models.PositiveBigIntegerField(default=0)
+    # Since the last right one.
+    wrong_codes = models.PositiveSmallIntegerField(default=0)
+    # Only fingerprints of them, and only the ones that weren't used yet.
+    recovery_codes = ArrayField(models.CharField(max_length=64), default=list)
+
+    def __str__(self) -> str:
+        return f"Login of user #{self.pk}"
+
+    @property
+    def has_second_step(self) -> bool:
+        return self.totp_since is not None
+
+
+def generation_of(user: AbstractBaseUser) -> int:
+    """What a token has to say to still work. Most people never got past the first one."""
+    login: Login | None = getattr(user, "login", None)
+    return login.generation if login else 0
 
 
 class Invitation(CompanyOwned):

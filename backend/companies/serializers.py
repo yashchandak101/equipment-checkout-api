@@ -62,6 +62,15 @@ class SignUpInput(serializers.Serializer):
 class SignInInput(serializers.Serializer):
     email = LowercaseEmail()
     password = serializers.CharField(max_length=128, trim_whitespace=False, write_only=True)
+    code = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        default="",
+        max_length=40,
+        write_only=True,
+        help_text="From the authenticator app, or a recovery code. It's refused with `code_needed`"
+        " if this account has a second step and there's no code.",
+    )
     company = serializers.SlugField(
         required=False, help_text="For people in several companies. The first one by default."
     )
@@ -83,6 +92,51 @@ class SignedInSerializer(serializers.Serializer):
     company = CompanySerializer()
 
 
+class ForgotPasswordInput(serializers.Serializer):
+    email = LowercaseEmail(max_length=150)
+
+
+class ResetPasswordInput(serializers.Serializer):
+    token = serializers.CharField(max_length=200)
+    password = NewPassword()
+
+
+class RefreshTokenInput(serializers.Serializer):
+    refresh = serializers.CharField(max_length=2000)
+
+
+class TokenInput(serializers.Serializer):
+    token = serializers.CharField(max_length=500)
+
+
+class PasswordInput(serializers.Serializer):
+    password = serializers.CharField(max_length=128, trim_whitespace=False, write_only=True)
+
+
+class ChangePasswordInput(serializers.Serializer):
+    current = serializers.CharField(max_length=128, trim_whitespace=False, write_only=True)
+    password = NewPassword()
+
+
+class CodeInput(serializers.Serializer):
+    code = serializers.CharField(max_length=12)
+
+
+class SecondStepSerializer(serializers.Serializer):
+    secret = serializers.CharField(help_text="For typing it in by hand.")
+    link = serializers.CharField(help_text="Show this as a QR code.")
+
+
+class RecoveryCodesSerializer(serializers.Serializer):
+    recovery_codes = serializers.ListField(child=serializers.CharField())
+
+
+class LoginSerializer(serializers.Serializer):
+    has_password = serializers.BooleanField(help_text="People in a demo don't have one.")
+    has_second_step = serializers.BooleanField()
+    recovery_codes_left = serializers.IntegerField()
+
+
 class PhoneLinkSerializer(serializers.Serializer):
     code = serializers.CharField()
     valid_seconds = serializers.IntegerField()
@@ -100,6 +154,9 @@ class MeSerializer(serializers.Serializer):
     permissions = serializers.ListField(child=serializers.ChoiceField(choices=Can.choices))
     company = CompanySerializer(source="person.company")
     companies = CompanySerializer(many=True, help_text="Every company you can switch to.")
+    has_to_confirm_email = serializers.BooleanField(
+        help_text="Until an owner has, nothing is sent to other people for their company."
+    )
     has_tracking = serializers.BooleanField(
         help_text="Whether this installation can follow trackers on a map."
     )
@@ -149,6 +206,14 @@ class AcceptInvitationInput(InvitationTokenInput):
         trim_whitespace=False,
         write_only=True,
         help_text="A new password, or your current one if you already have an account.",
+    )
+    code = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        default="",
+        max_length=40,
+        write_only=True,
+        help_text="If your account has a second step, like at sign-in.",
     )
 
 

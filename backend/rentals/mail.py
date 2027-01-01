@@ -1,19 +1,16 @@
 """Emails to customers. They don't have an account, so the link in them opens the rental."""
 
-import logging
 from collections.abc import Callable
-from smtplib import SMTPException
 
 from django.conf import settings
-from django.core.mail import send_mail
 from django.db import transaction
 
+from common.mail import deliver
+from companies.accounts import may_send_emails
 from companies.tenancy import for_company
 from money.models import Refund
 
 from .models import Rental, Shop
-
-logger = logging.getLogger(__name__)
 
 
 def rupees(paise: int) -> str:
@@ -44,27 +41,16 @@ def link_to(rental: Rental) -> str:
 
 
 def send(rental: Rental, subject: str, *paragraphs: str) -> None:
-    """The rental matters more than the email, so a broken mail server doesn't stop it."""
-    if rental.company.erase_after:
-        return  # Anyone can open a demo. It mustn't become a way to email strangers.
-    if not rental.customer.email:
+    if not rental.customer.email or not may_send_emails(rental.company):
         return
-    greeting = f"Hi {rental.customer.full_name},"
-    ending = f"Everything about your rental is here:\n{link_to(rental)}\n\n{rental.company.name}"
-    message = [greeting, *filter(None, paragraphs), ending]
-    deliver(rental.customer.email, f"{subject} ({rental.reference})", message)
-
-
-def deliver(address: str, subject: str, paragraphs: list[str]) -> None:
-    try:
-        send_mail(
-            subject=subject,
-            message="\n\n".join(paragraphs),
-            from_email=None,
-            recipient_list=[address],
-        )
-    except SMTPException, OSError:
-        logger.exception("an email about a rental failed", extra={"subject": subject})
+    deliver(
+        rental.customer.email,
+        f"{subject} ({rental.reference})",
+        f"Hi {rental.customer.full_name},",
+        *paragraphs,
+        f"Everything about your rental is here:\n{link_to(rental)}",
+        rental.company.name,
+    )
 
 
 def days_of(rental: Rental) -> str:
@@ -122,18 +108,19 @@ def ordered(rental: Rental, shop: Shop) -> None:
 
 def tell_shop(rental: Rental, shop: Shop, did: str, *paragraphs: str) -> None:
     """Somebody at the shop has to get things ready."""
-    if not shop.orders_email or rental.company.erase_after:
+    if not shop.orders_email or not may_send_emails(rental.company):
         return
     customer = rental.customer
     lines = rental.lines.select_related("product")
     things = ", ".join(f"{line.quantity} x {line.product.name}" for line in lines)
-    message = [
+    deliver(
+        shop.orders_email,
+        f"{customer.full_name} {did} ({rental.reference})",
         f"{customer.full_name} {did}: {things}, {days_of(rental)}.",
         *paragraphs,
         f"Their phone number is {customer.phone}.",
         f"{settings.WEB_URL}/rentals/{rental.reference}",
-    ]
-    deliver(shop.orders_email, f"{customer.full_name} {did} ({rental.reference})", message)
+    )
 
 
 def booked(rental: Rental) -> None:

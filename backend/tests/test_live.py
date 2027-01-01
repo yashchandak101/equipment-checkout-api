@@ -12,7 +12,7 @@ from django.db import transaction
 from config.asgi import application
 from events.models import Event
 from events.services import new_event, record
-from live import announce, tickets
+from live import announce, consumers, tickets
 from live.consumers import NOT_ALLOWED
 from live.hub import BACKLOG, Hub, hub
 
@@ -91,6 +91,20 @@ def test_a_ticket_is_needed_and_expires(ticket, monkeypatch):
         return (await screen.receive())["code"]
 
     assert asyncio.run(scenario()) == NOT_ALLOWED
+    assert not hub.inboxes
+
+
+def test_a_connection_ends_after_a_while(monkeypatch):
+    """The page asks for a new ticket then, and someone who was signed out doesn't get one."""
+    monkeypatch.setattr(consumers, "LIFETIME", (0.05, 0.05))
+
+    async def scenario():
+        screen = await open_screen(1)
+        closed = await screen.receive()
+        await screen.disconnect()
+        return closed
+
+    assert asyncio.run(scenario()) == {"type": "websocket.close", "code": consumers.COME_BACK}
     assert not hub.inboxes
 
 

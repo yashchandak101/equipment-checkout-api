@@ -36,6 +36,11 @@ def test_kafka_is_only_encrypted_if_someone_says_so(settings: Any) -> None:
     assert kafka.connection()["ssl.ca.location"] == "probe"
 
 
+def test_a_real_server_always_asks_people_to_confirm_their_email() -> None:
+    assert read_with("CONFIRM_EMAILS", DJANGO_DEBUG="0", CONFIRM_EMAILS="0") is True
+    assert read_with("CONFIRM_EMAILS") is False
+
+
 def test_the_database_can_insist_on_encryption() -> None:
     options = read_with("DATABASES", POSTGRES_SSLMODE="require")["default"]["OPTIONS"]
     assert options["sslmode"] == "require"

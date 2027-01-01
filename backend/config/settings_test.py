@@ -24,6 +24,9 @@ MIDDLEWARE = [m for m in MIDDLEWARE if "whitenoise" not in m]
 
 PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
 
+# Most tests make their people without an email to confirm. test_accounts.py turns this on.
+CONFIRM_EMAILS = False
+
 # Tests about searching turn the engine on. The others search in PostgreSQL.
 __all__ = ["CASSANDRA_HOSTS_FOR_TESTS", "KAFKA_SERVERS_FOR_TESTS", "SEARCH_URL_FOR_TESTS"]
 SEARCH_URL = ""
