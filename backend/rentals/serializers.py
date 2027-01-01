@@ -664,7 +664,9 @@ class PricedSerializer(serializers.ModelSerializer):
 
 
 class PricesInput(serializers.Serializer):
-    products = PricedSerializer(many=True, allow_empty=False, max_length=MOST_AT_ONCE)
+    products = serializers.ListField(
+        child=PricedSerializer(), min_length=1, max_length=MOST_AT_ONCE
+    )
 
 
 class CustomerSerializer(serializers.ModelSerializer):
