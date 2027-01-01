@@ -69,12 +69,21 @@ class Source:
     def matching(self, words: str) -> Q:
         """Every word has to be in one of the columns."""
         match = Q()
-        for word in words.split():
+        for word in map(without_plural, words.split()):
             anywhere = Q()
             for column in self.columns:
                 anywhere |= Q(**{f"{column}__icontains": word})
             match &= anywhere
         return match
+
+
+def without_plural(word: str) -> str:
+    """So "LED panels" finds "LED panel", and "batteries" finds "battery". The search engine knows
+    a lot more about words. This is for when it's away."""
+    lower = word.lower()
+    if len(word) > 5 and lower.endswith("ies"):
+        return word[:-3]
+    return word[:-1] if len(word) > 3 and lower.endswith("s") and lower[-2] != "s" else word
 
 
 SOURCES = {

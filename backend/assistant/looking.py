@@ -18,7 +18,7 @@ from predictions.services import late_warnings
 from rentals.models import Rental
 from reports.services import month_report, use_report
 from search.models import Kind
-from search.sources import find_rows
+from search.sources import find_rows, without_plural
 
 from .tools import FACTS, End, Input, Start, Tool, Work, as_json, register
 
@@ -77,7 +77,8 @@ def item_with(work: Work, tag: str, among: QuerySet[Asset] | None = None) -> Ass
         return exact
     for word in re.findall(r"[\w-]+", tag):
         if word.lower() not in LITTLE_WORDS:
-            items = items.filter(Q(name__icontains=word) | Q(category__name__icontains=word))
+            one = without_plural(word)
+            items = items.filter(Q(name__icontains=one) | Q(category__name__icontains=one))
     found = list(items.order_by("asset_tag")[:6])
     if len(found) == 1:
         return found[0]
@@ -400,6 +401,8 @@ def list_rentals(work: Work, wanted: ListRentals) -> dict[str, Any]:
         "to_come_back": rental_rows(
             work, rentals.filter(status=status.OUT, ends_at__lt=until).order_by("ends_at")
         ),
+        # "What comes back tomorrow?" can mean both, and a small model only looks in one place.
+        "whose": "only customers. What colleagues have is in list_check_outs",
     }
 
 
@@ -525,7 +528,8 @@ register(
     Tool(
         name="list_rentals",
         title="List rentals",
-        description="What customers of the shop collect and bring back in the next days.",
+        description="What customers of the shop collect and bring back in the next days. What"
+        " colleagues have is in list_check_outs.",
         input=ListRentals,
         run=list_rentals,
         says=lambda i: "Looked at the rentals",

@@ -263,6 +263,12 @@ class TestWithoutTheEngine:
         assert search(manager, "ASHA") == ["Asha Patel"]
         assert search(manager, "100%") == []
 
+    def test_one_or_many(self, manager):
+        make_asset(name="LED panel 120W"), make_asset(name="Camera battery")
+        assert search(manager, "LED panels") == ["LED panel 120W"]
+        assert search(manager, "batteries") == ["Camera battery"]
+        assert search(manager, "glass") == []
+
     def test_an_engine_that_is_down_costs_one_try(self, manager, settings, monkeypatch):
         settings.SEARCH_URL = "http://localhost:1"
         engine.breaker.paused_until = 0.0
