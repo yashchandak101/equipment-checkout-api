@@ -574,6 +574,41 @@ export interface paths {
         patch: operations["company_partial_update"];
         trace?: never;
     };
+    "/api/v1/customers/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Everyone who rented from you, online or at the counter. */
+        get: operations["customers_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/customers/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Everyone who rented from you, online or at the counter. */
+        get: operations["customers_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description Old invoices keep the name and the address that were on them. */
+        patch: operations["customers_partial_update"];
+        trace?: never;
+    };
     "/api/v1/dashboard/": {
         parameters: {
             query?: never;
@@ -1323,7 +1358,11 @@ export interface paths {
         /** @description The first wall between companies: a view only starts from its own company's records. */
         get: operations["rentals_list"];
         put?: never;
-        post?: never;
+        /**
+         * @description Rents to someone at the counter, or on the phone. They can pay now, later, or only a
+         *     part.
+         */
+        post: operations["rentals_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1341,6 +1380,23 @@ export interface paths {
         get: operations["rentals_retrieve"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rentals/{reference}/accept/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Says yes to a request from your shop. */
+        post: operations["rentals_accept_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1381,6 +1437,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/rentals/{reference}/extend/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description They keep everything for longer. Bookings of other customers move, if they can. */
+        post: operations["rentals_extend_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rentals/{reference}/extension/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description What it would cost to keep everything until this day. */
+        get: operations["rentals_extension_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/rentals/{reference}/hand-over/": {
         parameters: {
             query?: never;
@@ -1392,6 +1482,94 @@ export interface paths {
         put?: never;
         /** @description The customer picks up exactly these items. */
         post: operations["rentals_hand_over_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rentals/{reference}/payments/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Someone paid in cash, by UPI or with a card at your counter. */
+        post: operations["rentals_payments_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rentals/{reference}/payments/{payment}/undo/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Someone wrote it down by mistake. The books show both. */
+        post: operations["rentals_payments_undo_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rentals/{reference}/refunds/{refund}/done/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description You gave the customer their money back by hand. */
+        post: operations["rentals_refunds_done_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rentals/offers/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Everything that you can rent out, also what isn't in the shop. With both days, it says
+         *     how many are free, and what it costs. You can also search for the tag of an item.
+         */
+        get: operations["rentals_offers_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rentals/quote/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description What it would cost, with the discount and the deposit that you agreed on. */
+        post: operations["rentals_quote_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1922,7 +2100,8 @@ export interface components {
             token: string;
         };
         /**
-         * @description * `provider` - At the payment provider
+         * @description * `cash` - In the cash box
+         *     * `provider` - At the payment provider
          *     * `bank` - In the bank
          *     * `receivable` - Owed by customers
          *     * `advances` - Paid ahead by customers
@@ -1937,7 +2116,7 @@ export interface components {
          *     * `provider_cost` - Payment provider's charges
          * @enum {string}
          */
-        Account: "provider" | "bank" | "receivable" | "advances" | "deposits" | "refunds" | "cgst" | "sgst" | "igst" | "rent" | "fees" | "damages" | "provider_cost";
+        Account: "cash" | "provider" | "bank" | "receivable" | "advances" | "deposits" | "refunds" | "cgst" | "sgst" | "igst" | "rent" | "fees" | "damages" | "provider_cost";
         Alert: {
             readonly asset_id: number;
             asset_name: string;
@@ -2092,6 +2271,14 @@ export interface components {
          * @enum {string}
          */
         BusyPeriodKindEnum: "checked_out" | "reserved";
+        /**
+         * @description * `cash` - Cash
+         *     * `upi` - UPI
+         *     * `card` - Card machine
+         *     * `transfer` - Bank transfer
+         * @enum {string}
+         */
+        ByHand: "cash" | "upi" | "card" | "transfer";
         Category: {
             readonly id: number;
             name: string;
@@ -2152,6 +2339,15 @@ export interface components {
              * @default 0
              */
             damage_fee: number;
+            /**
+             * @description If you just paid it back by hand. Otherwise, online payments go back by themselves, and the others wait for you.
+             *
+             *     * `cash` - Cash
+             *     * `upi` - UPI
+             *     * `card` - Card machine
+             *     * `transfer` - Bank transfer
+             */
+            pay_back_by?: (components["schemas"]["ByHand"] | components["schemas"]["NullEnum"]) | null;
         };
         /**
          * @description * `holder_late` - holder_late
@@ -2192,6 +2388,147 @@ export interface components {
             /** @description The start of the first question. */
             title: string;
         };
+        CounterOffer: {
+            category: string;
+            daily_price: number;
+            /** @description For each item. */
+            deposit: number;
+            description: string;
+            /** @description How many are free on all of the chosen days. */
+            free: number | null;
+            name: string;
+            /** @description For one, on the chosen days. */
+            rent: number | null;
+            /** @description The tag of the item, if you searched for one. */
+            readonly scanned: string | null;
+            shape: components["schemas"]["Shape"];
+            slug: string;
+            /** @description How many there are. */
+            total: number;
+            weekly_price: number | null;
+        };
+        CounterQuoteInputRequest: {
+            /**
+             * Format: int64
+             * @description Leave it out for the usual one.
+             */
+            deposit?: number | null;
+            /**
+             * Format: int64
+             * @default 0
+             */
+            discount: number;
+            /** Format: date */
+            first_day: string;
+            /** Format: date */
+            last_day: string;
+            lines: components["schemas"]["WantedInputRequest"][];
+            /**
+             * @description Leave it out for your own.
+             *
+             *     * `JK` - Jammu and Kashmir
+             *     * `HP` - Himachal Pradesh
+             *     * `PB` - Punjab
+             *     * `CH` - Chandigarh
+             *     * `UK` - Uttarakhand
+             *     * `HR` - Haryana
+             *     * `DL` - Delhi
+             *     * `RJ` - Rajasthan
+             *     * `UP` - Uttar Pradesh
+             *     * `BR` - Bihar
+             *     * `SK` - Sikkim
+             *     * `AR` - Arunachal Pradesh
+             *     * `NL` - Nagaland
+             *     * `MN` - Manipur
+             *     * `MZ` - Mizoram
+             *     * `TR` - Tripura
+             *     * `ML` - Meghalaya
+             *     * `AS` - Assam
+             *     * `WB` - West Bengal
+             *     * `JH` - Jharkhand
+             *     * `OD` - Odisha
+             *     * `CG` - Chhattisgarh
+             *     * `MP` - Madhya Pradesh
+             *     * `GJ` - Gujarat
+             *     * `DH` - Dadra and Nagar Haveli and Daman and Diu
+             *     * `MH` - Maharashtra
+             *     * `KA` - Karnataka
+             *     * `GA` - Goa
+             *     * `LD` - Lakshadweep
+             *     * `KL` - Kerala
+             *     * `TN` - Tamil Nadu
+             *     * `PY` - Puducherry
+             *     * `AN` - Andaman and Nicobar Islands
+             *     * `TS` - Telangana
+             *     * `AP` - Andhra Pradesh
+             *     * `LA` - Ladakh
+             */
+            state?: components["schemas"]["State"];
+        };
+        CounterRentInputRequest: {
+            /** @description Or someone new. */
+            customer?: components["schemas"]["NewCustomerInputRequest"] | null;
+            /** @description Someone you know already. */
+            customer_id?: number | null;
+            /**
+             * Format: int64
+             * @description Leave it out for the usual one.
+             */
+            deposit?: number | null;
+            /**
+             * Format: int64
+             * @default 0
+             */
+            discount: number;
+            /** Format: date */
+            first_day: string;
+            /** Format: date */
+            last_day: string;
+            lines: components["schemas"]["WantedInputRequest"][];
+            /** @description What they pay right away. */
+            payment?: components["schemas"]["PaymentByHandInputRequest"] | null;
+            /**
+             * @description Leave it out for your own.
+             *
+             *     * `JK` - Jammu and Kashmir
+             *     * `HP` - Himachal Pradesh
+             *     * `PB` - Punjab
+             *     * `CH` - Chandigarh
+             *     * `UK` - Uttarakhand
+             *     * `HR` - Haryana
+             *     * `DL` - Delhi
+             *     * `RJ` - Rajasthan
+             *     * `UP` - Uttar Pradesh
+             *     * `BR` - Bihar
+             *     * `SK` - Sikkim
+             *     * `AR` - Arunachal Pradesh
+             *     * `NL` - Nagaland
+             *     * `MN` - Manipur
+             *     * `MZ` - Mizoram
+             *     * `TR` - Tripura
+             *     * `ML` - Meghalaya
+             *     * `AS` - Assam
+             *     * `WB` - West Bengal
+             *     * `JH` - Jharkhand
+             *     * `OD` - Odisha
+             *     * `CG` - Chhattisgarh
+             *     * `MP` - Madhya Pradesh
+             *     * `GJ` - Gujarat
+             *     * `DH` - Dadra and Nagar Haveli and Daman and Diu
+             *     * `MH` - Maharashtra
+             *     * `KA` - Karnataka
+             *     * `GA` - Goa
+             *     * `LD` - Lakshadweep
+             *     * `KL` - Kerala
+             *     * `TN` - Tamil Nadu
+             *     * `PY` - Puducherry
+             *     * `AN` - Andaman and Nicobar Islands
+             *     * `TS` - Telangana
+             *     * `AP` - Andhra Pradesh
+             *     * `LA` - Ladakh
+             */
+            state?: components["schemas"]["State"];
+        };
         CurrentHolder: {
             checkout_id: number;
             /** Format: date-time */
@@ -2201,12 +2538,17 @@ export interface components {
             /** @description It's rented out. */
             readonly is_customer: boolean;
         };
+        /** @description Someone who rented before. Their email may be empty, and the phone number never is. */
         Customer: {
             address: string;
-            /** Format: email */
             email: string;
             full_name: string;
             gstin: string;
+            readonly id: number;
+            /** @description They can't rent any more. */
+            is_blocked: boolean;
+            /** @description Only colleagues see this. */
+            note: string;
             phone: string;
             state: components["schemas"]["State"];
         };
@@ -2230,6 +2572,11 @@ export interface components {
             readonly days: number;
             /** Format: int64 */
             deposit: number;
+            /**
+             * Format: int64
+             * @description Already taken off the rent.
+             */
+            discount: number;
             email: string;
             /** Format: date-time */
             ends_at: string;
@@ -2242,6 +2589,8 @@ export interface components {
             /** Format: int64 */
             igst: number;
             invoices: components["schemas"]["Invoice"][];
+            /** @description Nobody can pay online, so the shop says yes. */
+            is_request: boolean;
             /** Format: date */
             last_day: string;
             /** Format: int64 */
@@ -2249,7 +2598,10 @@ export interface components {
             lines: components["schemas"]["RentedLine"][];
             readonly reference: string;
             refunds: components["schemas"]["Refund"][];
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description After the discount.
+             */
             rent: number;
             /** Format: int64 */
             sgst: number;
@@ -2260,6 +2612,8 @@ export interface components {
             /** @description What's open right now. */
             to_pay: number;
             readonly total: number;
+            /** @description Opens a UPI app, if that's the only way to pay from home. */
+            upi_link: string | null;
         };
         Dashboard: {
             assets: components["schemas"]["StatusCounts"];
@@ -2380,6 +2734,7 @@ export interface components {
         /**
          * @description * `PAID` - Payment received
          *     * `HANDED_OVER` - Rental started
+         *     * `EXTENDED` - Rental extended
          *     * `SETTLED` - Fees at the end
          *     * `CANCELLED` - Rental cancelled
          *     * `REFUND` - Refund started
@@ -2387,7 +2742,7 @@ export interface components {
          *     * `PAYOUT` - Paid out to the bank
          * @enum {string}
          */
-        EntryKind: "PAID" | "HANDED_OVER" | "SETTLED" | "CANCELLED" | "REFUND" | "REFUNDED" | "PAYOUT";
+        EntryKind: "PAID" | "HANDED_OVER" | "EXTENDED" | "SETTLED" | "CANCELLED" | "REFUND" | "REFUNDED" | "PAYOUT";
         Event: {
             readonly actor: string;
             readonly asset: number | null;
@@ -2410,11 +2765,15 @@ export interface components {
          *     * `asset.added` - Added
          *     * `asset.changed` - Changed
          *     * `assets.imported` - Imported from a file
-         *     * `rental.confirmed` - Rental paid
+         *     * `rental.confirmed` - Rental confirmed
          *     * `rental.handed_over` - Rental picked up
+         *     * `rental.extended` - Rental extended
          *     * `rental.returned` - Rental back
          *     * `rental.closed` - Rental closed
          *     * `rental.cancelled` - Rental cancelled
+         *     * `payment.taken` - Payment taken
+         *     * `payment.undone` - Payment undone
+         *     * `payment.paid_back` - Paid back by hand
          *     * `alert.started` - Alert
          *     * `alert.ended` - Alert is over
          *     * `company.created` - Company created
@@ -2426,7 +2785,17 @@ export interface components {
          *     * `api_key.revoked` - API key revoked
          * @enum {string}
          */
-        EventType: "checkout.created" | "checkout.returned" | "checkout.overdue" | "reservation.created" | "reservation.cancelled" | "reservation.expired" | "asset.maintenance_finished" | "asset.added" | "asset.changed" | "assets.imported" | "rental.confirmed" | "rental.handed_over" | "rental.returned" | "rental.closed" | "rental.cancelled" | "alert.started" | "alert.ended" | "company.created" | "person.added" | "person.invited" | "person.joined" | "person.changed" | "api_key.created" | "api_key.revoked";
+        EventType: "checkout.created" | "checkout.returned" | "checkout.overdue" | "reservation.created" | "reservation.cancelled" | "reservation.expired" | "asset.maintenance_finished" | "asset.added" | "asset.changed" | "assets.imported" | "rental.confirmed" | "rental.handed_over" | "rental.extended" | "rental.returned" | "rental.closed" | "rental.cancelled" | "payment.taken" | "payment.undone" | "payment.paid_back" | "alert.started" | "alert.ended" | "company.created" | "person.added" | "person.invited" | "person.joined" | "person.changed" | "api_key.created" | "api_key.revoked";
+        Extension: {
+            cgst: number;
+            igst: number;
+            /** Format: date */
+            last_day: string;
+            /** @description On top of what they pay already. */
+            rent: number;
+            sgst: number;
+            total: number;
+        };
         FreeDay: {
             /** Format: date */
             day: string;
@@ -2434,6 +2803,11 @@ export interface components {
         };
         HandOverInputRequest: {
             asset_tags: string[];
+            /**
+             * @description Otherwise it's refused while something is open.
+             * @default false
+             */
+            pays_later: boolean;
         };
         HangInputRequest: {
             /** @description From the left */
@@ -2493,6 +2867,32 @@ export interface components {
              * @description For how much of the time it was out.
              */
             share: number;
+        };
+        /** @description Someone who rented before. Their email may be empty, and the phone number never is. */
+        KnownCustomer: {
+            address: string;
+            /** Format: date-time */
+            readonly created_at: string;
+            email: string;
+            full_name: string;
+            gstin: string;
+            readonly id: number;
+            /** @description They can't rent any more. */
+            is_blocked: boolean;
+            /** Format: date */
+            last_rented_on: string | null;
+            /** @description How often something came back late. */
+            late_count: number;
+            /** @description Only colleagues see this. */
+            note: string;
+            phone: string;
+            /** @description What they really picked up. */
+            rental_count: number;
+            state: components["schemas"]["State"];
+        };
+        LastDayInputRequest: {
+            /** Format: date */
+            last_day: string;
         };
         /** @description How it did on the newest check-outs, which it hadn't seen. */
         LateTest: {
@@ -2668,6 +3068,15 @@ export interface components {
             permissions: components["schemas"]["Permission"][];
             readonly shown_as: string;
         };
+        /** @description The phone number is enough to find them again. */
+        NewCustomerInputRequest: {
+            /** @default  */
+            address: string;
+            email?: string;
+            full_name: string;
+            gstin?: string;
+            phone: string;
+        };
         /** @description Adds the signing secret. Only shown when it's created or replaced. */
         NewEndpoint: {
             /** Format: date-time */
@@ -2706,6 +3115,8 @@ export interface components {
             /** Format: date-time */
             starts_at: string;
         };
+        /** @enum {unknown} */
+        NullEnum: null;
         Offer: {
             category: string;
             daily_price: number;
@@ -2862,6 +3273,19 @@ export interface components {
             previous: string | null;
             results: components["schemas"]["Event"][];
         };
+        PaginatedKnownCustomerList: {
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?cursor=cD00ODY%3D"
+             */
+            next: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?cursor=cj0xJnA9NDg3
+             */
+            previous: string | null;
+            results: components["schemas"]["KnownCustomer"][];
+        };
         PaginatedMismatchList: {
             /**
              * Format: uri
@@ -2979,6 +3403,9 @@ export interface components {
             previous: string | null;
             results: components["schemas"]["Workbook"][];
         };
+        PaidBackInputRequest: {
+            provider: components["schemas"]["ByHand"];
+        };
         Passage: {
             /** Format: uuid */
             document_id: string;
@@ -3025,6 +3452,19 @@ export interface components {
             timezone?: string;
             /** @description People can ask questions, and a language model answers them. */
             uses_assistant?: boolean;
+        };
+        /** @description Someone who rented before. Their email may be empty, and the phone number never is. */
+        PatchedCustomerRequest: {
+            address?: string;
+            email?: string;
+            full_name?: string;
+            gstin?: string;
+            /** @description They can't rent any more. */
+            is_blocked?: boolean;
+            /** @description Only colleagues see this. */
+            note?: string;
+            phone?: string;
+            state?: components["schemas"]["State"];
         };
         PatchedDocumentRequest: {
             title?: string;
@@ -3091,8 +3531,12 @@ export interface components {
             legal_name?: string;
             /** Format: time */
             opens_at?: string;
+            /** @description Hears about every new order from the shop. */
+            orders_email?: string;
             phone?: string;
             state?: components["schemas"]["State"];
+            /** @description Customers scan a code with it, which fills in the right amount. */
+            upi_id?: string;
         };
         PatchedSwitchTrackerInputRequest: {
             is_active?: boolean;
@@ -3113,6 +3557,17 @@ export interface components {
             /** @description Meters */
             radius?: number;
         };
+        PayBackInputRequest: {
+            /**
+             * @description If you just paid it back by hand. Otherwise, online payments go back by themselves, and the others wait for you.
+             *
+             *     * `cash` - Cash
+             *     * `upi` - UPI
+             *     * `card` - Card machine
+             *     * `transfer` - Bank transfer
+             */
+            pay_back_by?: (components["schemas"]["ByHand"] | components["schemas"]["NullEnum"]) | null;
+        };
         Payment: {
             /** Format: int64 */
             amount: number;
@@ -3120,6 +3575,9 @@ export interface components {
             readonly created_at: string;
             /** Format: uuid */
             readonly id: string;
+            is_by_hand: boolean;
+            /** @description Such as the number of a transfer. */
+            note: string;
             order_number: string;
             /** Format: date-time */
             paid_at: string | null;
@@ -3131,6 +3589,8 @@ export interface components {
             refunded: number;
             refunds: components["schemas"]["Refund"][];
             status: components["schemas"]["PaymentStatus"];
+            /** @description Only by hand. */
+            taken_by: string | null;
         };
         PaymentAccount: {
             is_connected: boolean;
@@ -3143,12 +3603,26 @@ export interface components {
             key_secret: string;
             webhook_secret: string;
         };
+        PaymentByHandInputRequest: {
+            /** Format: int64 */
+            amount: number;
+            /**
+             * @description Such as the number of the UPI payment.
+             * @default
+             */
+            note: string;
+            provider: components["schemas"]["ByHand"];
+        };
         /**
          * @description * `practice` - Practice bank
          *     * `razorpay` - Razorpay
+         *     * `cash` - Cash
+         *     * `upi` - UPI
+         *     * `card` - Card machine
+         *     * `transfer` - Bank transfer
          * @enum {string}
          */
-        PaymentProvider: "practice" | "razorpay";
+        PaymentProvider: "practice" | "razorpay" | "cash" | "upi" | "card" | "transfer";
         /**
          * @description * `RENTAL` - Rent and deposit
          *     * `REST` - What the deposit didn't cover
@@ -3419,6 +3893,8 @@ export interface components {
             cgst: number;
             days: number;
             deposit: number;
+            /** @description Already taken off the rent. */
+            discount: number;
             igst: number;
             lines: components["schemas"]["QuotedLine"][];
             rent: number;
@@ -3535,6 +4011,7 @@ export interface components {
             readonly created_at: string;
             /** Format: uuid */
             readonly id: string;
+            readonly provider: components["schemas"]["PaymentProvider"];
             reason: components["schemas"]["RefundReason"];
             status: components["schemas"]["RefundStatus"];
         };
@@ -3542,16 +4019,18 @@ export interface components {
          * @description * `DEPOSIT` - Deposit
          *     * `CANCELLED` - Cancelled
          *     * `NOT_NEEDED` - Paid too late, or twice
+         *     * `MISTAKE` - Written down by mistake
          * @enum {string}
          */
-        RefundReason: "DEPOSIT" | "CANCELLED" | "NOT_NEEDED";
+        RefundReason: "DEPOSIT" | "CANCELLED" | "NOT_NEEDED" | "MISTAKE";
         /**
          * @description * `PENDING` - On its way
+         *     * `BY_HAND` - Someone has to pay it back
          *     * `DONE` - Paid back
          *     * `FAILED` - Needs someone to look at it
          * @enum {string}
          */
-        RefundStatus: "PENDING" | "DONE" | "FAILED";
+        RefundStatus: "PENDING" | "BY_HAND" | "DONE" | "FAILED";
         RentalDetail: {
             booked_items: components["schemas"]["BookedItem"][];
             /** Format: int64 */
@@ -3566,6 +4045,11 @@ export interface components {
             readonly days: number;
             /** Format: int64 */
             deposit: number;
+            /**
+             * Format: int64
+             * @description Already taken off the rent.
+             */
+            discount: number;
             /** Format: date-time */
             ended_at: string | null;
             /** Format: date-time */
@@ -3581,6 +4065,8 @@ export interface components {
             /** Format: int64 */
             igst: number;
             invoices: components["schemas"]["Invoice"][];
+            /** @description Nobody can pay online, so the shop says yes. */
+            is_request: boolean;
             /** Format: date */
             last_day: string;
             /** Format: int64 */
@@ -3588,11 +4074,18 @@ export interface components {
             lines: components["schemas"]["RentedLine"][];
             /** @description Opens the customer's page. */
             link_token: string;
-            /** @description What the deposit didn't cover. */
-            owed: number;
+            /** @description Who did it at the counter. Empty if the customer did it online. */
+            made_by: string | null;
+            /** @description What's still open. */
+            readonly owed: number;
+            /** @description Without what went back. */
+            paid: number;
             payments: components["schemas"]["Payment"][];
             readonly reference: string;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description After the discount.
+             */
             rent: number;
             /** Format: date-time */
             returned_at: string | null;
@@ -3615,10 +4108,16 @@ export interface components {
             customer_name: string;
             /** Format: date */
             first_day: string;
+            /** @description Nobody can pay online, so the shop says yes. */
+            is_request: boolean;
             /** Format: date */
             last_day: string;
             /** Format: int64 */
             late_fee: number;
+            /** @description What's still open. */
+            readonly owed: number;
+            /** @description Without what went back. */
+            paid: number;
             readonly reference: string;
             status: components["schemas"]["RentalStatus"];
             /** @description Such as '2 x Sony FX3, Tripod'. */
@@ -3799,9 +4298,13 @@ export interface components {
             legal_name: string;
             /** Format: time */
             opens_at: string;
+            /** @description Hears about every new order from the shop. */
+            orders_email: string;
             phone: string;
             readonly slug: string;
             state: components["schemas"]["State"];
+            /** @description Customers scan a code with it, which fills in the right amount. */
+            upi_id: string;
         };
         ShopCategory: {
             name: string;
@@ -3823,6 +4326,8 @@ export interface components {
             name: string;
             /** Format: time */
             opens_at: string;
+            /** @description Otherwise people ask for things, and pay when they pick them up. */
+            readonly pays_online: boolean;
             phone: string;
             slug: string;
             state: components["schemas"]["State"];
@@ -4149,11 +4654,15 @@ export interface operations {
                  *     * `asset.added` - Added
                  *     * `asset.changed` - Changed
                  *     * `assets.imported` - Imported from a file
-                 *     * `rental.confirmed` - Rental paid
+                 *     * `rental.confirmed` - Rental confirmed
                  *     * `rental.handed_over` - Rental picked up
+                 *     * `rental.extended` - Rental extended
                  *     * `rental.returned` - Rental back
                  *     * `rental.closed` - Rental closed
                  *     * `rental.cancelled` - Rental cancelled
+                 *     * `payment.taken` - Payment taken
+                 *     * `payment.undone` - Payment undone
+                 *     * `payment.paid_back` - Paid back by hand
                  *     * `alert.started` - Alert
                  *     * `alert.ended` - Alert is over
                  *     * `company.created` - Company created
@@ -4164,7 +4673,7 @@ export interface operations {
                  *     * `api_key.created` - API key created
                  *     * `api_key.revoked` - API key revoked
                  */
-                type?: "alert.ended" | "alert.started" | "api_key.created" | "api_key.revoked" | "asset.added" | "asset.changed" | "asset.maintenance_finished" | "assets.imported" | "checkout.created" | "checkout.overdue" | "checkout.returned" | "company.created" | "person.added" | "person.changed" | "person.invited" | "person.joined" | "rental.cancelled" | "rental.closed" | "rental.confirmed" | "rental.handed_over" | "rental.returned" | "reservation.cancelled" | "reservation.created" | "reservation.expired";
+                type?: "alert.ended" | "alert.started" | "api_key.created" | "api_key.revoked" | "asset.added" | "asset.changed" | "asset.maintenance_finished" | "assets.imported" | "checkout.created" | "checkout.overdue" | "checkout.returned" | "company.created" | "payment.paid_back" | "payment.taken" | "payment.undone" | "person.added" | "person.changed" | "person.invited" | "person.joined" | "rental.cancelled" | "rental.closed" | "rental.confirmed" | "rental.extended" | "rental.handed_over" | "rental.returned" | "reservation.cancelled" | "reservation.created" | "reservation.expired";
             };
             header?: never;
             path?: never;
@@ -5250,6 +5759,90 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Company"];
+                };
+            };
+        };
+    };
+    customers_list: {
+        parameters: {
+            query?: {
+                /** @description The pagination cursor value. */
+                cursor?: string;
+                is_blocked?: boolean;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+                /** @description A search term. */
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedKnownCustomerList"];
+                };
+            };
+        };
+    };
+    customers_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this customer. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnownCustomer"];
+                };
+            };
+        };
+    };
+    customers_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this customer. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedCustomerRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnownCustomer"];
+                };
+            };
+            /** @description A rule refused this. `code` says which one. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
         };
@@ -6633,7 +7226,10 @@ export interface operations {
             query?: {
                 /** @description The pagination cursor value. */
                 cursor?: string;
+                customer?: number;
                 ends_on?: string;
+                /** @description Only the ones that aren't paid completely. */
+                owes?: boolean;
                 /** @description Number of results to return per page. */
                 page_size?: number;
                 /** @description A search term. */
@@ -6666,6 +7262,41 @@ export interface operations {
             };
         };
     };
+    rentals_create: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A unique value, such as a UUID. Repeating a request with the same key is safe for 4 days: you get the first answer again and nothing happens twice. */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CounterRentInputRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RentalDetail"];
+                };
+            };
+            /** @description A rule refused this. `code` says which one. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     rentals_retrieve: {
         parameters: {
             query?: never;
@@ -6687,7 +7318,7 @@ export interface operations {
             };
         };
     };
-    rentals_cancel_create: {
+    rentals_accept_create: {
         parameters: {
             query?: never;
             header?: never;
@@ -6697,6 +7328,40 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RentalDetail"];
+                };
+            };
+            /** @description A rule refused this. `code` says which one. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    rentals_cancel_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reference: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PayBackInputRequest"];
+            };
+        };
         responses: {
             200: {
                 headers: {
@@ -6751,6 +7416,72 @@ export interface operations {
             };
         };
     };
+    rentals_extend_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reference: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LastDayInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RentalDetail"];
+                };
+            };
+            /** @description A rule refused this. `code` says which one. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    rentals_extension_retrieve: {
+        parameters: {
+            query: {
+                last_day: string;
+            };
+            header?: never;
+            path: {
+                reference: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Extension"];
+                };
+            };
+            /** @description A rule refused this. `code` says which one. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     rentals_hand_over_create: {
         parameters: {
             query?: never;
@@ -6776,6 +7507,165 @@ export interface operations {
             };
             /** @description A rule refused this. `code` says which one. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    rentals_payments_create: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A unique value, such as a UUID. Repeating a request with the same key is safe for 4 days: you get the first answer again and nothing happens twice. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                reference: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PaymentByHandInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RentalDetail"];
+                };
+            };
+            /** @description A rule refused this. `code` says which one. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    rentals_payments_undo_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                payment: string;
+                reference: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RentalDetail"];
+                };
+            };
+            /** @description A rule refused this. `code` says which one. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    rentals_refunds_done_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reference: string;
+                refund: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PaidBackInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RentalDetail"];
+                };
+            };
+            /** @description A rule refused this. `code` says which one. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    rentals_offers_list: {
+        parameters: {
+            query?: {
+                category?: string;
+                first_day?: string;
+                last_day?: string;
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CounterOffer"][];
+                };
+            };
+        };
+    };
+    rentals_quote_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CounterQuoteInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Quote"];
+                };
+            };
+            /** @description A rule refused this. `code` says which one. */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };

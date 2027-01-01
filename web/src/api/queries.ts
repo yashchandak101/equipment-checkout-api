@@ -138,6 +138,33 @@ export function queriesFor(client: Client<paths>) {
         queryFn: () =>
           unwrap(client.GET("/api/v1/rentals/{reference}/", { params: { path: { reference } } })),
       }),
+    /** What can be rented out on these days, in the shop or not. */
+    offers: (query: NonNullable<operations["rentals_offers_list"]["parameters"]["query"]>) =>
+      queryOptions({
+        queryKey: ["rentals", "offers", query],
+        queryFn: () => unwrap(client.GET("/api/v1/rentals/offers/", { params: { query } })),
+        placeholderData: keepPreviousData,
+      }),
+    /** What some more days would cost. */
+    extension: (reference: string, last_day: string) =>
+      queryOptions({
+        queryKey: ["rentals", "extension", reference, last_day],
+        queryFn: () =>
+          unwrap(
+            client.GET("/api/v1/rentals/{reference}/extension/", {
+              params: { path: { reference }, query: { last_day } },
+            }),
+          ),
+      }),
+    customers: (query: Filters<"customers_list">) =>
+      pages(["customers", "list", query], (cursor) =>
+        unwrap(client.GET("/api/v1/customers/", { params: { query: { ...query, cursor } } })),
+      ),
+    customer: (id: number) =>
+      queryOptions({
+        queryKey: ["customers", "one", id],
+        queryFn: () => unwrap(client.GET("/api/v1/customers/{id}/", { params: { path: { id } } })),
+      }),
     racks: () =>
       queryOptions({
         queryKey: ["racks"],

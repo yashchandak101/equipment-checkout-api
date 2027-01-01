@@ -47,6 +47,8 @@ function ShopForm({ shop, onClose }: Omit<Props, "open">) {
       state: read("state") as Schemas["State"],
       legal_name: read("legal_name"),
       gstin: read("gstin").toUpperCase(),
+      upi_id: read("upi_id"),
+      orders_email: read("orders_email"),
       free_cancellation_hours: Number(read("free_cancellation_hours")),
     });
   };
@@ -58,6 +60,12 @@ function ShopForm({ shop, onClose }: Omit<Props, "open">) {
         onChange={(event) => setIsOpen(event.target.checked)}
         label="Customers can visit the shop and rent"
       />
+      {!shop.can_be_paid && (
+        <p className="text-soft">
+          Customers can't pay online yet. They ask for things instead, and you say yes or no. To
+          change that, connect Razorpay in the settings.
+        </p>
+      )}
       {problems.is_open && <FormError>{problems.is_open}</FormError>}
       <Field label="About your shop" error={problems.about}>
         {(control) => (
@@ -114,6 +122,30 @@ function ShopForm({ shop, onClose }: Omit<Props, "open">) {
         <Field label="GST number" hint="Without one, no GST is charged." error={problems.gstin}>
           {(control) => (
             <Input {...control} name="gstin" maxLength={15} defaultValue={shop.gstin} />
+          )}
+        </Field>
+        <Field
+          label="UPI ID"
+          hint="Such as name@bank. Customers scan the right amount from your screen."
+          error={problems.upi_id}
+        >
+          {(control) => (
+            <Input
+              {...control}
+              name="upi_id"
+              maxLength={80}
+              autoComplete="off"
+              defaultValue={shop.upi_id}
+            />
+          )}
+        </Field>
+        <Field
+          label="Email for new orders"
+          hint="Otherwise, you only see them here."
+          error={problems.orders_email}
+        >
+          {(control) => (
+            <Input {...control} name="orders_email" type="email" defaultValue={shop.orders_email} />
           )}
         </Field>
         <Field

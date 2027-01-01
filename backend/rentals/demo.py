@@ -6,7 +6,7 @@ think that it's another day.
 
 from collections.abc import Callable, Iterator
 from datetime import datetime, time, timedelta
-from typing import NamedTuple
+from typing import Any, NamedTuple
 from zoneinfo import ZoneInfo
 
 from django.utils import timezone
@@ -23,6 +23,7 @@ from money.providers import name_of, practice
 from . import services
 from .models import Product, Rental, Shop, shop_of
 from .payments import ask_provider
+from .quotes import today_at
 from .serializers import free_slug
 
 # Rupees for a day, for a week, and as a deposit.
@@ -66,6 +67,7 @@ def open_shop(company: Company, assets: list[Asset], manager: Employee) -> None:
     shop.phone = "+91 731 555 0100"
     shop.legal_name = f"{company.name} LLP"
     shop.gstin = "23AAAAA0000A1Z5"
+    shop.upi_id = "northlight@example"
     shop.save()
     products = Product.objects.bulk_create(
         Product(
@@ -100,21 +102,25 @@ class Visit(NamedTuple):
     back: int | None = None
     damage: int = 0
     is_closed: bool = True
+    # How they paid at the counter. None means that they rented online.
+    by_hand: Provider | None = None
+    # In rupees. The others paid everything.
+    paid: int | None = None
 
 
 VISITS = [
     Visit("DRO-004", "Meher Shah", first=-83, days=2, back=-82),
     Visit("CAM-008", "Dev Malhotra", first=-71, days=7, back=-65),
-    Visit("LIG-007", "Tara Pillai", first=-58, days=3, back=-56),
+    Visit("LIG-007", "Tara Pillai", first=-58, days=3, back=-56, by_hand=Provider.CASH),
     Visit("DRO-004", "Nandini Rao", first=-45, days=3, back=-42),
     Visit("CAM-008", "Vikram Desai", first=-38, days=3, back=-36, damage=1200),
-    Visit("AUD-007", "Ira Joshi", first=-29, days=4, back=-26),
+    Visit("AUD-007", "Ira Joshi", first=-29, days=4, back=-26, by_hand=Provider.UPI),
     Visit("LEN-007", "Dev Malhotra", first=-17, days=7, back=-11),
     Visit("DRO-004", "Meher Shah", first=-12, days=2, back=-11),
     # What's going on right now: a late one, one that came back late, and a few without problems.
     Visit("LIG-007", "Zoya Khan", first=-4, days=2),
     Visit("AUD-007", "Neel Kapoor", first=-4, days=3, back=0, is_closed=False),
-    Visit("LEN-007", "Rahul Verma", first=-1, days=4),
+    Visit("LEN-007", "Rahul Verma", first=-1, days=4, by_hand=Provider.CASH, paid=6000),
     Visit("DRO-004", "Ananya Bose", first=-2, days=2, back=-1),
     Visit("CAM-008", "Kavya Menon", first=1, days=2),
 ]
@@ -129,7 +135,7 @@ class Play:
     def __init__(self, shop: Shop, assets: dict[str, Asset], manager: Employee) -> None:
         self.shop, self.assets, self.manager = shop, assets, manager
         self.now = timezone.now()
-        self.today = services.today_at(shop)
+        self.today = today_at(shop)
 
     def run(self) -> None:
         steps: list[tuple[datetime, Callable[[], object]]] = []
@@ -147,15 +153,14 @@ class Play:
         if visit.first <= 0:
             yield (
                 self.at(visit.first, 10, minute),
-                lambda: services.hand_over(rentals[0].pk, [visit.tag], actor=self.manager),
+                lambda: services.hand_over(
+                    rentals[0].pk, [visit.tag], actor=self.manager, pays_later=bool(visit.paid)
+                ),
             )
         if visit.back is not None:
             yield self.at(visit.back, 16, minute), lambda: self.bring_back(rentals[0])
             if visit.is_closed:
-                yield (
-                    self.at(visit.back, 17, minute),
-                    lambda: self.close(rentals[0], visit.damage),
-                )
+                yield self.at(visit.back, 17, minute), lambda: self.close(rentals[0], visit)
                 # The bank sends everything from one day on the next one.
                 yield self.at(visit.back + 1, 6), self.get_paid
         yield self.at(visit.first - 1, 6), self.get_paid
@@ -171,21 +176,28 @@ class Play:
         assert product is not None  # noqa: S101
         first = self.today + timedelta(days=visit.first)
         email = f"{visit.customer.split()[0].lower()}@{self.shop.company.slug}.example"
-        rental = services.hold(
-            self.shop,
-            wanted={product.slug: 1},
-            first_day=first,
-            last_day=first + timedelta(days=visit.days - 1),
-            customer={
+        names = sorted({other.customer for other in VISITS})
+        wish: dict[str, Any] = {
+            "wanted": {product.slug: 1},
+            "first_day": first,
+            "last_day": first + timedelta(days=visit.days - 1),
+            "customer": {
                 "full_name": visit.customer,
                 "email": email,
-                "phone": "+91 98260 55501",
+                "phone": f"+91 98260 555{names.index(visit.customer):02}",
                 "address": "22 Palasia Square, Indore",
                 "gstin": "",
                 "state": self.shop.state,
             },
-            request_key=f"demo-{visit.tag}-{first}",
-        )
+            "request_key": f"demo-{visit.tag}-{first}",
+        }
+        if visit.by_hand:
+            rental = services.rent_at_counter(self.shop, **wish, actor=self.manager)
+            amount = visit.paid * 100 if visit.paid else rental.total
+            return services.take_payment(
+                rental.pk, amount=amount, provider=visit.by_hand, actor=self.manager
+            )
+        rental = services.hold(self.shop, **wish)
         payment = services.next_payment(rental)
         practice.pay(PracticeOrder.objects.get(order_number=payment.order_number))
         ask_provider(payment)
@@ -195,8 +207,13 @@ class Play:
         for checkout in CheckOut.objects.filter(rental=rental):
             return_checkout(checkout.pk, actor=self.manager)
 
-    def close(self, rental: Rental, damage: int) -> None:
-        services.close(rental.pk, damage_fee=damage * 100, actor=self.manager)
+    def close(self, rental: Rental, visit: Visit) -> None:
+        services.close(
+            rental.pk,
+            damage_fee=visit.damage * 100,
+            actor=self.manager,
+            pay_back_by=visit.by_hand,
+        )
         # Usually, a worker does this. But then the deposit would come back today.
         for refund in Refund.objects.filter(payment__rental=rental, status="PENDING"):
             money.send_refund(refund.pk)

@@ -21,6 +21,7 @@ type Account = Schemas["Account"];
 type View = "entries" | "payouts" | "mismatches";
 
 const ACCOUNTS: Record<Account, string> = {
+  cash: "In the cash box",
   provider: "At the payment provider",
   bank: "In the bank",
   receivable: "Owed by customers",
@@ -36,7 +37,7 @@ const ACCOUNTS: Record<Account, string> = {
   provider_cost: "The provider's charges",
 };
 const GROUPS: { title: string; accounts: Account[] }[] = [
-  { title: "What you have", accounts: ["bank", "provider", "receivable"] },
+  { title: "What you have", accounts: ["cash", "bank", "provider", "receivable"] },
   {
     title: "What isn't yours",
     accounts: ["advances", "deposits", "refunds", "cgst", "sgst", "igst"],
@@ -116,6 +117,7 @@ export function MoneyScreen() {
 const KINDS: Record<Schemas["EntryKind"], string> = {
   PAID: "A customer paid",
   HANDED_OVER: "Picked up, so the rent is earned",
+  EXTENDED: "Kept for longer",
   SETTLED: "Fees at the end",
   CANCELLED: "Cancelled late",
   REFUND: "Promised back to a customer",

@@ -21,6 +21,7 @@ const PLACES: Place[] = [
   { href: "/manuals", name: "Manuals" },
   { href: "/map", name: "Map", needs: "track_items", isThere: (me) => me.has_tracking },
   { href: "/rentals", name: "Rentals", needs: "manage_rentals" },
+  { href: "/customers", name: "Customers", needs: "manage_rentals" },
   { href: "/shop", name: "Shop", needs: "manage_rentals" },
   { href: "/money", name: "Money", needs: "manage_rentals" },
   { href: "/reports", name: "Reports", needs: "view_reports" },

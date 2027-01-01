@@ -1,12 +1,13 @@
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
-from . import shop_views, views
+from . import customer_views, shop_views, views
 
 router = DefaultRouter()
 router.include_root_view = False
 router.register("products", views.ProductViewSet, basename="product")
 router.register("rentals", views.RentalViewSet, basename="rental")
+router.register("customers", customer_views.CustomerViewSet, basename="customer")
 
 in_a_shop = [
     path("", shop_views.ShopFrontView.as_view(), name="shop"),

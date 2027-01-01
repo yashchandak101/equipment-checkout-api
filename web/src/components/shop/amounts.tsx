@@ -3,6 +3,7 @@ import { cx } from "@/lib/cx";
 import { rupees } from "@/lib/money";
 
 type Amounts = {
+  discount: number;
   rent: number;
   cgst: number;
   sgst: number;
@@ -12,19 +13,20 @@ type Amounts = {
 };
 
 /** The sum at the bottom of a bill. Taxes that don't apply aren't there. */
-export function AmountRows({ rent, cgst, sgst, igst, deposit, total }: Amounts) {
+export function AmountRows({ discount, rent, cgst, sgst, igst, deposit, total }: Amounts) {
   const rows = [
-    { name: "Rent", amount: rent },
+    { name: "Rent", amount: rent + discount },
+    { name: "Discount", amount: -discount },
     { name: "CGST, 9%", amount: cgst },
     { name: "SGST, 9%", amount: sgst },
     { name: "IGST, 18%", amount: igst },
     { name: "Deposit, paid back at the end", amount: deposit },
-  ].filter(({ amount }) => amount > 0);
+  ].filter(({ amount }) => amount !== 0);
   return (
     <dl className="flex flex-col gap-1.5">
       {rows.map(({ name, amount }) => (
         <AmountRow key={name} name={name}>
-          {rupees(amount)}
+          {amount < 0 ? `−${rupees(-amount)}` : rupees(amount)}
         </AmountRow>
       ))}
       <AmountRow name="Total" isTotal>

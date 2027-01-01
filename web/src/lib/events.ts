@@ -1,10 +1,12 @@
 import type { components } from "@/api/schema";
+import { rupees } from "./money";
 
 type Event = components["schemas"]["Event"];
 
 type AlertKind = components["schemas"]["AlertKind"];
 
 const text = (value: unknown) => (typeof value === "string" ? value : "");
+const money = (value: unknown) => rupees(typeof value === "number" ? value : 0);
 const capital = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 
 /**
@@ -46,9 +48,19 @@ export function sentenceFor(
       return `imported ${count} ${count === 1 ? "item" : "items"} from a file`;
     }
     case "rental.confirmed":
-      return `${text(data.customer_name)} paid for rental ${text(data.reference)}`;
+      return event.actor
+        ? `rented something to ${text(data.customer_name)} (${text(data.reference)})`
+        : `${text(data.customer_name)} paid for rental ${text(data.reference)}`;
     case "rental.handed_over":
       return `handed rental ${text(data.reference)} over to ${text(data.customer_name)}`;
+    case "rental.extended":
+      return `gave ${text(data.customer_name)} more days for rental ${text(data.reference)}`;
+    case "payment.taken":
+      return `took ${money(data.amount)} for rental ${text(data.reference)}`;
+    case "payment.undone":
+      return `undid a payment of ${money(data.amount)} for rental ${text(data.reference)}`;
+    case "payment.paid_back":
+      return `gave ${text(data.customer_name)} ${money(data.amount)} back`;
     case "rental.returned":
       return `Everything from rental ${text(data.reference)} is back`;
     case "rental.closed":
@@ -111,8 +123,12 @@ export const EVENT_NAMES: Record<Event["type"], string> = {
   "asset.added": "Item added",
   "asset.changed": "Item changed",
   "assets.imported": "Items imported",
-  "rental.confirmed": "Rental paid",
+  "rental.confirmed": "Rental confirmed",
   "rental.handed_over": "Rental picked up",
+  "rental.extended": "Rental extended",
+  "payment.taken": "Payment taken",
+  "payment.undone": "Payment undone",
+  "payment.paid_back": "Paid back by hand",
   "rental.returned": "Rental back",
   "rental.closed": "Rental closed",
   "rental.cancelled": "Rental cancelled",

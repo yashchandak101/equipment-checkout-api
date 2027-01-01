@@ -1,7 +1,7 @@
 from django.conf import settings
 
 from companies.models import Company
-from money.models import PaymentAccount, Provider
+from money.models import BY_HAND, PaymentAccount, Provider
 
 from .base import InvalidSignature, Paid, ProviderApi, ProviderError
 from .practice import PracticeBank
@@ -21,6 +21,8 @@ def name_of(company: Company) -> Provider | None:
 def provider_of(company_id: int, name: str) -> ProviderApi:
     if name == Provider.PRACTICE:
         return PracticeBank(company_id)
+    if name in BY_HAND:
+        raise ProviderError("Nobody can ask a cash box.", can_retry=False)
     account = PaymentAccount.objects.filter(company_id=company_id).first()
     if account is None:
         # They may connect it again, so refunds that are on their way keep trying for a while.

@@ -23,16 +23,19 @@ const COLORS: Record<Status, string> = {
   EXPIRED: "text-soft ring-1 ring-inset ring-rule",
 };
 
+type Props = { status: Status; isLate?: boolean; isRequest?: boolean };
+
 /** Yellow means that someone here has to do something. */
-export function StatusTag({ status, isLate }: { status: Status; isLate?: boolean }) {
+export function StatusTag({ status, isLate, isRequest }: Props) {
+  const isWaiting = isRequest && status === "HELD";
   return (
     <span
       className={cx(
         "tag-text inline-block rounded-tag px-2 py-0.5 whitespace-nowrap",
-        isLate ? "bg-late text-ink" : COLORS[status],
+        isLate ? "bg-late text-ink" : isWaiting ? COLORS.CONFIRMED : COLORS[status],
       )}
     >
-      {isLate ? "Late" : STATUS_NAMES[status]}
+      {isLate ? "Late" : isWaiting ? "Waiting for your answer" : STATUS_NAMES[status]}
     </span>
   );
 }

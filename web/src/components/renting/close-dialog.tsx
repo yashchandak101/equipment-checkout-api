@@ -5,6 +5,7 @@ import { api } from "@/api/browser";
 import { messageOf, unwrap } from "@/api/problem";
 import type { Schemas } from "@/api/queries";
 import { useChange } from "@/components/actions/use-change";
+import { PayBackChoice, usualWay } from "@/components/counter/pay-back";
 import { AmountRow } from "@/components/shop/amounts";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogButtons } from "@/components/ui/dialog";
@@ -22,7 +23,7 @@ export function CloseRentalDialog({ rental, open, onClose }: Props) {
       open={open}
       onOpenChange={(isOpen) => !isOpen && onClose()}
       title="Is everything in order?"
-      description="Fees come out of the deposit. The rest goes back to the customer right away."
+      description="What's open comes out of the deposit. The rest goes back to the customer."
     >
       <CloseForm rental={rental} onClose={onClose} />
     </Dialog>
@@ -34,13 +35,14 @@ function CloseForm({ rental, onClose }: Omit<Props, "open">) {
   const damageFee = damage.trim() ? toPaise(damage) : 0;
   const isTaxed = rental.cgst + rental.igst > 0;
   const lateFee = rental.late_fee + (isTaxed ? Math.round(rental.late_fee * GST) : 0);
-  const left = rental.deposit - lateFee - (damageFee ?? 0);
+  const left = rental.deposit - rental.owed - lateFee - (damageFee ?? 0);
+  const [paysBack, setPaysBack] = useState(usualWay(rental));
   const close = useChange({
     run: (damage_fee: number) =>
       unwrap(
         api.POST("/api/v1/rentals/{reference}/close/", {
           params: { path: { reference: rental.reference } },
-          body: { damage_fee },
+          body: { damage_fee, pay_back_by: paysBack || null },
         }),
       ),
     success: () => "Closed the rental.",
@@ -70,6 +72,7 @@ function CloseForm({ rental, onClose }: Omit<Props, "open">) {
       </Field>
       <dl className="flex flex-col gap-1.5">
         <AmountRow name="Deposit">{rupees(rental.deposit)}</AmountRow>
+        {rental.owed > 0 && <AmountRow name="Not paid yet">−{rupees(rental.owed)}</AmountRow>}
         {lateFee > 0 && (
           <AmountRow name={isTaxed ? "Late fee, with GST" : "Late fee"}>
             −{rupees(lateFee)}
@@ -80,6 +83,9 @@ function CloseForm({ rental, onClose }: Omit<Props, "open">) {
           {rupees(Math.abs(left))}
         </AmountRow>
       </dl>
+      {left > 0 && (
+        <PayBackChoice rental={rental} amount={left} value={paysBack} onChange={setPaysBack} />
+      )}
       <FormError>{close.isError && messageOf(close.error)}</FormError>
       <DialogButtons>
         <Button onClick={onClose}>Not now</Button>

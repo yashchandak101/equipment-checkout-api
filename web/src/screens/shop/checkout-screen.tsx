@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useRef, useState } from "react";
 import { api } from "@/api/browser";
-import { ApiError, messageOf, unwrap } from "@/api/problem";
+import { customerProblems, messageOf, unwrap } from "@/api/problem";
 import type { Schemas } from "@/api/queries";
 import { ShapeIcon } from "@/components/board/shapes";
 import { AmountRows } from "@/components/shop/amounts";
@@ -87,7 +87,7 @@ export function CheckoutScreen({ shop, chosen }: Props) {
     );
   }
 
-  const problems = fieldsOf(rent.error);
+  const problems = customerProblems(rent.error);
   return (
     <>
       <div className="pegboard">
@@ -153,11 +153,17 @@ export function CheckoutScreen({ shop, chosen }: Props) {
             disabled={!isReady || quote.isError}
             className="self-start"
           >
-            {quote.data ? `Continue to pay ${rupees(quote.data.total)}` : "Continue to payment"}
+            {!shop.pays_online
+              ? "Ask for it"
+              : quote.data
+                ? `Continue to pay ${rupees(quote.data.total)}`
+                : "Continue to payment"}
           </Button>
           <p className="max-w-prose text-soft">
-            Your items are kept for 15 minutes while you pay. Until {shop.free_cancellation_hours}{" "}
-            hours before the pickup, cancelling costs nothing.
+            {shop.pays_online
+              ? "Your items are kept for 15 minutes while you pay."
+              : `${shop.name} answers within a day, and keeps your items until then. You pay when you pick them up.`}{" "}
+            Until {shop.free_cancellation_hours} hours before the pickup, cancelling costs nothing.
           </p>
         </form>
 
@@ -199,15 +205,4 @@ export function CheckoutScreen({ shop, chosen }: Props) {
 function rentOf(quote: Schemas["Quote"] | undefined, product: string): string | null {
   const line = quote?.lines.find((row) => row.product === product);
   return line ? rupees(line.rent) : null;
-}
-
-/** The API puts the customer's fields in a group of their own. */
-function fieldsOf(error: unknown): Record<string, string> {
-  if (!(error instanceof ApiError)) {
-    return {};
-  }
-  const customer = error.nested.customer ?? {};
-  return Object.fromEntries(
-    Object.entries(customer).map(([name, messages]) => [name, [messages].flat().join(" ")]),
-  );
 }

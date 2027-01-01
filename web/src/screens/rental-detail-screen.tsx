@@ -8,6 +8,10 @@ import { unwrap } from "@/api/problem";
 import { queries, type Schemas } from "@/api/queries";
 import { ReturnDialog } from "@/components/actions/return-dialog";
 import { useChange } from "@/components/actions/use-change";
+import { ExtendDialog } from "@/components/counter/extend-dialog";
+import { PayBackChoice, RefundDialog, usualWay } from "@/components/counter/pay-back";
+import { PaymentDialog } from "@/components/counter/payment-dialog";
+import { WAYS } from "@/components/counter/payment-fields";
 import { CloseRentalDialog } from "@/components/renting/close-dialog";
 import { HandOverDialog } from "@/components/renting/hand-over-dialog";
 import { StatusTag } from "@/components/renting/status";
@@ -23,6 +27,7 @@ import { STATES } from "@/lib/states";
 import { dateTime } from "@/lib/time";
 
 type Rental = Schemas["RentalDetail"];
+type Refund = Rental["payments"][number]["refunds"][number];
 
 export function RentalDetailScreen({ reference }: { reference: string }) {
   const { timeZone } = useHere();
@@ -43,7 +48,7 @@ export function RentalDetailScreen({ reference }: { reference: string }) {
           <span className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <span className="tag-text text-ink">{rental.reference}</span>
             {periodText(rental.first_day, rental.last_day)}, {daysText(rental.days)}
-            <StatusTag status={rental.status} isLate={isLate} />
+            <StatusTag status={rental.status} isLate={isLate} isRequest={rental.is_request} />
           </span>
         }
         actions={<NextStep rental={rental} />}
@@ -51,42 +56,28 @@ export function RentalDetailScreen({ reference }: { reference: string }) {
       <div className="grid gap-x-14 gap-y-10 lg:grid-cols-[1.4fr_1fr]">
         <div className="flex flex-col gap-10">
           <Items rental={rental} />
-          <Part title="Payments">
-            <ul>
-              {rental.payments.map((payment) => (
-                <li key={payment.id} className="border-t border-rule py-3 last:border-b">
-                  <AmountRow
-                    name={
-                      <>
-                        {PAYMENTS[payment.status]}{" "}
-                        <span className="figures">
-                          {dateTime(payment.paid_at ?? payment.created_at, timeZone, now)}
-                        </span>
-                      </>
-                    }
-                  >
-                    {rupees(payment.amount)}
-                  </AmountRow>
-                  {payment.refunds.map((refund) => (
-                    <AmountRow key={refund.id} name={REFUNDS[refund.status]}>
-                      −{rupees(refund.amount)}
-                    </AmountRow>
-                  ))}
-                </li>
-              ))}
-            </ul>
-            {rental.payments.length === 0 && <p className="text-soft">Nothing was paid yet.</p>}
-          </Part>
+          <Payments rental={rental} />
         </div>
         <div className="flex flex-col gap-10">
           <Part title="Customer">
             <address className="flex flex-col gap-1 not-italic">
+              <Link
+                href={`/customers/${rental.customer.id}`}
+                className="font-semibold underline underline-offset-3"
+              >
+                {rental.customer.full_name}
+              </Link>
               <a href={`tel:${rental.customer.phone}`} className="underline underline-offset-3">
                 {rental.customer.phone}
               </a>
-              <a href={`mailto:${rental.customer.email}`} className="underline underline-offset-3">
-                {rental.customer.email}
-              </a>
+              {rental.customer.email && (
+                <a
+                  href={`mailto:${rental.customer.email}`}
+                  className="underline underline-offset-3"
+                >
+                  {rental.customer.email}
+                </a>
+              )}
               <span className="whitespace-pre-line">{rental.customer.address}</span>
               <span>{STATES[rental.customer.state]}</span>
               {rental.customer.gstin && <span>GSTIN {rental.customer.gstin}</span>}
@@ -100,7 +91,10 @@ export function RentalDetailScreen({ reference }: { reference: string }) {
           </Part>
           <Part title="Amounts">
             <AmountRows {...rental} />
-            <Fees rental={rental} />
+            <Bill rental={rental} />
+            {rental.made_by && (
+              <p className="mt-3 text-soft">{rental.made_by} made this at the counter.</p>
+            )}
             <p className="mt-4 flex flex-wrap gap-x-4">
               {rental.invoices.map((invoice) => (
                 <Link
@@ -126,9 +120,12 @@ const PAYMENTS: Record<Schemas["PaymentStatus"], string> = {
 };
 const REFUNDS: Record<Schemas["RefundStatus"], string> = {
   PENDING: "On its way back",
+  BY_HAND: "You still have to give this back",
   DONE: "Paid back",
-  FAILED: "Couldn't be paid back. Do it by hand, at the payment provider",
+  FAILED: "The bank refused it. Give it back by hand",
 };
+const wayName = (provider: string) =>
+  WAYS.find(({ value }) => value === provider)?.name ?? "Online";
 
 function Part({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -195,17 +192,90 @@ function Items({ rental }: { rental: Rental }) {
   );
 }
 
-function Fees({ rental }: { rental: Rental }) {
+function Payments({ rental }: { rental: Rental }) {
+  const { timeZone } = useHere();
+  const now = useNow();
+  const [givingBack, setGivingBack] = useState<Refund | null>(null);
+  const undo = useChange({
+    run: (payment: string) =>
+      unwrap(
+        api.POST("/api/v1/rentals/{reference}/payments/{payment}/undo/", {
+          params: { path: { reference: rental.reference, payment } },
+        }),
+      ),
+    success: () => "Undid that payment. The books show both.",
+    onError: sayProblem,
+  });
+  return (
+    <Part title="Payments">
+      <ul>
+        {rental.payments.map((payment) => (
+          <li key={payment.id} className="border-t border-rule py-3 last:border-b">
+            <AmountRow
+              name={
+                <>
+                  {payment.is_by_hand ? wayName(payment.provider) : PAYMENTS[payment.status]}{" "}
+                  <span className="figures">
+                    {dateTime(payment.paid_at ?? payment.created_at, timeZone, now)}
+                  </span>
+                  {payment.taken_by && `, taken by ${payment.taken_by}`}
+                  {payment.note && <span className="tag-text block">{payment.note}</span>}
+                </>
+              }
+            >
+              {rupees(payment.amount)}
+            </AmountRow>
+            {payment.refunds.map((refund) => (
+              <AmountRow
+                key={refund.id}
+                name={
+                  <>
+                    {refund.reason === "MISTAKE" ? "That was a mistake" : REFUNDS[refund.status]}
+                    {(refund.status === "BY_HAND" || refund.status === "FAILED") && (
+                      <Button size="small" onClick={() => setGivingBack(refund)} className="ml-3">
+                        Give it back
+                      </Button>
+                    )}
+                  </>
+                }
+              >
+                −{rupees(refund.amount)}
+              </AmountRow>
+            ))}
+            {payment.is_by_hand && payment.refunds.length === 0 && canUndo(rental) && (
+              <Button
+                look="quiet"
+                size="small"
+                busy={undo.isPending && undo.variables === payment.id}
+                onClick={() => undo.mutate(payment.id)}
+                className="-ml-3"
+              >
+                That was a mistake
+              </Button>
+            )}
+          </li>
+        ))}
+      </ul>
+      {rental.payments.length === 0 && <p className="text-soft">Nothing was paid yet.</p>}
+      <RefundDialog rental={rental} refund={givingBack} onClose={() => setGivingBack(null)} />
+    </Part>
+  );
+}
+
+const canUndo = ({ status }: Rental) => status !== "CANCELLED" && status !== "CLOSED";
+
+function Bill({ rental }: { rental: Rental }) {
   const rows = [
     { name: "Late fee", amount: rental.late_fee },
     { name: "Damage", amount: rental.damage_fee },
     { name: "GST on the late fee", amount: rental.fee_gst },
-    { name: "Still to be paid", amount: rental.owed },
+    { name: "Paid", amount: rental.owed > 0 ? rental.paid : 0 },
+    { name: "Still open", amount: rental.owed },
   ].filter(({ amount }) => amount > 0);
   return rows.length > 0 ? (
     <dl className="mt-4 flex flex-col gap-1.5 border-t border-rule pt-4">
       {rows.map(({ name, amount }) => (
-        <AmountRow key={name} name={name}>
+        <AmountRow key={name} name={name} isTotal={name === "Still open"}>
           {rupees(amount)}
         </AmountRow>
       ))}
@@ -213,29 +283,54 @@ function Fees({ rental }: { rental: Rental }) {
   ) : null;
 }
 
+type Step = "hand-over" | "close" | "cancel" | "pay" | "extend";
+
 function NextStep({ rental }: { rental: Rental }) {
-  const [open, setOpen] = useState<"hand-over" | "close" | "cancel" | null>(null);
+  const [open, setOpen] = useState<Step | null>(null);
   const close = () => setOpen(null);
+  const { status, is_request, owed } = rental;
+  const accept = useChange({
+    run: (reference: string) =>
+      unwrap(api.POST("/api/v1/rentals/{reference}/accept/", { params: { path: { reference } } })),
+    success: ({ customer_name }) => `${customer_name} can have it. They know that now.`,
+    onError: sayProblem,
+  });
+  const isWaiting = status === "HELD" && is_request;
   return (
     <>
-      {(rental.status === "HELD" || rental.status === "CONFIRMED") && (
-        <Button onClick={() => setOpen("cancel")}>Cancel</Button>
+      {(status === "HELD" || status === "CONFIRMED") && (
+        <Button onClick={() => setOpen("cancel")}>{isWaiting ? "Say no" : "Cancel"}</Button>
       )}
-      {rental.status === "CONFIRMED" && (
-        <Button look="main" onClick={() => setOpen("hand-over")}>
-          Hand over
-        </Button>
-      )}
-      {rental.status === "BACK" && (
-        <Button look="main" onClick={() => setOpen("close")}>
-          Check and close
-        </Button>
-      )}
-      {rental.status === "OUT" && (
+      {status === "OUT" && (
         <a href={`tel:${rental.customer.phone}`} className={buttonClass()}>
           Call {rental.customer_name.split(" ")[0]}
         </a>
       )}
+      {(status === "CONFIRMED" || status === "OUT") && (
+        <Button onClick={() => setOpen("extend")}>Keep it longer</Button>
+      )}
+      {owed > 0 && !isWaiting && (
+        <Button look={status === "CLOSED" ? "main" : "plain"} onClick={() => setOpen("pay")}>
+          Take a payment
+        </Button>
+      )}
+      {isWaiting && (
+        <Button look="main" busy={accept.isPending} onClick={() => accept.mutate(rental.reference)}>
+          Say yes
+        </Button>
+      )}
+      {status === "CONFIRMED" && (
+        <Button look="main" onClick={() => setOpen("hand-over")}>
+          Hand over
+        </Button>
+      )}
+      {status === "BACK" && (
+        <Button look="main" onClick={() => setOpen("close")}>
+          Check and close
+        </Button>
+      )}
+      <PaymentDialog rental={rental} open={open === "pay"} onClose={close} />
+      <ExtendDialog rental={rental} open={open === "extend"} onClose={close} />
       <HandOverDialog rental={rental} open={open === "hand-over"} onClose={close} />
       <CloseRentalDialog rental={rental} open={open === "close"} onClose={close} />
       <CancelDialog rental={rental} open={open === "cancel"} onClose={close} />
@@ -246,9 +341,15 @@ function NextStep({ rental }: { rental: Rental }) {
 type DialogProps = { rental: Rental; open: boolean; onClose: () => void };
 
 function CancelDialog({ rental, open, onClose }: DialogProps) {
+  const [paysBack, setPaysBack] = useState(usualWay(rental));
   const cancel = useChange({
     run: (reference: string) =>
-      unwrap(api.POST("/api/v1/rentals/{reference}/cancel/", { params: { path: { reference } } })),
+      unwrap(
+        api.POST("/api/v1/rentals/{reference}/cancel/", {
+          params: { path: { reference } },
+          body: { pay_back_by: paysBack || null },
+        }),
+      ),
     success: () => "Cancelled the rental.",
     onDone: onClose,
     onError: sayProblem,
@@ -259,11 +360,19 @@ function CancelDialog({ rental, open, onClose }: DialogProps) {
       onOpenChange={(isOpen) => !isOpen && onClose()}
       title="Cancel this rental?"
       description={
-        rental.status === "CONFIRMED"
-          ? `${rental.customer_name} gets all ${rupees(rental.total)} back, because you're the one who cancels.`
+        rental.paid > 0
+          ? `${rental.customer_name} gets all ${rupees(rental.paid)} back, because you're the one who cancels.`
           : "Nothing was paid yet."
       }
     >
+      {rental.paid > 0 && (
+        <PayBackChoice
+          rental={rental}
+          amount={rental.paid}
+          value={paysBack}
+          onChange={setPaysBack}
+        />
+      )}
       <DialogButtons>
         <Button onClick={onClose}>Keep it</Button>
         <Button

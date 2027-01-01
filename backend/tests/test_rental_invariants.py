@@ -1,6 +1,7 @@
 """Customers, employees and the clock do things in any order. After every step, the books have to
 say exactly what the rentals say, and no item may be in two places."""
 
+from collections import Counter
 from datetime import UTC, datetime, timedelta
 from itertools import count, pairwise
 from unittest import mock
@@ -17,7 +18,7 @@ from companies.tenancy import for_all_companies
 from core import services as lending
 from core.models import Asset, CheckOut, Reservation
 from money import books
-from money.models import Payment, PracticeOrder, Refund
+from money.models import Payment, PracticeOrder, Provider, Refund, arrives_in
 from money.providers import practice
 from money.services import send_refund
 from rentals import payments, services
@@ -30,6 +31,11 @@ ITEMS = 3
 Status = Rental.Status
 pick = st.integers(0, 30)
 mostly = st.sampled_from([True, True, True, False])
+by_hand = st.sampled_from(["cash", "upi"])
+# Online payments go back by themselves, unless someone opens the cash box.
+maybe_by_hand = st.sampled_from([None, None, "cash", "upi"])
+# In percent of what's open. Over 100 is refused.
+share = st.sampled_from([0, 10, 50, 100, 100, 101])
 
 
 def when(*status):
@@ -121,25 +127,90 @@ class RentalDesk(RuleBasedStateMachine):
             practice.pay(PracticeOrder.objects.get(order_number=payment.order_number))
             payments.ask_provider(payment)
 
+    @rule(
+        first=st.integers(0, 2),
+        days=st.integers(1, 3),
+        quantity=st.integers(1, 2),
+        discount=st.sampled_from([0, 0, 333_33]),
+        deposit=st.sampled_from([None, None, 0, 200_00]),
+        pays=share,
+        provider=by_hand,
+    )
+    def rent_at_the_counter(self, first, days, quantity, discount, deposit, pays, provider):
+        today = services.today_at(self.shop)
+        rental = self.attempt(
+            services.rent_at_counter,
+            self.shop,
+            wanted={"camera": quantity},
+            first_day=today + timedelta(days=first),
+            last_day=today + timedelta(days=first + days - 1),
+            customer={
+                "full_name": "Someone",
+                "email": "",
+                "phone": f"900000{next(self.keys):04}",
+                "address": "",
+                "gstin": "",
+                "state": "MP",
+            },
+            discount=discount,
+            deposit=deposit,
+            actor=self.employee,
+            request_key=f"key-{next(self.keys)}",
+        )
+        if rental:
+            self.pay_by_hand(rental, pays, provider)
+
+    def pay_by_hand(self, rental, percent, provider):
+        amount = rental.owed * percent // 100
+        if amount > 0:
+            how = {"provider": Provider(provider), "actor": self.employee}
+            self.attempt(services.take_payment, rental.pk, amount=amount, **how)
+
+    @when(Status.HELD, Status.CONFIRMED, Status.OUT, Status.BACK, Status.CLOSED)
+    @rule(number=pick, percent=share, provider=by_hand)
+    def someone_pays_at_the_counter(self, number, percent, provider):
+        self.pay_by_hand(self.one_of(Rental.objects.all(), number), percent, provider)
+
+    @rule(number=pick)
+    def a_payment_was_a_mistake(self, number):
+        if payment := self.one_of(Payment.objects.all(), number):
+            self.attempt(services.undo_payment, payment.pk, actor=self.employee)
+
+    @precondition(lambda self: Refund.objects.filter(status="BY_HAND").exists())
+    @rule(number=pick, provider=by_hand)
+    def someone_gets_their_money_back_by_hand(self, number, provider):
+        refund = self.one_of(Refund.objects.select_related("payment"), number)
+        how = {"provider": Provider(provider), "actor": self.employee}
+        self.attempt(services.paid_back_by_hand, refund, **how)
+
+    @when(Status.CONFIRMED, Status.OUT)
+    @rule(number=pick, days=st.integers(1, 3))
+    def extend(self, number, days):
+        running = Rental.objects.filter(status__in=[Status.CONFIRMED, Status.OUT])
+        if rental := self.one_of(running, number):
+            last_day = rental.last_day + timedelta(days=days)
+            self.attempt(services.extend, rental.pk, last_day, actor=self.employee)
+
     @when(Status.HELD, Status.EXPIRED, Status.CLOSED)
     @rule(number=pick)
     def pay_for_any(self, number):
         """Also for rentals that nobody waits for any more, and for what's still owed."""
         for rental in Rental.objects.filter(status=Status.CLOSED):
             self.attempt(services.next_payment, rental)
-        if payment := self.one_of(Payment.objects.all(), number):
+        if payment := self.one_of(Payment.objects.filter(provider="practice"), number):
             practice.pay(PracticeOrder.objects.get(order_number=payment.order_number))
             payments.ask_provider(payment)
 
     @when(Status.HELD, Status.CONFIRMED)
-    @rule(number=pick, by_company=st.booleans())
-    def cancel(self, number, by_company):
+    @rule(number=pick, by_company=st.booleans(), pays_back=maybe_by_hand)
+    def cancel(self, number, by_company, pays_back):
         if rental := self.one_of(Rental.objects.all(), number):
-            self.attempt(services.cancel, rental.pk, actor=self.employee if by_company else None)
+            how = {"actor": self.employee, "pay_back_by": pays_back and Provider(pays_back)}
+            self.attempt(services.cancel, rental.pk, **(how if by_company else {}))
 
     @when(Status.CONFIRMED)
-    @rule(number=pick, other=pick, as_booked=mostly)
-    def hand_over(self, number, other, as_booked):
+    @rule(number=pick, other=pick, as_booked=mostly, pays_later=st.booleans())
+    def hand_over(self, number, other, as_booked, pays_later):
         """With the booked items, or with whatever is on the shelf."""
         if rental := self.one_of(Rental.objects.filter(status=Status.CONFIRMED), number):
             quantity = rental.lines.get().quantity
@@ -147,7 +218,8 @@ class RentalDesk(RuleBasedStateMachine):
             tags = (tags[other % ITEMS :] + tags[: other % ITEMS])[:quantity]
             if as_booked:
                 tags = [booking.asset.asset_tag for booking in rental.reservations.active()]
-            self.attempt(services.hand_over, rental.pk, tags, actor=self.employee)
+            how = {"actor": self.employee, "pays_later": pays_later}
+            self.attempt(services.hand_over, rental.pk, tags, **how)
 
     @still_out
     @rule(number=pick, broken=st.booleans(), everything=mostly)
@@ -159,10 +231,11 @@ class RentalDesk(RuleBasedStateMachine):
                 self.attempt(lending.return_checkout, one.pk, needs_maintenance=broken)
 
     @when(Status.BACK)
-    @rule(number=pick, damage=st.sampled_from([0, 0, 700_00, 9000_00]))
-    def close(self, number, damage):
+    @rule(number=pick, damage=st.sampled_from([0, 0, 700_00, 9000_00]), pays_back=maybe_by_hand)
+    def close(self, number, damage, pays_back):
         if rental := self.one_of(Rental.objects.filter(status=Status.BACK), number):
-            self.attempt(services.close, rental.pk, damage_fee=damage, actor=self.employee)
+            how = {"actor": self.employee, "pay_back_by": pays_back and Provider(pays_back)}
+            self.attempt(services.close, rental.pk, damage_fee=damage, **how)
 
     @rule(number=pick, first=st.integers(0, 5))
     def employee_takes_or_books_one(self, number, first):
@@ -203,16 +276,23 @@ class RentalDesk(RuleBasedStateMachine):
         def total(status, value):
             return sum(value(rental) for rental in rentals if rental.status in status)
 
-        # Paid ahead, until it's picked up. Then the deposit, until it's closed.
-        assert money["advances"] == -total({Status.CONFIRMED}, lambda r: r.total)
+        # Paid ahead, until it's picked up. Then the deposit, until it's closed, and a debt.
+        assert money["advances"] == -total({Status.CONFIRMED}, lambda r: r.paid)
         assert money["deposits"] == -total({Status.OUT, Status.BACK}, lambda r: r.deposit)
-        assert money["receivable"] == total({Status.CLOSED}, lambda r: r.owed)
+        assert money["receivable"] == total(services.AFTER_PICKUP, lambda r: r.owed)
+        assert all(rental.owed >= 0 for rental in rentals if rental.status != Status.CANCELLED)
 
-        paid = sum(p.amount for r in rentals for p in r.payments.all() if p.status == "PAID")
-        refunds = list(Refund.objects.all())
-        done = sum(refund.amount for refund in refunds if refund.status == "DONE")
-        assert money["provider"] == paid - done
-        assert money["refunds"] == -sum(r.amount for r in refunds if r.status == "PENDING")
+        refunds = list(Refund.objects.select_related("payment"))
+        now_in = Counter()
+        for payment in Payment.objects.filter(status="PAID"):
+            now_in[arrives_in(payment.provider)] += payment.amount
+        for refund in refunds:
+            if refund.status == "DONE":
+                now_in[arrives_in(refund.provider or refund.payment.provider)] -= refund.amount
+        for account in ("cash", "bank", "provider"):
+            assert money[account] == now_in[account]
+        waiting = {"PENDING", "BY_HAND"}
+        assert money["refunds"] == -sum(r.amount for r in refunds if r.status in waiting)
         # The bank has the same idea about every refund.
         assert not Refund.objects.filter(status="FAILED").exists()
 

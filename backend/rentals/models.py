@@ -3,6 +3,7 @@
 All amounts are whole paise. Money in floats goes wrong sooner or later.
 """
 
+import re
 import uuid
 from datetime import date, datetime, time
 from typing import TYPE_CHECKING
@@ -11,8 +12,8 @@ from zoneinfo import ZoneInfo
 from django.core import signing
 from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
 from django.db import models
-from django.db.models import F, Q, Sum
-from django.db.models.functions import Coalesce
+from django.db.models import Case, F, OuterRef, Q, Subquery, Sum, When
+from django.db.models.functions import Coalesce, Right
 from django.utils import timezone
 
 from companies.models import Company, CompanyOwned
@@ -24,6 +25,9 @@ if TYPE_CHECKING:
 
 GSTIN = RegexValidator(
     r"^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$", "This isn't a valid GST number."
+)
+UPI_ID = RegexValidator(
+    r"^[\w.-]{2,60}@[A-Za-z][A-Za-z0-9]{1,18}$", "A UPI ID looks like name@bank."
 )
 
 
@@ -40,6 +44,16 @@ class Shop(CompanyOwned):
     # Without a number, the company isn't registered and mustn't charge GST.
     gstin = models.CharField(max_length=15, blank=True, validators=[GSTIN])
     legal_name = models.CharField(max_length=120, blank=True, help_text="For invoices.")
+    upi_id = models.CharField(
+        max_length=80,
+        blank=True,
+        db_default="",
+        validators=[UPI_ID],
+        help_text="Customers scan a code with it, which fills in the right amount.",
+    )
+    orders_email = models.EmailField(
+        blank=True, db_default="", help_text="Hears about every new order from the shop."
+    )
     free_cancellation_hours = models.PositiveSmallIntegerField(
         default=24,
         validators=[MaxValueValidator(720)],
@@ -96,21 +110,49 @@ class Product(CompanyOwned):
         return self.name
 
 
+class OnlyDigits(models.Func):
+    function = "REGEXP_REPLACE"
+    template = r"%(function)s(%(expressions)s, '\D', '', 'g')"
+
+
+def last_digits(phone: str) -> str:
+    """The same as in PostgreSQL. +91 98260 12345, 098260-12345 and 9826012345 are one phone."""
+    return re.sub(r"\D", "", phone)[-10:]
+
+
 class Customer(CompanyOwned):
-    """Someone who rents. They don't have an account: a secret link opens each rental."""
+    """Someone who rents. They don't have an account: a secret link opens each rental.
+
+    Anyone can type any email into the shop. So it takes the phone number too to be taken for
+    someone, or a stranger could change a good customer's address.
+    """
 
     full_name = models.CharField(max_length=120)
-    email = models.EmailField()
+    # People at the counter often don't give one.
+    email = models.EmailField(blank=True)
     phone = models.CharField(max_length=20)
+    phone_digits = models.GeneratedField(
+        expression=Right(OnlyDigits("phone"), 10),
+        output_field=models.CharField(max_length=10),
+        db_persist=True,
+    )
     address = models.TextField(blank=True, max_length=500)
     state = models.CharField(max_length=2, choices=State.choices)
     gstin = models.CharField(max_length=15, blank=True, validators=[GSTIN])
+    note = models.TextField(
+        blank=True, max_length=1000, db_default="", help_text="Only colleagues see this."
+    )
+    is_blocked = models.BooleanField(
+        default=False, db_default=False, help_text="They can't rent any more."
+    )
     created_at = models.DateTimeField(default=timezone.now, editable=False)
 
     class Meta:
         ordering = ["full_name", "id"]
         constraints = [
-            models.UniqueConstraint(fields=["company", "email"], name="customer_email_per_company")
+            models.UniqueConstraint(
+                fields=["company", "phone_digits", "email"], name="customer_once_per_company"
+            )
         ]
 
     def __str__(self) -> str:
@@ -118,6 +160,27 @@ class Customer(CompanyOwned):
 
 
 class RentalQuerySet(models.QuerySet["Rental"]):
+    def with_paid(self) -> RentalQuerySet:
+        """So that a list doesn't ask about the payments of every rental in it."""
+        paid = payments_of(OuterRef("pk")).order_by().values("rental")
+        paid = paid.annotate(total=PAID_IN_TOTAL)
+        return self.annotate(paid_so_far=Coalesce(Subquery(paid.values("total")), 0))
+
+    def with_open_bills(self) -> RentalQuerySet:
+        """Who still has to pay something. It's the same sum as `Rental.owed`."""
+        status = Rental.Status
+        rent = F("rent") + F("cgst") + F("sgst") + F("igst")
+        charged = Case(
+            When(status=status.CLOSED, then=rent + F("late_fee") + F("damage_fee") + F("fee_gst")),
+            default=rent + F("deposit"),
+        )
+        running = self.exclude(status__in=[status.HELD, status.CANCELLED, status.EXPIRED])
+        return (
+            running.with_paid()
+            .annotate(charged_now=charged)
+            .filter(charged_now__gt=F("paid_so_far"))
+        )
+
     def by_link(self, token: str) -> Rental | None:
         """The rental that a customer's secret link opens."""
         try:
@@ -153,7 +216,10 @@ class Rental(CompanyOwned):
     ends_at = models.DateTimeField()
 
     # What was agreed. Changing a price later doesn't change these.
-    rent = models.PositiveBigIntegerField()
+    rent = models.PositiveBigIntegerField(help_text="After the discount.")
+    discount = models.PositiveBigIntegerField(
+        default=0, db_default=0, help_text="Already taken off the rent."
+    )
     cgst = models.PositiveBigIntegerField(default=0)
     sgst = models.PositiveBigIntegerField(default=0)
     igst = models.PositiveBigIntegerField(default=0)
@@ -167,8 +233,15 @@ class Rental(CompanyOwned):
     # The browser's own key, so that pressing "Pay" twice makes one rental.
     request_key = models.CharField(max_length=64, editable=False)
     held_until = models.DateTimeField()
+    is_request = models.BooleanField(
+        default=False, db_default=False, help_text="Nobody can pay online, so the shop says yes."
+    )
     reminded_at = models.DateTimeField(null=True, editable=False)
     created_at = models.DateTimeField(default=timezone.now, editable=False)
+    # Empty if the customer did it online.
+    made_by = models.ForeignKey(
+        "core.Employee", on_delete=models.PROTECT, null=True, related_name="+", db_constraint=False
+    )
     handed_over_at = models.DateTimeField(null=True, blank=True)
     returned_at = models.DateTimeField(null=True, blank=True)
     ended_at = models.DateTimeField(null=True, blank=True)
@@ -217,18 +290,25 @@ class Rental(CompanyOwned):
         return self.late_fee + self.damage_fee + self.fee_gst
 
     @property
-    def owed(self) -> int:
-        """What the deposit didn't cover. Less than zero if they paid it twice."""
-        if self.status != Rental.Status.CLOSED or self.fees <= self.deposit:
+    def charged(self) -> int:
+        """What they have to pay, as of now. The deposit is a part of it until the end."""
+        if self.status in (Rental.Status.CANCELLED, Rental.Status.EXPIRED):
             return 0
-        paid = self.payments.filter(purpose="REST", status="PAID").aggregate(
-            total=Coalesce(Sum(F("amount") - F("refunded")), 0)
-        )["total"]
-        return self.fees - self.deposit - paid
+        if self.status == Rental.Status.CLOSED:
+            return self.rent + self.tax + self.fees
+        return self.total
 
-    def paid_with(self) -> Payment:
-        """The payment for the rental itself. If there were two, the other one went back."""
-        return self.payments.get(purpose="RENTAL", status="PAID", refunded=0)
+    @property
+    def paid(self) -> int:
+        """What we have from them, without what went back or is on its way."""
+        if "paid_so_far" in self.__dict__:
+            return self.__dict__["paid_so_far"]
+        return payments_of(self.pk).aggregate(total=Coalesce(PAID_IN_TOTAL, 0))["total"]
+
+    @property
+    def owed(self) -> int:
+        """What's still open. Less than zero if they paid too much."""
+        return self.charged - self.paid
 
     @property
     def days(self) -> int:
@@ -258,6 +338,7 @@ class RentalLine(CompanyOwned):
     quantity = models.PositiveSmallIntegerField(validators=[MinValueValidator(1)])
     # For one item, as it was when they rented it. A day too late costs this much too.
     daily_price = models.PositiveBigIntegerField()
+    weekly_price = models.PositiveBigIntegerField(null=True)
     # For all items and days on this line.
     rent = models.PositiveBigIntegerField()
     deposit = models.PositiveBigIntegerField()
@@ -271,6 +352,16 @@ class RentalLine(CompanyOwned):
 
     def __str__(self) -> str:
         return f"{self.quantity} x {self.product}"
+
+
+PAID_IN_TOTAL = Sum(F("amount") - F("refunded"))
+
+
+def payments_of(rental: int | OuterRef) -> models.QuerySet[Payment]:
+    """Only the money that arrived."""
+    from money.models import Payment
+
+    return Payment.objects.filter(rental=rental, status=Payment.Status.PAID).order_by("-id")
 
 
 def shop_of(company: Company) -> Shop:

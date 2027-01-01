@@ -460,6 +460,7 @@ SPECTACULAR_SETTINGS = {
         "PaymentStatus": "money.models.Payment.Status",
         "PaymentPurpose": "money.models.Payment.Purpose",
         "PaymentProvider": "money.models.Provider",
+        "ByHand": "money.models.BY_HAND_CHOICES",
         "RefundStatus": "money.models.Refund.Status",
         "RefundReason": "money.models.Refund.Reason",
         "Account": "money.models.Account",

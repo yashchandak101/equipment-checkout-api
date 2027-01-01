@@ -18,6 +18,7 @@ class Account(models.TextChoices):
     """Where money is, what we owe, and what we earned."""
 
     # What we have.
+    CASH = "cash", "In the cash box"
     PROVIDER = "provider", "At the payment provider"
     BANK = "bank", "In the bank"
     RECEIVABLE = "receivable", "Owed by customers"
@@ -41,6 +42,7 @@ class Entry(CompanyOwned):
     class Kind(models.TextChoices):
         PAID = "PAID", "Payment received"
         HANDED_OVER = "HANDED_OVER", "Rental started"
+        EXTENDED = "EXTENDED", "Rental extended"
         SETTLED = "SETTLED", "Fees at the end"
         CANCELLED = "CANCELLED", "Rental cancelled"
         REFUND = "REFUND", "Refund started"
@@ -95,9 +97,27 @@ class Posting(CompanyOwned):
 
 
 class Provider(models.TextChoices):
+    """Which way money takes."""
+
     # Behaves like a real one, without real money. Only for demos and your own machine.
     PRACTICE = "practice", "Practice bank"
     RAZORPAY = "razorpay", "Razorpay"
+    # Someone at the counter took it, and wrote that down here.
+    CASH = "cash", "Cash"
+    UPI = "upi", "UPI"
+    CARD = "card", "Card machine"
+    TRANSFER = "transfer", "Bank transfer"
+
+
+BY_HAND = (Provider.CASH, Provider.UPI, Provider.CARD, Provider.TRANSFER)
+BY_HAND_CHOICES = [(one.value, one.label) for one in BY_HAND]
+
+
+def arrives_in(provider: str) -> Account:
+    """Where the money is after someone paid. What a shop takes by UPI is in its bank at once."""
+    if provider == Provider.CASH:
+        return Account.CASH
+    return Account.BANK if provider in BY_HAND else Account.PROVIDER
 
 
 class PaymentAccount(CompanyOwned):
@@ -120,7 +140,7 @@ class PaymentAccount(CompanyOwned):
 
 
 class Payment(CompanyOwned):
-    """One attempt to pay for a rental."""
+    """One attempt to pay for a rental. At the counter, it's money that's already there."""
 
     class Status(models.TextChoices):
         PENDING = "PENDING", "Not paid yet"
@@ -145,6 +165,13 @@ class Payment(CompanyOwned):
     status = models.CharField(max_length=8, choices=Status.choices, default=Status.PENDING)
     created_at = models.DateTimeField(default=timezone.now, editable=False)
     paid_at = models.DateTimeField(null=True, blank=True)
+    # Only for money that was taken by hand.
+    taken_by = models.ForeignKey(
+        "core.Employee", on_delete=models.PROTECT, null=True, related_name="+", db_constraint=False
+    )
+    note = models.CharField(
+        max_length=80, blank=True, db_default="", help_text="Such as the number of a transfer."
+    )
     payout = models.ForeignKey(
         "Payout",
         on_delete=models.PROTECT,
@@ -180,12 +207,23 @@ class Payment(CompanyOwned):
     def __str__(self) -> str:
         return f"{self.provider} {self.order_number}"
 
+    @property
+    def is_by_hand(self) -> bool:
+        return self.provider in BY_HAND
+
+    @property
+    def left(self) -> int:
+        """What could still go back."""
+        return self.amount - self.refunded
+
 
 class Refund(CompanyOwned):
     """Money on its way back. This table is also the queue that sends it, like webhooks."""
 
     class Status(models.TextChoices):
         PENDING = "PENDING", "On its way"
+        # No program can take money out of a cash box.
+        BY_HAND = "BY_HAND", "Someone has to pay it back"
         DONE = "DONE", "Paid back"
         FAILED = "FAILED", "Needs someone to look at it"
 
@@ -193,6 +231,7 @@ class Refund(CompanyOwned):
         DEPOSIT = "DEPOSIT", "Deposit"
         CANCELLED = "CANCELLED", "Cancelled"
         NOT_NEEDED = "NOT_NEEDED", "Paid too late, or twice"
+        MISTAKE = "MISTAKE", "Written down by mistake"
 
     # Also the key that makes sending it twice safe at the provider.
     id = models.UUIDField(primary_key=True, default=uuid.uuid7, editable=False)
@@ -207,6 +246,13 @@ class Refund(CompanyOwned):
     next_attempt_at = models.DateTimeField(default=timezone.now)
     last_error = models.CharField(max_length=300, blank=True)
     created_at = models.DateTimeField(default=timezone.now, editable=False)
+    # If someone paid it back by hand: how, and who. It doesn't have to be how they had paid.
+    provider = models.CharField(
+        max_length=16, choices=Provider.choices, blank=True, db_default="", editable=False
+    )
+    paid_by = models.ForeignKey(
+        "core.Employee", on_delete=models.PROTECT, null=True, related_name="+", db_constraint=False
+    )
 
     class Meta:
         ordering = ["-id"]

@@ -9,9 +9,11 @@ import type { Schemas } from "@/api/queries";
 import { ShapeIcon } from "@/components/board/shapes";
 import { AmountRow, AmountRows } from "@/components/shop/amounts";
 import { type Proof, usePayment } from "@/components/shop/payment";
-import { Button } from "@/components/ui/button";
+import { Button, buttonClass } from "@/components/ui/button";
 import { Dialog, DialogButtons } from "@/components/ui/dialog";
 import { FormError } from "@/components/ui/field";
+import { QrCode } from "@/components/ui/qr-code";
+import { cx } from "@/lib/cx";
 import { hourText, periodText } from "@/lib/days";
 import { rupees } from "@/lib/money";
 import { dateTime, duration } from "@/lib/time";
@@ -49,7 +51,9 @@ export function RentalScreen({ token, initial, startedAt }: Props) {
             {explanationOf(rental, now)}
           </p>
           <div className="mt-6 flex flex-wrap gap-3">
-            {to_pay > 0 && <PayButton token={token} rental={rental} onPaid={show} />}
+            {to_pay > 0 && shop.pays_online && (
+              <PayButton token={token} rental={rental} onPaid={show} />
+            )}
             {(status === "HELD" || status === "CONFIRMED") && (
               <CancelButton token={token} rental={rental} onCancelled={show} />
             )}
@@ -89,6 +93,7 @@ export function RentalScreen({ token, initial, startedAt }: Props) {
         <section className="flex flex-col gap-6">
           <AmountRows {...rental} />
           <Fees rental={rental} />
+          {rental.upi_link && <UpiCode link={rental.upi_link} amount={to_pay} shop={shop.name} />}
           {rental.refunds.length > 0 && (
             <dl className="flex flex-col gap-1.5 border-t border-rule pt-4">
               {rental.refunds.map((refund) => (
@@ -118,7 +123,7 @@ export function RentalScreen({ token, initial, startedAt }: Props) {
 }
 
 const HEADLINES: Record<Rental["status"], (rental: Rental) => string> = {
-  HELD: () => "Your items are waiting",
+  HELD: ({ is_request }) => (is_request ? "We asked the shop" : "Your items are waiting"),
   CONFIRMED: () => "It's yours",
   OUT: () => "Have fun with it",
   BACK: () => "Everything is back",
@@ -129,26 +134,32 @@ const HEADLINES: Record<Rental["status"], (rental: Rental) => string> = {
 
 const REFUNDS: Record<Schemas["RefundStatus"], string> = {
   PENDING: "On its way back to you",
+  BY_HAND: "Waiting for you at the shop",
   DONE: "Paid back to you",
   FAILED: "Will be paid back to you",
 };
 
 function explanationOf(rental: Rental, now: number): string {
-  const { shop, status, starts_at, ends_at, held_until, to_pay } = rental;
+  const { shop, status, starts_at, ends_at, held_until, to_pay, is_request } = rental;
   const zone = shop.timezone;
+  const open = to_pay > 0 ? ` ${rupees(to_pay)} is still open.` : "";
+  const waits = rental.refunds.some((refund) => refund.status === "BY_HAND");
   switch (status) {
     case "HELD": {
+      if (is_request) {
+        return `${shop.name} answers within a day, and keeps your items until then. You pay when you pick them up.`;
+      }
       const left = Date.parse(held_until) - now;
       return left > 0
         ? `They're kept for you for another ${duration(left)}. Pay ${rupees(to_pay)} to make them yours.`
         : "The time to pay is over. If you've just paid, this page updates in a moment.";
     }
     case "CONFIRMED":
-      return `Pick it up from ${dateTime(starts_at, zone, now)}. Please bring an ID.`;
+      return `Pick it up from ${dateTime(starts_at, zone, now)}. Please bring an ID.${open}`;
     case "OUT":
       return Date.parse(ends_at) < now
         ? "It should have been back by now. Every day costs the price of another day."
-        : `Bring it back by ${dateTime(ends_at, zone, now)}. We're open until ${hourText(shop.closes_at)}.`;
+        : `Bring it back by ${dateTime(ends_at, zone, now)}. We're open until ${hourText(shop.closes_at)}.${open}`;
     case "BACK":
       return "We're checking the items. Then your deposit goes back to you.";
     case "CLOSED":
@@ -156,13 +167,18 @@ function explanationOf(rental: Rental, now: number): string {
         ? `The deposit didn't cover everything. ${rupees(to_pay)} is still to be paid.`
         : `Thanks for renting from ${shop.name}.`;
     case "CANCELLED":
+      if (waits) {
+        return `${shop.name} gives you your money back in person.`;
+      }
       return rental.refunds.length > 0
         ? "Your money is on its way back. It takes a few days to arrive."
         : "Nothing was paid, so there's nothing to pay back.";
     case "EXPIRED":
       return rental.refunds.length > 0
         ? "Your payment came after someone else got the items. All of it goes back to you."
-        : "Nobody paid within 15 minutes, so others can rent these items again.";
+        : is_request
+          ? `${shop.name} didn't answer in time. Call them, or try other days.`
+          : "Nobody paid within 15 minutes, so others can rent these items again.";
   }
 }
 
@@ -181,6 +197,25 @@ function Fees({ rental: { late_fee, damage_fee, fee_gst } }: { rental: Rental })
       ))}
     </dl>
   ) : null;
+}
+
+type UpiProps = { link: string; amount: number; shop: string };
+
+/** A phone opens its UPI app with the link. Anyone else scans the code with one. */
+function UpiCode({ link, amount, shop }: UpiProps) {
+  return (
+    <div className="flex flex-col gap-4 rounded-lg bg-paper p-5 ring-1 ring-rule">
+      <h2 className="text-base font-semibold">Pay {rupees(amount)} by UPI</h2>
+      <QrCode text={link} label={`UPI code for ${rupees(amount)}`} className="size-44" />
+      <a href={link} className={cx(buttonClass("main"), "sm:hidden")}>
+        Open your UPI app
+      </a>
+      <p className="text-soft">
+        {shop} sees it in their bank, and then writes it down here. So it can take a while until
+        this page says that you paid.
+      </p>
+    </div>
+  );
 }
 
 type ButtonProps = { token: string; rental: Rental };
@@ -238,7 +273,7 @@ function CancelButton({
         onOpenChange={setIsAsking}
         title="Cancel this rental?"
         description={
-          status === "HELD"
+          status === "HELD" || rental.to_pay === rental.total
             ? "Nothing was paid yet, so it costs nothing."
             : fee > 0
               ? `It's less than ${shop.free_cancellation_hours} hours before the pickup, so ${rupees(fee)} and the GST on it stay with ${shop.name}. The rest goes back to you.`

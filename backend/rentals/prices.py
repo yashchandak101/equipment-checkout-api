@@ -20,6 +20,11 @@ def percent_of(amount: int, percent: int) -> int:
     return (amount * percent + 50) // 100
 
 
+def without_gst(total: int) -> int:
+    """The part of an amount that isn't tax."""
+    return total * 100 // (100 + GST_PERCENT)
+
+
 @dataclass(frozen=True)
 class Gst:
     cgst: int = 0

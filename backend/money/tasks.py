@@ -8,7 +8,7 @@ from django.utils import timezone
 from companies.tenancy import for_all_companies
 
 from . import payouts, services
-from .models import Payment, Refund
+from .models import BY_HAND, Payment, Refund
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +37,6 @@ def check_payouts() -> None:
     with for_all_companies():
         paid = Payment.objects.filter(
             status=Payment.Status.PAID, paid_at__gte=timezone.now() - timedelta(days=60)
-        )
+        ).exclude(provider__in=BY_HAND)
         for company_id, provider in paid.values_list("company", "provider").distinct():
             payouts.check(company_id, provider, today)

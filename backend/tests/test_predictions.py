@@ -222,7 +222,9 @@ class TestWarnings:
 
     def test_uses_what_was_learned(self):
         kabir = make_member()
-        often_late(kabir)
+        # Not too often. Otherwise, it's nearly certain already when it's due on a weekend, and
+        # the time that has passed says nothing new.
+        often_late(kabir, late=4)
         make_checkout(make_asset(), kabir, checked_out_at=in_days(-4), due_at=in_days(0.2))
         manager = api(make_manager())
         by_the_rule = manager.get(URL).json()["checkouts"][0]["chance"]

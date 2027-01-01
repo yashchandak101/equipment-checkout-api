@@ -6,6 +6,7 @@ import { useDeferredValue, useState } from "react";
 import { queries, rowsOf, type Schemas } from "@/api/queries";
 import { StatusTag } from "@/components/renting/status";
 import { useHere, useNow } from "@/components/shell/context";
+import { buttonClass } from "@/components/ui/button";
 import { Choices } from "@/components/ui/choices";
 import { Input } from "@/components/ui/field";
 import { cell, headCell, More, Nothing, PageHeader, Waiting } from "@/components/ui/page";
@@ -13,13 +14,14 @@ import { periodText, today } from "@/lib/days";
 import { rupees } from "@/lib/money";
 
 type Status = Schemas["RentalStatus"];
-type View = "all" | "pick-up" | "out" | "check" | "over";
+type View = "all" | "pick-up" | "out" | "check" | "owes" | "over";
 
 const VIEWS: { value: View; name: string; status: Status[]; empty: string }[] = [
   { value: "all", name: "All", status: [], empty: "Nobody has rented anything yet." },
   { value: "pick-up", name: "To be picked up", status: ["CONFIRMED"], empty: "Nobody is coming." },
   { value: "out", name: "With customers", status: ["OUT"], empty: "Everything is here." },
   { value: "check", name: "To be checked", status: ["BACK"], empty: "Everything is checked." },
+  { value: "owes", name: "Not paid", status: [], empty: "Everyone has paid." },
   {
     value: "over",
     name: "Over",
@@ -38,6 +40,7 @@ export function RentalsScreen() {
   const list = useInfiniteQuery({
     ...queries.rentals({
       ...(status.length > 0 ? { status } : {}),
+      ...(view === "owes" ? { owes: true } : {}),
       ...(words ? { search: words } : {}),
     }),
     select: rowsOf,
@@ -49,7 +52,12 @@ export function RentalsScreen() {
     <>
       <PageHeader
         title="Rentals"
-        lead="What customers rented from your shop. Yellow means that it's your turn."
+        lead="What customers rented, online and at the counter. Yellow means that it's your turn."
+        actions={
+          <Link href="/rentals/new" className={buttonClass("main")}>
+            New rental
+          </Link>
+        }
       />
       <div className="mb-4 flex flex-wrap items-start justify-between gap-x-6">
         <Choices label="Which rentals" value={view} onChange={setView} choices={VIEWS} />
@@ -92,10 +100,13 @@ export function RentalsScreen() {
                 <td className={`${cell} max-md:hidden`}>{row.summary}</td>
                 <td className={cell}>
                   <span className="block pb-1.5">{periodText(row.first_day, row.last_day)}</span>
-                  <StatusTag status={row.status} isLate={isLate(row)} />
+                  <StatusTag status={row.status} isLate={isLate(row)} isRequest={row.is_request} />
                 </td>
                 <td className={`${cell} figures text-right max-sm:hidden`}>
-                  {["HELD", "EXPIRED"].includes(row.status) ? "" : rupees(row.total)}
+                  {row.paid > 0 && rupees(row.paid)}
+                  {row.owed > 0 && row.status !== "HELD" && (
+                    <span className="block font-semibold">{rupees(row.owed)} open</span>
+                  )}
                 </td>
               </tr>
             ))}

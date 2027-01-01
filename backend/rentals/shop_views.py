@@ -3,8 +3,9 @@
 The address says which shop it's about, and a rental's secret link says which rental.
 """
 
-from datetime import date
 from typing import Any
+from urllib.parse import quote as quote_text
+from urllib.parse import urlencode
 
 from django.http import Http404
 from django.shortcuts import get_object_or_404
@@ -24,16 +25,15 @@ from companies.models import Company
 from companies.tenancy import enter_company, enter_company_of
 from money.models import PracticeOrder, Refund
 from money.providers import practice
-from money.services import checkout_details
+from money.services import checkout_details, provider_for
 
 from . import exceptions, payments, services
 from .calendar import free_per_day, items_of
 from .models import Product, Rental, Shop, shop_of
-from .prices import rent_for
+from .quotes import Offer, check_days, offers_for, quote, today_at
 from .search import find_products
 from .serializers import (
     CustomerRentalSerializer,
-    Offer,
     OfferSerializer,
     PaymentStartSerializer,
     PracticeInput,
@@ -105,27 +105,10 @@ class ShopProductsView(ShopView):
         search.is_valid(raise_exception=True)
         data = search.validated_data
         products = find_products(self.shop.company_id, data.get("q", ""), data.get("category"))
-        items = items_of(product.pk for product in products)
-        offers = [Offer(product, total=len(items[product.pk])) for product in products]
         if "first_day" in data:
-            services.check_days(self.shop, data["first_day"], data["last_day"])
-            offers = offers_for(self.shop, products, data["first_day"], data["last_day"])
+            check_days(self.shop, data["first_day"], data["last_day"])
+        offers = offers_for(self.shop, products, data.get("first_day"), data.get("last_day"))
         return Response(OfferSerializer(offers, many=True).data)
-
-
-def offers_for(shop: Shop, products: list[Product], first: date, last: date) -> list[Offer]:
-    days = (last - first).days + 1
-    free = free_per_day(shop, products, first, days)
-    items = items_of(product.pk for product in products)
-    return [
-        Offer(
-            product,
-            total=len(items[product.pk]),
-            free=min(free[product.pk].values()),
-            rent=rent_for(days, product.daily_price, product.weekly_price),
-        )
-        for product in products
-    ]
 
 
 class ShopProductView(ShopView):
@@ -138,7 +121,7 @@ class ShopProductView(ShopView):
             slug=product,
             is_published=True,
         )
-        free = free_per_day(self.shop, [found], services.today_at(self.shop), CALENDAR_DAYS)
+        free = free_per_day(self.shop, [found], today_at(self.shop), CALENDAR_DAYS)
         calendar = [{"day": day, "free": count} for day, count in free[found.pk].items()]
         total = len(items_of([found.pk])[found.pk])
         answer = {"offer": Offer(found, total=total), "calendar": calendar}
@@ -150,7 +133,8 @@ class QuoteView(ShopView):
     def post(self, request: Request, shop: str) -> Response:
         """What it would cost. This doesn't keep anything."""
         data = valid(QuoteInput, request)
-        price = services.quote(
+        check_days(self.shop, data["first_day"], data["last_day"])
+        price = quote(
             self.shop,
             self.wanted_products(data["lines"]),
             data["first_day"],
@@ -205,10 +189,30 @@ class RentalLinkView(CustomerView):
         rental: Any = rentals.get(pk=self.rental.pk)
         rental.company_shop = shop_of(rental.company)
         rental.all_refunds = Refund.objects.filter(payment__rental=rental).order_by("pk")
-        rental.cancellation_fee = services.cancellation_fee(rental, rental.company_shop)
-        is_held = rental.status == Rental.Status.HELD
-        rental.to_pay = rental.total if is_held else max(0, rental.owed)
+        fee, _ = services.kept_when_cancelled(rental, rental.company_shop, rental.paid)
+        rental.cancellation_fee = fee
+        rental.to_pay = max(0, rental.owed)
+        rental.upi_link = upi_link(rental, rental.company_shop)
         return Response(CustomerRentalSerializer(rental).data)
+
+
+def upi_link(rental: Rental, shop: Shop) -> str | None:
+    """Every UPI app in India understands this, with the amount filled in. Nobody tells us when
+    they paid, so it's only for shops without a payment provider: someone there has to look."""
+    amount = rental.owed
+    can_pay = rental.status != Rental.Status.HELD and amount > 0
+    if not can_pay or not shop.upi_id or provider_for(rental.company):
+        return None
+    return "upi://pay?" + urlencode(
+        {
+            "pa": shop.upi_id,
+            "pn": shop.legal_name or rental.company.name,
+            "am": f"{amount // 100}.{amount % 100:02}",
+            "cu": "INR",
+            "tn": f"Rental {rental.reference}",
+        },
+        quote_via=quote_text,
+    )
 
 
 class CustomerRentalView(RentalLinkView):

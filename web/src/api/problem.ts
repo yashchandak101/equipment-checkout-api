@@ -58,3 +58,11 @@ export function messageOf(error: unknown): string {
   }
   return "Kitroom can't be reached right now. Check your connection and try again.";
 }
+
+/** What's wrong with the details of a customer. The API puts them in a group of their own. */
+export function customerProblems(error: unknown): Record<string, string> {
+  const group = error instanceof ApiError ? error.nested.customer : undefined;
+  return Object.fromEntries(
+    Object.entries(group ?? {}).map(([name, messages]) => [name, [messages].flat().join(" ")]),
+  );
+}

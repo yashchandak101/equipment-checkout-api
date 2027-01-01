@@ -1,9 +1,7 @@
 """The rules for renting to customers.
 
 Each function is one transaction. They lock the rental first, then its products and then the
-items, always in that order, so two requests can't end up waiting for each other. Locking a
-product also makes everyone who rents it take turns, which is what lets bookings move between
-identical items.
+items, always in that order, so two requests can't end up waiting for each other.
 
 Nothing here talks to the payment provider while it holds a lock. That can take seconds.
 """
@@ -14,9 +12,11 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any
+from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from django.db import IntegrityError, transaction
+from django.db import transaction
+from django.db.models import Q
 
 from common import clock
 from core.models import Asset, CheckOut, Employee, Reservation
@@ -25,98 +25,45 @@ from events.models import Event
 from events.services import new_event, record
 from money import books, invoices
 from money import services as money
-from money.models import Account, Entry, Payment, Refund
+from money.models import Account, Entry, Payment, Provider, Refund, arrives_in
 
 from . import exceptions, mail
-from .allocation import Busy, Period, plan
-from .calendar import BOOKED_AHEAD_DAYS, busy_times, items_of
-from .models import Customer, Product, Rental, RentalLine, Shop, shop_of
-from .prices import Gst, gst_on, rent_for
+from .allocation import Period
+from .calendar import items_of
+from .models import (
+    Customer,
+    Product,
+    Rental,
+    RentalLine,
+    Shop,
+    last_digits,
+    payments_of,
+    shop_of,
+)
+from .picking import (
+    chosen_items,
+    keep_items,
+    lock_products,
+    make_room,
+    move_bookings,
+    moves_away_from,
+    needs_of,
+    release_items,
+)
+from .prices import Gst, rent_for, without_gst
+from .quotes import Quote, check_days, gst_for, quote, today_at
 
 logger = logging.getLogger(__name__)
 
 HOLD_FOR = timedelta(minutes=15)
+ANSWER_WITHIN = timedelta(hours=24)
 UNPAID_PER_CUSTOMER = 3
 # No letters and digits that look alike, because people read these out.
 REFERENCE_LETTERS = "23456789ABCDEFGHJKMNPQRSTVWXYZ"
 
 Status = Rental.Status
-
-
-# --- Prices ---------------------------------------------------------------------------------
-
-
-@dataclass(frozen=True)
-class QuotedLine:
-    product: Product
-    quantity: int
-    rent: int
-    deposit: int
-
-
-@dataclass(frozen=True)
-class Quote:
-    first_day: date
-    last_day: date
-    lines: list[QuotedLine]
-    gst: Gst
-
-    @property
-    def days(self) -> int:
-        return (self.last_day - self.first_day).days + 1
-
-    @property
-    def rent(self) -> int:
-        return sum(line.rent for line in self.lines)
-
-    @property
-    def deposit(self) -> int:
-        return sum(line.deposit for line in self.lines)
-
-    @property
-    def total(self) -> int:
-        return self.rent + self.gst.total + self.deposit
-
-
-def quote(
-    shop: Shop, wanted: Sequence[tuple[Product, int]], first: date, last: date, state: str
-) -> Quote:
-    check_days(shop, first, last)
-    days = (last - first).days + 1
-    lines = [
-        QuotedLine(
-            product=product,
-            quantity=quantity,
-            rent=quantity * rent_for(days, product.daily_price, product.weekly_price),
-            deposit=quantity * product.deposit,
-        )
-        for product, quantity in wanted
-    ]
-    return Quote(first, last, lines, gst_for(shop, sum(line.rent for line in lines), state))
-
-
-def gst_for(shop: Shop, amount: int, customer_state: str) -> Gst:
-    return gst_on(
-        amount, is_registered=bool(shop.gstin), is_same_state=shop.state == customer_state
-    )
-
-
-def today_at(shop: Shop) -> date:
-    return clock.now().astimezone(ZoneInfo(shop.company.timezone)).date()
-
-
-def check_days(shop: Shop, first: date, last: date) -> None:
-    today = today_at(shop)
-    if last < first:
-        raise exceptions.InvalidDays("The last day can't be before the first one.")
-    if first < today or clock.now() >= shop.hours_from(first, first)[1]:
-        raise exceptions.InvalidDays("The first day is over already. Pick a later one.")
-    if (last - first).days >= shop.company.longest_loan_days:
-        raise exceptions.InvalidDays(
-            f"You can rent for {shop.company.longest_loan_days} days at most."
-        )
-    if (last - today).days > BOOKED_AHEAD_DAYS:
-        raise exceptions.InvalidDays(f"You can book {BOOKED_AHEAD_DAYS} days ahead at most.")
+# From here on, what they haven't paid is a debt, and not only missing.
+AFTER_PICKUP = (Status.OUT, Status.BACK, Status.CLOSED)
 
 
 # --- Renting --------------------------------------------------------------------------------
@@ -132,43 +79,116 @@ def hold(
     customer: Mapping[str, str],
     request_key: str,
 ) -> Rental:
-    """Keeps the items for a customer while they pay. The same key gives the same rental."""
+    """Keeps the items for a customer while they pay. The same key gives the same rental.
+
+    A shop that can't be paid online gets a request instead, and a day to answer it.
+    """
     products = lock_products(shop.company_id, slug__in=wanted, is_published=True)
     if again := Rental.objects.filter(company_id=shop.company_id, request_key=request_key).first():
         return again
-    if len(products) != len(wanted):
-        raise exceptions.WrongItems("Some of these items can't be rented any more.")
-    price = quote(
-        shop,
-        [(product, wanted[product.slug]) for product in products],
-        first_day,
-        last_day,
-        customer["state"],
-    )
-    details = dict(customer)
-    person, _ = Customer.objects.update_or_create(
-        company_id=shop.company_id, email=details.pop("email"), defaults=details
-    )
+    check_days(shop, first_day, last_day)
+    price = quote(shop, all_of(wanted, products), first_day, last_day, customer["state"])
+    if find_blocked(shop.company_id, customer):
+        raise exceptions.AskTheShop()
+    person = remember_customer(shop.company_id, customer)
     if person.rentals.filter(status=Status.HELD).count() >= UNPAID_PER_CUSTOMER:
         raise exceptions.TooManyHolds()
+    is_request = money.provider_for(shop.company) is None
+    rental = make_rental(
+        shop, price, person, request_key=request_key, status=Status.HELD, is_request=is_request
+    )
+    if is_request:
+        mail.later(rental, lambda: mail.requested(rental, shop))
+    return rental
 
-    starts_at, ends_at = shop.hours_from(first_day, last_day)
+
+@transaction.atomic
+def accept(rental_id: int, *, actor: Employee) -> Rental:
+    """Yes to a request. They pay when they come, or before."""
+    rental = lock(rental_id)
+    if rental.status != Status.HELD:
+        raise exceptions.WrongStatus("Nobody is waiting for an answer any more.")
+    confirm(rental, actor)
+    return rental
+
+
+@transaction.atomic
+def rent_at_counter(
+    shop: Shop,
+    *,
+    wanted: Mapping[str, int],
+    first_day: date,
+    last_day: date,
+    customer: Customer | Mapping[str, str],
+    actor: Employee,
+    request_key: str,
+    discount: int = 0,
+    deposit: int | None = None,
+) -> Rental:
+    """Someone is standing at the counter, or calls. They can pay now, later, or in parts."""
+    products = lock_products(shop.company_id, slug__in=wanted)
+    if again := Rental.objects.filter(company_id=shop.company_id, request_key=request_key).first():
+        return again
+    check_days(shop, first_day, last_day, at_counter=True)
+    details = contact_of(customer) if isinstance(customer, Customer) else customer
+    price = quote(
+        shop,
+        all_of(wanted, products),
+        first_day,
+        last_day,
+        details["state"],
+        discount=discount,
+        deposit=deposit,
+    )
+    if blocked := find_blocked(shop.company_id, details):
+        raise exceptions.CustomerBlocked(f"You don't rent to {blocked.full_name} any more.")
+    if not isinstance(customer, Customer):
+        customer = remember_customer(shop.company_id, details)
+    rental = make_rental(
+        shop, price, customer, request_key=request_key, status=Status.CONFIRMED, made_by=actor
+    )
+    record([rental_event(Event.Type.RENTAL_CONFIRMED, rental, actor)])
+    mail.later(rental, lambda: mail.booked(rental))
+    return rental
+
+
+def all_of(wanted: Mapping[str, int], products: Sequence[Product]) -> list[tuple[Product, int]]:
+    if len(products) != len(wanted):
+        raise exceptions.WrongItems("Some of these items can't be rented any more.")
+    return [(product, wanted[product.slug]) for product in products]
+
+
+def make_rental(
+    shop: Shop,
+    price: Quote,
+    customer: Customer,
+    *,
+    request_key: str,
+    status: Status,
+    is_request: bool = False,
+    made_by: Employee | None = None,
+) -> Rental:
+    starts_at, ends_at = shop.hours_from(price.first_day, price.last_day)
     rental = Rental.objects.create(
         company_id=shop.company_id,
         reference="".join(secrets.choice(REFERENCE_LETTERS) for _ in range(7)),
-        customer=person,
-        first_day=first_day,
-        last_day=last_day,
+        customer=customer,
+        status=status,
+        first_day=price.first_day,
+        last_day=price.last_day,
         starts_at=starts_at,
         ends_at=ends_at,
         rent=price.rent,
+        discount=price.discount,
         cgst=price.gst.cgst,
         sgst=price.gst.sgst,
         igst=price.gst.igst,
         deposit=price.deposit,
         request_key=request_key,
-        held_until=clock.now() + HOLD_FOR,
+        held_until=clock.now() + (ANSWER_WITHIN if is_request else HOLD_FOR),
+        is_request=is_request,
         created_at=clock.now(),
+        made_by=made_by,
     )
     RentalLine.objects.bulk_create(
         RentalLine(
@@ -177,6 +197,7 @@ def hold(
             product=line.product,
             quantity=line.quantity,
             daily_price=line.product.daily_price,
+            weekly_price=line.product.weekly_price,
             rent=line.rent,
             deposit=line.deposit,
         )
@@ -186,61 +207,14 @@ def hold(
     return rental
 
 
-def lock_products(company_id: int, **which: Any) -> list[Product]:
-    products = Product.objects.select_for_update(no_key=True).filter(company_id=company_id)
-    return list(products.filter(**which).order_by("pk"))
-
-
-def keep_items(rental: Rental) -> None:
-    """Books an item for everything in the rental, and moves other bookings to make room if
-    that's needed. The products have to be locked."""
-    period = Period(rental.starts_at, rental.ends_at)
-    lines = list(rental.lines.select_related("product"))
-    items = items_of(line.product_id for line in lines)
-    moves: dict[int, int] = {}
-    chosen: list[int] = []
-    for line in lines:
-        mine = items[line.product_id]
-        found = plan(mine, busy_times(mine), line.quantity, period)
-        if found is None:
-            raise exceptions.NotEnoughLeft(
-                f"{line.product.name} isn't free on all of these days any more."
-            )
-        moves |= found.moves
-        chosen += found.items
-    try:
-        with transaction.atomic():
-            move_bookings(moves)
-            Reservation.objects.bulk_create(
-                Reservation(
-                    company_id=rental.company_id,
-                    asset_id=item,
-                    rental=rental,
-                    starts_at=rental.starts_at,
-                    ends_at=rental.ends_at,
-                )
-                for item in chosen
-            )
-    except IntegrityError as error:
-        # An employee booked one of these items in the same moment. PostgreSQL noticed.
-        raise exceptions.NotEnoughLeft("Someone else was faster. Please try again.") from error
-
-
-def move_bookings(moves: Mapping[int, int]) -> None:
-    """In one statement, so that two bookings can swap their items."""
-    bookings = list(Reservation.objects.filter(pk__in=moves))
-    for booking in bookings:
-        booking.asset_id = moves[booking.pk]
-    if bookings:
-        Reservation.objects.bulk_update(bookings, ["asset"])
-
-
 def lock(rental_id: int) -> Rental:
     rentals = Rental.objects.select_for_update(of=("self",), no_key=True)
     return rentals.select_related("customer", "company").get(pk=rental_id)
 
 
-def rental_event(event_type: Event.Type, rental: Rental, actor: Employee | None) -> Event:
+def rental_event(
+    event_type: Event.Type, rental: Rental, actor: Employee | None, **more: Any
+) -> Event:
     data = {
         "reference": rental.reference,
         "status": rental.status,
@@ -250,7 +224,40 @@ def rental_event(event_type: Event.Type, rental: Rental, actor: Employee | None)
         "late_fee": rental.late_fee,
         "damage_fee": rental.damage_fee,
     }
-    return new_event(event_type, rental.company_id, data, actor)
+    return new_event(event_type, rental.company_id, data | more, actor)
+
+
+# --- Customers ------------------------------------------------------------------------------
+
+
+def contact_of(customer: Customer) -> dict[str, str]:
+    return {name: getattr(customer, name) for name in ("email", "phone", "state")}
+
+
+def remember_customer(company_id: int, details: Mapping[str, str]) -> Customer:
+    """Whoever gives the same phone number and the same email is the same person. At the counter,
+    the phone number is enough, because someone there knows whom they're talking to."""
+    same_phone = Customer.objects.filter(
+        company_id=company_id, phone_digits=last_digits(details["phone"])
+    )
+    given = {name: value for name, value in details.items() if name != "email"}
+    if not details["email"] and (known := same_phone.order_by("-id").first()):
+        for name, value in given.items():
+            if value:
+                setattr(known, name, value)
+        known.save(update_fields=list(given))
+        return known
+    return same_phone.update_or_create(
+        email=details["email"], defaults=given, create_defaults=given | {"company_id": company_id}
+    )[0]
+
+
+def find_blocked(company_id: int, details: Mapping[str, str]) -> Customer | None:
+    """One of both is enough here. Otherwise, a new email address would unblock anyone."""
+    same = Q(phone_digits=last_digits(details["phone"]))
+    if details["email"]:
+        same |= Q(email=details["email"])
+    return Customer.objects.filter(same, company_id=company_id, is_blocked=True).first()
 
 
 # --- Paying ---------------------------------------------------------------------------------
@@ -258,58 +265,125 @@ def rental_event(event_type: Event.Type, rental: Rental, actor: Employee | None)
 
 def next_payment(rental: Rental) -> Payment:
     """What the customer has to pay now. It talks to the provider, so not in a transaction."""
-    if rental.status == Status.HELD:
-        amount, purpose = rental.total, Payment.Purpose.RENTAL
-    elif rental.owed:
-        amount, purpose = rental.owed, Payment.Purpose.REST
-    else:
+    amount = rental.owed
+    if amount <= 0:
         raise exceptions.NothingToPay()
+    purpose = purpose_now(rental)
     open_one = rental.payments.filter(
         purpose=purpose, amount=amount, status=Payment.Status.PENDING
     ).first()
     return open_one or money.start_payment(rental.company, rental.pk, amount, purpose)
 
 
+def purpose_now(rental: Rental) -> Payment.Purpose:
+    is_over = rental.status == Status.CLOSED
+    return Payment.Purpose.REST if is_over else Payment.Purpose.RENTAL
+
+
 @transaction.atomic
 def payment_arrived(payment: Payment, payment_number: str) -> Rental:
-    """Someone paid. The browser and the provider both say so, in any order, and the provider
-    may say it twice, or an hour later. Only the first time counts."""
+    """Someone paid online. The browser and the provider both say so, in any order, and the
+    provider may say it twice, or an hour later. Only the first time counts."""
     rental = lock(payment.rental_id)
     if not money.mark_paid(payment, payment_number):
         return rental
-    source = f"payment:{payment.pk}"
+    if rental.status == Status.EXPIRED:
+        get_items_again(rental)
+    if too_much := count_payment(rental, payment):
+        # The items are gone, or they paid twice, such as in two tabs or also at the counter.
+        mail.later(rental, lambda: mail.paid_back(rental, too_much))
+    elif rental.status == Status.HELD:
+        confirm(rental, None)
+    return rental
 
-    if payment.purpose == Payment.Purpose.REST:
-        books.record(
-            rental.company_id,
-            Entry.Kind.PAID,
-            source,
-            {Account.PROVIDER: payment.amount, Account.RECEIVABLE: -payment.amount},
-            rental_id=rental.pk,
-        )
-        if rental.owed < 0:  # They paid twice, in two tabs.
-            pay_back(payment, payment.amount, Refund.Reason.NOT_NEEDED, Account.RECEIVABLE)
-        return rental
 
+@transaction.atomic
+def take_payment(
+    rental_id: int, *, amount: int, provider: Provider, note: str = "", actor: Employee
+) -> Rental:
+    """Someone at the counter has the money in their hand, or on the screen of their phone."""
+    rental = lock(rental_id)
+    owed = rental.owed
+    if owed <= 0:
+        raise exceptions.NothingToPay()
+    if amount > owed:
+        raise exceptions.TooMuch(f"Only {mail.rupees(owed)} is open.")
+    payment = money.take_by_hand(
+        rental.company_id,
+        rental.pk,
+        amount,
+        purpose_now(rental),
+        provider=provider,
+        note=note,
+        taken_by=actor,
+    )
+    count_payment(rental, payment)
+    record([payment_event(Event.Type.PAYMENT_TAKEN, rental, actor, amount, provider)])
+    if rental.status == Status.HELD:
+        # They began online, and then came to the shop. Whoever takes money also says yes.
+        confirm(rental, actor)
+    return rental
+
+
+@transaction.atomic
+def undo_payment(payment_id: UUID, *, actor: Employee) -> Rental:
+    """Someone wrote down a payment that never came, or the wrong amount. Nothing is deleted:
+    the books show both."""
+    payment = Payment.objects.get(pk=payment_id)
+    rental = lock(payment.rental_id)
+    payment.refresh_from_db()
+    if not payment.is_by_hand or not payment.left or rental.status == Status.CANCELLED:
+        raise exceptions.CannotUndo()
+    amount = payment.left
+    refund = give_back(payment, amount, Refund.Reason.MISTAKE, theirs(rental), by_hand=True)
+    money.paid_back_by_hand(refund, Provider(payment.provider), actor)
+    record([payment_event(Event.Type.PAYMENT_UNDONE, rental, actor, amount, payment.provider)])
+    return rental
+
+
+@transaction.atomic
+def paid_back_by_hand(refund: Refund, *, provider: Provider, actor: Employee) -> Rental:
+    rental = lock(refund.payment.rental_id)
+    if not money.paid_back_by_hand(refund, provider, actor):
+        raise exceptions.PaidBackAlready()
+    record([payment_event(Event.Type.PAID_BACK, rental, actor, refund.amount, provider)])
+    return rental
+
+
+def payment_event(
+    event_type: Event.Type, rental: Rental, actor: Employee, amount: int, provider: str
+) -> Event:
+    return rental_event(event_type, rental, actor, amount=amount, provider=provider)
+
+
+def theirs(rental: Rental) -> Account:
+    """Where the customer's side of a payment belongs: they pay ahead, or they pay a debt."""
+    return Account.RECEIVABLE if rental.status in AFTER_PICKUP else Account.ADVANCES
+
+
+def count_payment(rental: Rental, payment: Payment) -> int:
+    """Writes it in the books. What's more than they owe goes back, and that's the answer."""
+    account = theirs(rental)
     books.record(
         rental.company_id,
         Entry.Kind.PAID,
-        source,
-        {Account.PROVIDER: payment.amount, Account.ADVANCES: -payment.amount},
+        f"payment:{payment.pk}",
+        {arrives_in(payment.provider): payment.amount, account: -payment.amount},
         rental_id=rental.pk,
     )
-    if rental.status == Status.EXPIRED:
-        get_items_again(rental)
-    if rental.status == Status.HELD:
-        rental.status = Status.CONFIRMED
-        rental.save(update_fields=["status"])
-        record([rental_event(Event.Type.RENTAL_CONFIRMED, rental, None)])
-        transaction.on_commit(lambda: mail.confirmed(rental))
-    else:
-        # The items are gone, or this is the second payment for the same rental.
-        pay_back(payment, payment.amount, Refund.Reason.NOT_NEEDED, Account.ADVANCES)
-        transaction.on_commit(lambda: mail.paid_back(rental, payment.amount))
-    return rental
+    too_much = min(max(0, -rental.owed), payment.amount)
+    if too_much:
+        give_back(payment, too_much, Refund.Reason.NOT_NEEDED, account)
+    return too_much
+
+
+def confirm(rental: Rental, actor: Employee | None) -> None:
+    rental.status = Status.CONFIRMED
+    rental.save(update_fields=["status"])
+    record([rental_event(Event.Type.RENTAL_CONFIRMED, rental, actor)])
+    mail.later(rental, lambda: mail.confirmed(rental))
+    if actor is None:
+        mail.later(rental, lambda: mail.ordered(rental, shop_of(rental.company)))
 
 
 def get_items_again(rental: Rental) -> None:
@@ -324,9 +398,34 @@ def get_items_again(rental: Rental) -> None:
         rental.status = Status.HELD
 
 
-def pay_back(payment: Payment, amount: int, reason: Refund.Reason, account: Account) -> None:
-    """Promises to pay back money that's in one of our accounts."""
-    refund = money.refund(payment, amount, reason)
+def pay_back(
+    rental: Rental,
+    amount: int,
+    reason: Refund.Reason,
+    account: Account,
+    *,
+    by: Provider | None = None,
+    actor: Employee | None = None,
+) -> None:
+    """Out of everything they paid. Online payments go back by themselves, and for the others,
+    someone has to do it. `by` says that someone just did, for all of it."""
+    payments = sorted(payments_of(rental.pk), key=lambda one: one.is_by_hand != bool(by))
+    for payment in payments:
+        part = min(amount, payment.left)
+        if part:
+            refund = give_back(payment, part, reason, account, by_hand=bool(by))
+            amount -= part
+            if by and actor:
+                money.paid_back_by_hand(refund, by, actor)
+    if amount:
+        raise RuntimeError("Nobody gets back more than they paid.")
+
+
+def give_back(
+    payment: Payment, amount: int, reason: Refund.Reason, account: Account, *, by_hand: bool = False
+) -> Refund:
+    """Promises to pay back a part of one payment, out of one of our accounts."""
+    refund = money.refund(payment, amount, reason, by_hand=by_hand)
     books.record(
         payment.company_id,
         Entry.Kind.REFUND,
@@ -334,6 +433,7 @@ def pay_back(payment: Payment, amount: int, reason: Refund.Reason, account: Acco
         {account: amount, Account.REFUNDS: -amount},
         rental_id=payment.rental_id,
     )
+    return refund
 
 
 @transaction.atomic
@@ -346,11 +446,9 @@ def give_up_waiting(rental_id: int) -> bool:
     rental.ended_at = clock.now()
     rental.save(update_fields=["status", "ended_at"])
     release_items(rental, Reservation.Status.EXPIRED)
+    if rental.is_request:
+        mail.later(rental, lambda: mail.not_answered(rental))
     return True
-
-
-def release_items(rental: Rental, status: Reservation.Status) -> None:
-    rental.reservations.filter(status=Reservation.Status.ACTIVE).update(status=status)
 
 
 # --- Cancelling -----------------------------------------------------------------------------
@@ -369,34 +467,49 @@ def cancellation_fee(rental: Rental, shop: Shop) -> int:
     return min(one_day, rental.rent)
 
 
+def kept_when_cancelled(rental: Rental, shop: Shop, paid: int) -> tuple[int, Gst]:
+    """The fee and its tax. It's never more than they paid: nobody runs after the rest."""
+    fee = cancellation_fee(rental, shop)
+    gst = gst_for(shop, fee, rental.customer.state)
+    if fee + gst.total > paid:
+        gst = gst_for(shop, without_gst(paid) if gst.total else paid, rental.customer.state)
+        fee = paid - gst.total
+    return fee, gst
+
+
 @transaction.atomic
-def cancel(rental_id: int, *, actor: Employee | None = None) -> Rental:
+def cancel(
+    rental_id: int, *, actor: Employee | None = None, pay_back_by: Provider | None = None
+) -> Rental:
     """By the customer, or by the company. When the company cancels, it never costs anything."""
     rental = lock(rental_id)
     if rental.status not in (Status.HELD, Status.CONFIRMED):
         raise exceptions.WrongStatus("This rental can't be cancelled any more.")
+    shop, paid = shop_of(rental.company), rental.paid
+    fee, gst = (0, Gst()) if actor else kept_when_cancelled(rental, shop, paid)
+    kept = fee + gst.total
+    if kept:
+        books.record(
+            rental.company_id,
+            Entry.Kind.CANCELLED,
+            f"cancelled:{rental.pk}",
+            {
+                Account.ADVANCES: kept,
+                Account.FEES: -fee,
+                Account.CGST: -gst.cgst,
+                Account.SGST: -gst.sgst,
+                Account.IGST: -gst.igst,
+            },
+            rental_id=rental.pk,
+        )
+        line = {"text": "Cancelled too late", "quantity": 1, "days": None, "amount": fee}
+        issue_invoice(rental, [line], gst)
+    if back := paid - kept:
+        pay_back(
+            rental, back, Refund.Reason.CANCELLED, Account.ADVANCES, by=pay_back_by, actor=actor
+        )
     if rental.status == Status.CONFIRMED:
-        shop = shop_of(rental.company)
-        fee = 0 if actor else cancellation_fee(rental, shop)
-        gst = gst_for(shop, fee, rental.customer.state)
-        kept = fee + gst.total
-        if kept:
-            books.record(
-                rental.company_id,
-                Entry.Kind.CANCELLED,
-                f"cancelled:{rental.pk}",
-                {
-                    Account.ADVANCES: kept,
-                    Account.FEES: -fee,
-                    Account.CGST: -gst.cgst,
-                    Account.SGST: -gst.sgst,
-                    Account.IGST: -gst.igst,
-                },
-                rental_id=rental.pk,
-            )
-        back = rental.total - kept
-        pay_back(rental.paid_with(), back, Refund.Reason.CANCELLED, Account.ADVANCES)
-        transaction.on_commit(lambda: mail.cancelled(rental, back))
+        mail.later(rental, lambda: mail.cancelled(rental))
     rental.status = Status.CANCELLED
     rental.ended_at = clock.now()
     rental.save(update_fields=["status", "ended_at"])
@@ -409,7 +522,9 @@ def cancel(rental_id: int, *, actor: Employee | None = None) -> Rental:
 
 
 @transaction.atomic
-def hand_over(rental_id: int, tags: Sequence[str], *, actor: Employee) -> Rental:
+def hand_over(
+    rental_id: int, tags: Sequence[str], *, actor: Employee, pays_later: bool = False
+) -> Rental:
     """The customer takes the items along. These are the ones that were really handed over,
     which don't have to be the ones that were booked, as long as they're the same."""
     rental = lock(rental_id)
@@ -418,10 +533,14 @@ def hand_over(rental_id: int, tags: Sequence[str], *, actor: Employee) -> Rental
         raise exceptions.WrongStatus(f"This rental is {rental.get_status_display().lower()}.")
     if now >= rental.ends_at:
         raise exceptions.InvalidDays("The days of this rental are over.")
+    owed = rental.owed
+    if owed > 0 and not pays_later:
+        raise exceptions.NotPaidYet(f"{mail.rupees(owed)} is still open.")
     lines = list(rental.lines.select_related("product"))
-    lock_products(rental.company_id, pk__in=[line.product_id for line in lines])
-    items = chosen_items(rental, lines, tags)
-    make_room(rental, lines, items, Period(min(now, rental.starts_at), rental.ends_at))
+    needs = needs_of(lines)
+    lock_products(rental.company_id, pk__in=[need.product.pk for need in needs])
+    items = chosen_items(rental, needs, tags)
+    make_room(rental, needs, items, Period(min(now, rental.starts_at), rental.ends_at))
 
     checkouts = CheckOut.objects.bulk_create(
         CheckOut(
@@ -451,8 +570,9 @@ def hand_over(rental_id: int, tags: Sequence[str], *, actor: Employee) -> Rental
         Entry.Kind.HANDED_OVER,
         f"handed-over:{rental.pk}",
         {
-            # What was paid ahead is now earned, except for the deposit.
-            Account.ADVANCES: rental.total,
+            # What was paid ahead is now earned, except for the deposit. The rest is a debt.
+            Account.ADVANCES: rental.total - owed,
+            Account.RECEIVABLE: owed,
             Account.RENT: -rental.rent,
             Account.CGST: -rental.cgst,
             Account.SGST: -rental.sgst,
@@ -461,19 +581,7 @@ def hand_over(rental_id: int, tags: Sequence[str], *, actor: Employee) -> Rental
         },
         rental_id=rental.pk,
     )
-    issue_invoice(
-        rental,
-        [
-            {
-                "text": f"Rent of {line.product.name}",
-                "quantity": line.quantity,
-                "days": rental.days,
-                "amount": line.rent,
-            }
-            for line in lines
-        ],
-        Gst(rental.cgst, rental.sgst, rental.igst),
-    )
+    issue_invoice(rental, rent_lines(rental, lines), Gst(rental.cgst, rental.sgst, rental.igst))
     for item in items:
         item.status = Asset.Status.CHECKED_OUT
     record(
@@ -485,70 +593,125 @@ def hand_over(rental_id: int, tags: Sequence[str], *, actor: Employee) -> Rental
     return rental
 
 
-def chosen_items(rental: Rental, lines: Sequence[RentalLine], tags: Sequence[str]) -> list[Asset]:
-    """The items with these tags, if they're what the customer rented."""
-    items = list(
-        Asset.objects.select_for_update(of=("self",), no_key=True)
-        .filter(company_id=rental.company_id, asset_tag__in=tags)
-        .order_by("pk")
+def rent_lines(rental: Rental, lines: Sequence[RentalLine]) -> list[dict[str, Any]]:
+    """For the invoice."""
+    found = [
+        {
+            "text": f"Rent of {line.product.name}",
+            "quantity": line.quantity,
+            "days": rental.days,
+            "amount": line.rent,
+        }
+        for line in lines
+    ]
+    if rental.discount:
+        less = {"text": "Discount", "quantity": 1, "days": None, "amount": -rental.discount}
+        found.append(less)
+    return found
+
+
+# --- Keeping it longer ----------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Extension:
+    """What some more days cost. They're priced like one long rental, so a week stays cheap."""
+
+    last_day: date
+    extra: dict[int, int]
+    gst: Gst
+
+    @property
+    def rent(self) -> int:
+        return sum(self.extra.values())
+
+    @property
+    def total(self) -> int:
+        return self.rent + self.gst.total
+
+
+def extension(rental: Rental, last_day: date) -> Extension:
+    shop = shop_of(rental.company)
+    if last_day <= rental.last_day:
+        raise exceptions.InvalidDays("That isn't longer than before.")
+    days = (last_day - rental.first_day).days + 1
+    if days > rental.company.longest_loan_days:
+        raise exceptions.InvalidDays(
+            f"You can rent for {rental.company.longest_loan_days} days at most."
+        )
+    extra = {
+        line.pk: max(
+            0, line.quantity * rent_for(days, line.daily_price, line.weekly_price) - line.rent
+        )
+        for line in rental.lines.all()
+    }
+    return Extension(last_day, extra, gst_for(shop, sum(extra.values()), rental.customer.state))
+
+
+@transaction.atomic
+def extend(rental_id: int, last_day: date, *, actor: Employee) -> Rental:
+    """The customer calls, and wants to keep everything for longer. They pay when they come."""
+    rental = lock(rental_id)
+    if rental.status not in (Status.CONFIRMED, Status.OUT):
+        raise exceptions.WrongStatus("This rental can't get longer any more.")
+    more = extension(rental, last_day)
+    needs = needs_of(rental.lines.select_related("product"))
+    lock_products(rental.company_id, pk__in=[need.product.pk for need in needs])
+    before = rental.last_day
+    rental.last_day = last_day
+    rental.ends_at = shop_of(rental.company).hours_from(last_day, last_day)[1]
+    if rental.status == Status.CONFIRMED:
+        release_items(rental, Reservation.Status.CANCELLED)
+        keep_items(rental)
+    else:
+        keep_for_longer(rental)
+
+    for line in rental.lines.all():
+        line.rent += more.extra[line.pk]
+        line.save(update_fields=["rent"])
+    rental.rent += more.rent
+    rental.cgst += more.gst.cgst
+    rental.sgst += more.gst.sgst
+    rental.igst += more.gst.igst
+    # The evening before the new last day, they hear from us again.
+    rental.reminded_at = None
+    rental.save(
+        update_fields=["last_day", "ends_at", "rent", "cgst", "sgst", "igst", "reminded_at"]
     )
-    if unknown := set(tags) - {item.asset_tag for item in items}:
-        raise exceptions.WrongItems(f"There's no item with the tag {sorted(unknown)[0]}.")
-    for item in items:
-        if item.status != Asset.Status.AVAILABLE:
-            raise exceptions.WrongItems(f"{item.asset_tag} isn't here.")
-    for line in lines:
-        count = sum(item.product_id == line.product_id for item in items)
-        if count != line.quantity:
-            raise exceptions.WrongItems(
-                f"This rental needs {line.quantity} of {line.product.name}, and not {count}."
-            )
-    if len(items) != sum(line.quantity for line in lines):
-        raise exceptions.WrongItems("Some of these items aren't part of this rental.")
-    return items
+    if rental.status == Status.OUT and more.total:
+        # They have everything already, so this is earned, and not paid ahead.
+        books.record(
+            rental.company_id,
+            Entry.Kind.EXTENDED,
+            f"extended:{rental.pk}:{last_day}",
+            {
+                Account.RECEIVABLE: more.total,
+                Account.RENT: -more.rent,
+                Account.CGST: -more.gst.cgst,
+                Account.SGST: -more.gst.sgst,
+                Account.IGST: -more.gst.igst,
+            },
+            rental_id=rental.pk,
+        )
+        days = (last_day - before).days
+        longer = {"text": "Kept for longer", "quantity": 1, "days": days, "amount": more.rent}
+        issue_invoice(rental, [longer], more.gst)
+    record([rental_event(Event.Type.RENTAL_EXTENDED, rental, actor)])
+    mail.later(rental, lambda: mail.extended(rental))
+    return rental
 
 
-def make_room(
-    rental: Rental, lines: Sequence[RentalLine], items: Sequence[Asset], period: Period
-) -> None:
-    """Moves our own bookings to the items that were picked up, and other customers' bookings
-    away from them."""
-    own = list(rental.reservations.active().select_related("asset"))
-    is_as_booked = {booking.asset_id for booking in own} == {item.pk for item in items}
-    if is_as_booked and period.start == rental.starts_at:
-        return
+def keep_for_longer(rental: Rental) -> None:
+    """The items stay with them, so other bookings have to move, if they can."""
+    still_out = list(rental.checkouts.filter(returned_at=None).select_related("asset"))
+    period = Period(rental.handed_over_at or rental.starts_at, rental.ends_at)
+    items = items_of(one.asset.product_id for one in still_out if one.asset.product_id)
     moves: dict[int, int] = {}
-    everything = items_of(line.product_id for line in lines)
-    for line in lines:
-        mine = everything[line.product_id]
-        taken = [item for item in items if item.product_id == line.product_id]
-        busy = busy_times(mine, except_for=rental)
-        rest = [entry for entry in busy if not is_in_the_way(entry, taken, period)]
-        rest += [Busy(item.pk, period) for item in taken]
-        for entry in busy:
-            if not is_in_the_way(entry, taken, period):
-                continue
-            found = plan(mine, rest, 1, entry.period) if entry.booking else None
-            if found is None or entry.booking is None:
-                tag = next(item.asset_tag for item in taken if item.pk == entry.item)
-                raise exceptions.KeptForSomeoneElse(
-                    f"{tag} is kept for someone else. Please take another one."
-                )
-            moves |= {entry.booking: found.items[0]} | found.moves
-            rest = [
-                Busy(found.moves.get(other.booking or 0, other.item), other.period, other.booking)
-                for other in rest
-            ]
-            rest.append(Busy(found.items[0], entry.period, entry.booking))
-        # By the product, and not by looking in `mine`. The item that they booked may need a
-        # repair by now, and then it isn't in there.
-        bookings = [one.pk for one in own if one.asset.product_id == line.product_id]
-        moves |= dict(zip(bookings, (item.pk for item in taken), strict=True))
+    for product, mine in items.items():
+        taken = [one.asset for one in still_out if one.asset.product_id == product]
+        moves |= moves_away_from(taken, mine, rental, period, "It has to come back on time.")
     move_bookings(moves)
-
-
-def is_in_the_way(entry: Busy, taken: Sequence[Asset], period: Period) -> bool:
-    return entry.item in {item.pk for item in taken} and entry.period.overlaps(period)
+    rental.checkouts.filter(returned_at=None).update(due_at=rental.ends_at)
 
 
 # --- Coming back ----------------------------------------------------------------------------
@@ -575,7 +738,7 @@ def late_fee_for(rental: Rental) -> int:
     zone = ZoneInfo(rental.company.timezone)
     return sum(
         max(0, (local_day(checkout.returned_at, zone) - rental.last_day).days)
-        * price[checkout.asset.product_id or 0]
+        * price.get(checkout.asset.product_id or 0, 0)
         for checkout in rental.checkouts.select_related("asset")
         if checkout.returned_at
     )
@@ -586,21 +749,25 @@ def local_day(moment: datetime, zone: ZoneInfo) -> date:
 
 
 @transaction.atomic
-def close(rental_id: int, *, damage_fee: int, actor: Employee) -> Rental:
-    """Someone looked at the items. Fees come out of the deposit, and the rest goes back."""
+def close(
+    rental_id: int, *, damage_fee: int, actor: Employee, pay_back_by: Provider | None = None
+) -> Rental:
+    """Someone looked at the items. What's open comes out of the deposit, and the rest goes
+    back."""
     rental = lock(rental_id)
     if rental.status != Status.BACK:
         raise exceptions.WrongStatus("Everything has to be back before you can close this.")
     shop = shop_of(rental.company)
     gst = gst_for(shop, rental.late_fee, rental.customer.state)
+    owed = rental.owed
     rental.damage_fee = damage_fee
     rental.fee_gst = gst.total
     rental.status = Status.CLOSED
     rental.ended_at = clock.now()
     rental.save(update_fields=["status", "damage_fee", "fee_gst", "ended_at"])
 
-    from_deposit = min(rental.fees, rental.deposit)
-    if rental.fees:
+    from_deposit = min(owed + rental.fees, rental.deposit)
+    if from_deposit or rental.fees:
         books.record(
             rental.company_id,
             Entry.Kind.SETTLED,
@@ -620,9 +787,9 @@ def close(rental_id: int, *, damage_fee: int, actor: Employee) -> Rental:
         late = {"text": "Late return", "quantity": 1, "days": None, "amount": rental.late_fee}
         issue_invoice(rental, [late], gst)
     if back := rental.deposit - from_deposit:
-        pay_back(rental.paid_with(), back, Refund.Reason.DEPOSIT, Account.DEPOSITS)
+        pay_back(rental, back, Refund.Reason.DEPOSIT, Account.DEPOSITS, by=pay_back_by, actor=actor)
     record([rental_event(Event.Type.RENTAL_CLOSED, rental, actor)])
-    transaction.on_commit(lambda: mail.closed(rental))
+    mail.later(rental, lambda: mail.closed(rental))
     return rental
 
 
@@ -670,9 +837,10 @@ def set_items(product: Product, tags: set[str]) -> None:
     leaving = items.filter(product=product).exclude(asset_tag__in=tags)
     moving = items.filter(asset_tag__in=tags).exclude(product=product).exclude(product=None)
     for item in [*leaving, *moving]:
-        if item.reservations.active().exclude(rental=None).exists():
+        bookings = item.reservations.active().exclude(rental=None)
+        if bookings.exists() or item.checkouts.filter(returned_at=None, employee=None).exists():
             raise exceptions.KeptForSomeoneElse(
-                f"A customer has booked {item.asset_tag}. Change it when that rental is over."
+                f"A customer has {item.asset_tag}. Change it when that rental is over."
             )
     leaving.update(product=None)
     items.filter(asset_tag__in=tags).update(product=product)

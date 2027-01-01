@@ -25,8 +25,10 @@ def busy_times(items: Sequence[int], *, except_for: Rental | None = None) -> lis
     """Everything from now on that keeps these items busy."""
     now = clock.now()
     bookings = Reservation.objects.active().filter(asset__in=items, ends_at__gt=now)
+    still_out = CheckOut.objects.filter(asset__in=items, returned_at=None)
     if except_for:
         bookings = bookings.exclude(rental=except_for)
+        still_out = still_out.exclude(rental=except_for)
     busy = [
         # An employee books one particular item. A customer gets any that's the same.
         Busy(item, Period(start, end), pk if rental else None)
@@ -36,7 +38,6 @@ def busy_times(items: Sequence[int], *, except_for: Rental | None = None) -> lis
     ]
     # What's late could come back any moment, but nobody should count on it today.
     tomorrow = now + timedelta(days=1)
-    still_out = CheckOut.objects.filter(asset__in=items, returned_at=None)
     busy += [
         Busy(item, Period(start, max(end, tomorrow) if end < now else end))
         for item, start, end in still_out.values_list("asset", "checked_out_at", "due_at")

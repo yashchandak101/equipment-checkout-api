@@ -53,7 +53,8 @@ test("a customer rents, pays, picks up and gets the deposit back @phone", async 
 }) => {
   const { shop, tag } = await addProduct(page, "Test drone");
   const customer = await (await browser.newContext()).newPage();
-  await rent(customer, shop, "Test drone", 0, 1);
+  // Not from today, because the demo's shop is closed after seven in the evening.
+  await rent(customer, shop, "Test drone", 1, 2);
   // Two days and 18% GST, and the deposit.
   await customer.getByRole("button", { name: "Pay ₹7,360" }).click();
   await expect(customer.getByRole("heading", { name: "It's yours" })).toBeVisible();

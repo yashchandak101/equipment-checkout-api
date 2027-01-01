@@ -37,6 +37,42 @@ class KeptForSomeoneElse(DomainError):
     code = "kept_for_someone_else"
 
 
+class AskTheShop(DomainError):
+    """They can't know why. Maybe it's about someone else with the same number."""
+
+    status = HTTPStatus.FORBIDDEN
+    code = "ask_the_shop"
+    message = "This shop can't take your order online. Please call them."
+
+
+class CustomerBlocked(DomainError):
+    code = "customer_blocked"
+
+
+class CustomerKnown(DomainError):
+    code = "customer_known"
+    message = "Another customer has this phone number and email already."
+
+
+class TooMuch(DomainError):
+    status = HTTPStatus.BAD_REQUEST
+    code = "too_much"
+
+
+class NotPaidYet(DomainError):
+    code = "not_paid_yet"
+
+
+class CannotUndo(DomainError):
+    code = "cannot_undo"
+    message = "Only a payment that was taken by hand can be undone."
+
+
+class PaidBackAlready(DomainError):
+    code = "paid_back_already"
+    message = "Someone paid this back already."
+
+
 class NothingToPay(DomainError):
     code = "nothing_to_pay"
     message = "There's nothing left to pay."

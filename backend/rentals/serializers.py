@@ -1,6 +1,5 @@
 """Every amount is in paise: 1050 means ₹10.50."""
 
-from dataclasses import dataclass
 from typing import Any, cast
 
 from django.core.validators import MinValueValidator
@@ -13,12 +12,16 @@ from companies.serializers import LowercaseEmail
 from core.models import Category
 from core.serializers import CheckOutSerializer, OwnRecordField
 from core.shapes import Shape
-from money.models import Invoice, Payment, Refund
+from money.models import BY_HAND_CHOICES, Invoice, Payment, Refund
+from money.services import provider_for
 
 from .models import GSTIN, Customer, Product, Rental, RentalLine, Shop
+from .quotes import Offer
 from .states import GST_CODES, State
 
 MOST_OF_ONE = 50
+# Ten crore rupees. Nobody rents that, but everyone hits a key too often sometimes.
+MOST_MONEY = 100_000_000_00
 
 
 # --- What customers see ---------------------------------------------------------------------
@@ -38,6 +41,9 @@ class ShopFrontSerializer(serializers.ModelSerializer):
     timezone = serializers.CharField(source="company.timezone")
     longest_rental_days = serializers.IntegerField(source="company.longest_loan_days")
     charges_gst = serializers.SerializerMethodField()
+    pays_online = serializers.SerializerMethodField(
+        help_text="Otherwise people ask for things, and pay when they pick them up."
+    )
     categories = serializers.SerializerMethodField()
 
     class Meta:
@@ -53,6 +59,7 @@ class ShopFrontSerializer(serializers.ModelSerializer):
             "timezone",
             "state",
             "charges_gst",
+            "pays_online",
             "longest_rental_days",
             "free_cancellation_hours",
             "categories",
@@ -61,20 +68,13 @@ class ShopFrontSerializer(serializers.ModelSerializer):
     def get_charges_gst(self, shop: Shop) -> bool:
         return bool(shop.gstin)
 
+    def get_pays_online(self, shop: Shop) -> bool:
+        return provider_for(shop.company) is not None
+
     @extend_schema_field(ShopCategorySerializer(many=True))
     def get_categories(self, shop: Shop) -> Any:
         used = Category.objects.filter(company_id=shop.company_id, products__is_published=True)
         return ShopCategorySerializer(used.distinct().order_by("name"), many=True).data
-
-
-@dataclass(frozen=True)
-class Offer:
-    """A product, and what the chosen days mean for it."""
-
-    product: Product
-    total: int
-    free: int | None = None
-    rent: int | None = None
 
 
 class OfferSerializer(serializers.Serializer):
@@ -91,6 +91,15 @@ class OfferSerializer(serializers.Serializer):
         allow_null=True, help_text="How many are free on all of the chosen days."
     )
     rent = serializers.IntegerField(allow_null=True, help_text="For one, on the chosen days.")
+
+
+class CounterOfferSerializer(OfferSerializer):
+    scanned = serializers.SerializerMethodField(
+        help_text="The tag of the item, if you searched for one."
+    )
+
+    def get_scanned(self, offer: Offer) -> str | None:
+        return self.context["scanned"]
 
 
 class FreeDaySerializer(serializers.Serializer):
@@ -146,6 +155,7 @@ class QuotedLineSerializer(serializers.Serializer):
 class QuoteSerializer(serializers.Serializer):
     days = serializers.IntegerField()
     lines = QuotedLineSerializer(many=True)
+    discount = serializers.IntegerField(help_text="Already taken off the rent.")
     rent = serializers.IntegerField()
     cgst = serializers.IntegerField(source="gst.cgst")
     sgst = serializers.IntegerField(source="gst.sgst")
@@ -154,10 +164,19 @@ class QuoteSerializer(serializers.Serializer):
     total = serializers.IntegerField()
 
 
+class PhoneField(serializers.RegexField):
+    """Spaces and dashes are fine. It takes eight digits to be a phone number, though."""
+
+    default_error_messages = {"invalid": "This isn't a phone number."}
+
+    def __init__(self, **options: Any) -> None:
+        super().__init__(r"^\+?[ -]*([0-9][ -]*){8,15}$", max_length=20, **options)
+
+
 class CustomerInput(serializers.Serializer):
     full_name = serializers.CharField(max_length=120)
     email = LowercaseEmail(max_length=150)
-    phone = serializers.RegexField(r"^\+?[0-9 -]{8,20}$", max_length=20)
+    phone = PhoneField()
     address = serializers.CharField(max_length=500)
     gstin = serializers.CharField(
         max_length=15, required=False, allow_blank=True, default="", validators=[GSTIN]
@@ -185,7 +204,7 @@ class RentedLineSerializer(serializers.ModelSerializer):
 class RefundSerializer(serializers.ModelSerializer):
     class Meta:
         model = Refund
-        fields = ["id", "amount", "reason", "status", "created_at"]
+        fields = ["id", "amount", "reason", "status", "provider", "created_at"]
 
 
 class InvoiceSerializer(serializers.ModelSerializer):
@@ -197,7 +216,7 @@ class InvoiceSerializer(serializers.ModelSerializer):
         fields = ["id", "number", "content", "created_at"]
 
 
-AMOUNTS = ["rent", "cgst", "sgst", "igst", "deposit", "total"]
+AMOUNTS = ["discount", "rent", "cgst", "sgst", "igst", "deposit", "total"]
 FEES = ["late_fee", "damage_fee", "fee_gst"]
 
 
@@ -211,6 +230,9 @@ class CustomerRentalSerializer(serializers.ModelSerializer):
     refunds = RefundSerializer(many=True, source="all_refunds")
     invoices = InvoiceSerializer(many=True)
     to_pay = serializers.IntegerField(help_text="What's open right now.")
+    upi_link = serializers.CharField(
+        allow_null=True, help_text="Opens a UPI app, if that's the only way to pay from home."
+    )
     cancellation_fee = serializers.IntegerField(help_text="If they cancelled now, without tax.")
 
     class Meta:
@@ -224,6 +246,7 @@ class CustomerRentalSerializer(serializers.ModelSerializer):
             "starts_at",
             "ends_at",
             "held_until",
+            "is_request",
             "shop",
             "customer_name",
             "email",
@@ -231,6 +254,7 @@ class CustomerRentalSerializer(serializers.ModelSerializer):
             *AMOUNTS,
             *FEES,
             "to_pay",
+            "upi_link",
             "cancellation_fee",
             "refunds",
             "invoices",
@@ -292,14 +316,14 @@ class ShopSerializer(serializers.ModelSerializer):
             "state",
             "gstin",
             "legal_name",
+            "upi_id",
+            "orders_email",
             "free_cancellation_hours",
             "can_be_paid",
         ]
 
     def get_can_be_paid(self, shop: Shop) -> bool:
-        from money.providers import name_of
-
-        return name_of(shop.company) is not None
+        return provider_for(shop.company) is not None
 
     def validate(self, data: dict[str, Any]) -> dict[str, Any]:
         shop = cast(Shop, self.instance)
@@ -308,10 +332,6 @@ class ShopSerializer(serializers.ModelSerializer):
         gstin = data.get("gstin", shop.gstin)
         if gstin and gstin[:2] != GST_CODES[data.get("state", shop.state)]:
             raise serializers.ValidationError({"gstin": "This number is from another state."})
-        if data.get("is_open") and not self.get_can_be_paid(shop):
-            raise serializers.ValidationError(
-                {"is_open": "Connect a payment provider first, or nobody can pay you."}
-            )
         return data
 
 
@@ -362,13 +382,32 @@ class ProductItemsInput(serializers.Serializer):
 
 
 class CustomerSerializer(serializers.ModelSerializer):
+    """Someone who rented before. Their email may be empty, and the phone number never is."""
+
+    email = LowercaseEmail(max_length=150, allow_blank=True)
+    phone = PhoneField()
+
     class Meta:
         model = Customer
-        fields = ["full_name", "email", "phone", "address", "state", "gstin"]
+        fields = [
+            "id",
+            "full_name",
+            "email",
+            "phone",
+            "address",
+            "state",
+            "gstin",
+            "note",
+            "is_blocked",
+        ]
 
 
 class PaymentSerializer(serializers.ModelSerializer):
     refunds = RefundSerializer(many=True)
+    is_by_hand = serializers.BooleanField()
+    taken_by = serializers.CharField(
+        source="taken_by.full_name", default=None, allow_null=True, help_text="Only by hand."
+    )
 
     class Meta:
         model = Payment
@@ -376,8 +415,11 @@ class PaymentSerializer(serializers.ModelSerializer):
             "id",
             "purpose",
             "provider",
+            "is_by_hand",
             "order_number",
             "payment_number",
+            "note",
+            "taken_by",
             "amount",
             "refunded",
             "status",
@@ -390,6 +432,8 @@ class PaymentSerializer(serializers.ModelSerializer):
 class RentalRowSerializer(serializers.ModelSerializer):
     customer_name = serializers.CharField(source="customer.full_name")
     summary = serializers.SerializerMethodField(help_text="Such as '2 x Sony FX3, Tripod'.")
+    paid = serializers.IntegerField(help_text="Without what went back.")
+    owed = serializers.SerializerMethodField(help_text="What's still open.")
 
     class Meta:
         model = Rental
@@ -400,10 +444,16 @@ class RentalRowSerializer(serializers.ModelSerializer):
             "first_day",
             "last_day",
             "summary",
+            "is_request",
             "total",
+            "paid",
+            "owed",
             "late_fee",
             "created_at",
         ]
+
+    def get_owed(self, rental: Rental) -> int:
+        return max(0, rental.owed)
 
     def get_summary(self, rental: Rental) -> str:
         return ", ".join(
@@ -425,7 +475,12 @@ class RentalDetailSerializer(RentalRowSerializer):
     checkouts = CheckOutSerializer(many=True)
     payments = PaymentSerializer(many=True)
     invoices = InvoiceSerializer(many=True)
-    owed = serializers.IntegerField(help_text="What the deposit didn't cover.")
+    made_by = serializers.CharField(
+        source="made_by.full_name",
+        default=None,
+        allow_null=True,
+        help_text="Who did it at the counter. Empty if the customer did it online.",
+    )
     link_token = serializers.CharField(help_text="Opens the customer's page.")
 
     class Meta(RentalRowSerializer.Meta):
@@ -441,7 +496,7 @@ class RentalDetailSerializer(RentalRowSerializer):
             *[name for name in AMOUNTS if name != "total"],
             "damage_fee",
             "fee_gst",
-            "owed",
+            "made_by",
             "customer",
             "lines",
             "booked_items",
@@ -456,9 +511,108 @@ class HandOverInput(serializers.Serializer):
     asset_tags = serializers.ListField(
         child=serializers.CharField(max_length=32), allow_empty=False, max_length=200
     )
-
-
-class CloseInput(serializers.Serializer):
-    damage_fee = serializers.IntegerField(
-        default=0, max_value=100_000_000_00, validators=[MinValueValidator(0)]
+    pays_later = serializers.BooleanField(
+        default=False, help_text="Otherwise it's refused while something is open."
     )
+
+
+class PayBackInput(serializers.Serializer):
+    pay_back_by = serializers.ChoiceField(
+        choices=BY_HAND_CHOICES,
+        required=False,
+        allow_null=True,
+        default=None,
+        help_text="If you just paid it back by hand. Otherwise, online payments go back by"
+        " themselves, and the others wait for you.",
+    )
+
+
+class CloseInput(PayBackInput):
+    damage_fee = serializers.IntegerField(
+        default=0, max_value=MOST_MONEY, validators=[MinValueValidator(0)]
+    )
+
+
+# --- At the counter -------------------------------------------------------------------------
+
+
+class PaymentByHandInput(serializers.Serializer):
+    amount = serializers.IntegerField(min_value=1, max_value=MOST_MONEY)
+    provider = serializers.ChoiceField(choices=BY_HAND_CHOICES)
+    note = serializers.CharField(
+        max_length=80,
+        required=False,
+        allow_blank=True,
+        default="",
+        help_text="Such as the number of the UPI payment.",
+    )
+
+
+class PaidBackInput(serializers.Serializer):
+    provider = serializers.ChoiceField(choices=BY_HAND_CHOICES)
+
+
+class CounterQuoteInput(QuoteInput):
+    state = serializers.ChoiceField(
+        choices=State.choices, required=False, help_text="Leave it out for your own."
+    )
+    discount = serializers.IntegerField(default=0, min_value=0, max_value=MOST_MONEY)
+    deposit = serializers.IntegerField(
+        default=None,
+        allow_null=True,
+        min_value=0,
+        max_value=MOST_MONEY,
+        help_text="Leave it out for the usual one.",
+    )
+
+
+class NewCustomerInput(CustomerInput):
+    """The phone number is enough to find them again."""
+
+    email = LowercaseEmail(max_length=150, required=False, allow_blank=True, default="")
+    address = serializers.CharField(max_length=500, required=False, allow_blank=True, default="")
+
+
+class CounterRentInput(CounterQuoteInput):
+    customer_id = serializers.IntegerField(
+        required=False, allow_null=True, default=None, help_text="Someone you know already."
+    )
+    customer = NewCustomerInput(
+        required=False, allow_null=True, default=None, help_text="Or someone new."
+    )
+    payment = PaymentByHandInput(
+        required=False, allow_null=True, default=None, help_text="What they pay right away."
+    )
+
+    def validate(self, data: dict[str, Any]) -> dict[str, Any]:
+        if (data["customer_id"] is None) == (data["customer"] is None):
+            raise serializers.ValidationError({"customer": "Say who rents: one customer."})
+        return data
+
+
+class LastDayInput(serializers.Serializer):
+    last_day = serializers.DateField()
+
+
+class ExtensionSerializer(serializers.Serializer):
+    last_day = serializers.DateField()
+    rent = serializers.IntegerField(help_text="On top of what they pay already.")
+    cgst = serializers.IntegerField(source="gst.cgst")
+    sgst = serializers.IntegerField(source="gst.sgst")
+    igst = serializers.IntegerField(source="gst.igst")
+    total = serializers.IntegerField()
+
+
+class KnownCustomerSerializer(CustomerSerializer):
+    rental_count = serializers.IntegerField(help_text="What they really picked up.")
+    late_count = serializers.IntegerField(help_text="How often something came back late.")
+    last_rented_on = serializers.DateField(allow_null=True)
+
+    class Meta(CustomerSerializer.Meta):
+        fields = [
+            *CustomerSerializer.Meta.fields,
+            "rental_count",
+            "late_count",
+            "last_rented_on",
+            "created_at",
+        ]

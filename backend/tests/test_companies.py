@@ -23,7 +23,7 @@ from documents.models import Document, Passage
 from events.models import Event, WebhookDelivery, WebhookEndpoint
 from events.services import new_event, record
 from money import books
-from money.models import Account, Entry, Mismatch, Payout
+from money.models import Account, Entry, Mismatch, Payment, Payout, Refund
 from rentals.models import Customer, Product, Rental, RentalLine
 from reports.models import Workbook
 from search.models import Change
@@ -101,6 +101,22 @@ def rival():
         rent=200_00,
         deposit=0,
     )
+    asset.product = product
+    asset.save(update_fields=["product"])
+    payment = Payment.objects.create(
+        company=company,
+        rental=rental,
+        provider="cash",
+        order_number="secret-payment",
+        amount=200_00,
+        refunded=100_00,
+        status="PAID",
+        taken_by=owner,
+        note="Secret envelope",
+    )
+    refund = Refund.objects.create(
+        company=company, payment=payment, amount=100_00, reason="DEPOSIT", status="BY_HAND"
+    )
     books.record(
         company.pk,
         Entry.Kind.PAID,
@@ -148,6 +164,9 @@ def rival():
         "zone": zone,
         "alert": alert,
         "product": product,
+        "customer": customer,
+        "payment": payment,
+        "refund": refund,
         "mismatch": mismatch,
         "company": company,
         "owner": owner,
@@ -178,6 +197,9 @@ LISTS = [
     "products/",
     "rentals/",
     "rentals/?search=secret",
+    "rentals/offers/",
+    "customers/",
+    "customers/?search=secret",
     "money/entries/",
     "money/payouts/",
     "money/mismatches/",
@@ -219,9 +241,17 @@ RECORDS = [
     ("patch", "products/{product}/"),
     ("put", "products/{product}/items/"),
     ("get", "rentals/SECRET7/"),
+    ("post", "rentals/SECRET7/accept/"),
     ("post", "rentals/SECRET7/hand-over/"),
     ("post", "rentals/SECRET7/cancel/"),
     ("post", "rentals/SECRET7/close/"),
+    ("post", "rentals/SECRET7/payments/"),
+    ("post", "rentals/SECRET7/payments/{payment}/undo/"),
+    ("post", "rentals/SECRET7/refunds/{refund}/done/"),
+    ("get", "rentals/SECRET7/extension/"),
+    ("post", "rentals/SECRET7/extend/"),
+    ("get", "customers/{customer}/"),
+    ("patch", "customers/{customer}/"),
     ("post", "money/mismatches/{mismatch}/solve/"),
     ("get", "trackers/{tracker}/"),
     ("patch", "trackers/{tracker}/"),
@@ -247,6 +277,7 @@ RECORDS = [
     ("post", "assistant/proposals/{proposal}/refuse/"),
 ]
 NO_UUID = "00000000-0000-0000-0000-000000000000"
+HAS_A_UUID = {"endpoint", "payment", "refund"}
 
 
 def api_addresses(patterns, prefix=""):
@@ -299,6 +330,9 @@ class TestTheApi:
             delivery=rival["delivery"].pk,
             api_key=rival["api_key"].pk,
             product=rival["product"].pk,
+            customer=rival["customer"].pk,
+            payment=rival["payment"].pk,
+            refund=rival["refund"].pk,
             mismatch=rival["mismatch"].pk,
             tracker=rival["tracker"].pk,
             zone=rival["zone"].pk,
@@ -344,6 +378,7 @@ class TestTheApi:
             "photo-upload",
             "phone-link",
             "my-shop",
+            "rental-quote",
             "money",
             "payment-account",
             "rack-set-up",
@@ -375,7 +410,8 @@ class TestTheApi:
         not_about_data = {"health-live", "health-ready", "schema", "docs", "assistant"}
         listed = [path.partition("?")[0] for path in LISTS]
         records = [
-            re.sub(r"\{\w+\}", NO_UUID if "webhooks" in path else "1", path) for _, path in RECORDS
+            re.sub(r"\{(\w+)\}", lambda one: NO_UUID if one[1] in HAS_A_UUID else "1", path)
+            for _, path in RECORDS
         ]
 
         covered = {resolve(f"/api/v1/{path}").view_name for path in listed + records}

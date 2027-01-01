@@ -330,12 +330,13 @@ class TestConnectingAnAccount:
         for person in (make_manager(), make_member()):
             assert api(person).put("/api/v1/payment-account/", self.KEYS).status_code == 403
 
-    def test_a_shop_that_can_not_be_paid_can_not_open(self, settings):
+    def test_a_shop_can_open_before_it_can_be_paid_online(self, settings):
         settings.PRACTICE_PAYMENTS = False
         owner = api(make_owner())
-        assert owner.patch("/api/v1/shop/", {"is_open": True}).status_code == 400
+        shop = owner.patch("/api/v1/shop/", {"is_open": True}).json()
+        assert (shop["is_open"], shop["can_be_paid"]) == (True, False)
         owner.put("/api/v1/payment-account/", self.KEYS)
-        assert owner.patch("/api/v1/shop/", {"is_open": True}).json()["is_open"] is True
+        assert owner.get("/api/v1/shop/").json()["can_be_paid"] is True
 
 
 def test_managers_see_the_money_and_members_do_not(shop):
