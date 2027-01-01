@@ -54,13 +54,18 @@ def add(*products):
 
 def test_items_with_the_same_name_become_one_product():
     cameras = kind("cameras")
-    make_asset(asset_tag="CAM-2", name="Canon C70", category=cameras)
+    make_asset(asset_tag="CAM-3", name="Canon C70", category=cameras)
     make_asset(asset_tag="CAM-1", name="canon c70 ", category=cameras)
+    make_asset(asset_tag="CAM-2", name="Canon C70", category=cameras)
     make_asset(asset_tag="LGT-1", name="Aputure 600d", category=kind("lights"))
     shelf = api(make_manager()).get(SHELF).data
     assert shelf == {
         "things": [
-            {"name": "Canon C70", "category": "cameras", "asset_tags": ["CAM-1", "CAM-2"]},
+            {
+                "name": "Canon C70",
+                "category": "cameras",
+                "asset_tags": ["CAM-1", "CAM-2", "CAM-3"],
+            },
             {"name": "Aputure 600d", "category": "lights", "asset_tags": ["LGT-1"]},
         ],
         "more": 0,

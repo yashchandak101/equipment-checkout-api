@@ -1,6 +1,7 @@
 """Putting a whole shelf into the shop. Whoever starts with a shop has sixty things lying there, and
 nobody wants to fill in the same form sixty times."""
 
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -40,17 +41,25 @@ def not_in_shop(company_id: int) -> Shelf:
         .order_by()
         .values("category__slug", same=Lower(Trim("name")))
         .annotate(
-            shown=Min("name"),
+            names=ArrayAgg("name", order_by="asset_tag"),
             tags=ArrayAgg("asset_tag", order_by="asset_tag"),
             category_name=Min("category__name"),
         )
         .order_by("category_name", "same")
     )
     things = [
-        Unpriced(name=group["shown"], category=group["category__slug"], asset_tags=group["tags"])
+        Unpriced(
+            name=usual(group["names"]), category=group["category__slug"], asset_tags=group["tags"]
+        )
         for group in groups[:MOST_AT_ONCE]
     ]
     return Shelf(things, more=max(groups.count() - MOST_AT_ONCE, 0))
+
+
+def usual(names: Sequence[str]) -> str:
+    """How most of them write it. Lists that people typed have "Canon C70" and "canon c70 "."""
+    [(name, _)] = Counter(name.strip() for name in names).most_common(1)
+    return name
 
 
 @transaction.atomic
