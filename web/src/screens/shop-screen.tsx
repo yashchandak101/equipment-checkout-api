@@ -20,6 +20,8 @@ export function ShopScreen() {
   const { can } = useHere();
   const { data: shop } = useSuspenseQuery(queries.shop());
   const { data: products } = useSuspenseQuery(queries.products());
+  const { data: shelf } = useSuspenseQuery(queries.shelf());
+  const waiting = shelf.things.length + shelf.more;
   const [adding, setAdding] = useState<"product" | "kit" | null>(null);
   const [editing, setEditing] = useState<Product | null>(null);
   const [assigning, setAssigning] = useState<Product | null>(null);
@@ -58,7 +60,15 @@ export function ShopScreen() {
         }
       />
       {products.length === 0 ? (
-        <Nothing>
+        <Nothing
+          action={
+            waiting > 0 && (
+              <Link href="/new-products" className={buttonClass("main")}>
+                Set prices for what you have
+              </Link>
+            )
+          }
+        >
           A product is something that customers can rent, such as "Sony FX3". It can stand for one
           item or for many that are the same.
         </Nothing>
@@ -113,6 +123,17 @@ export function ShopScreen() {
             ))}
           </tbody>
         </table>
+      )}
+      {products.length > 0 && waiting > 0 && (
+        <p className="border-t border-rule pt-4 text-soft">
+          {waiting === 1 ? "One other thing isn't" : `${waiting} other things aren't`} for rent yet.{" "}
+          <Link
+            href="/new-products"
+            className="font-semibold text-ink underline underline-offset-3"
+          >
+            Set prices for many at once
+          </Link>
+        </p>
       )}
       <ProductDialog open={adding === "product"} onClose={() => setAdding(null)} />
       <ProductDialog open={adding === "kit"} isKit onClose={() => setAdding(null)} />

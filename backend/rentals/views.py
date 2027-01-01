@@ -25,7 +25,7 @@ from companies.access import access_of, requires
 from companies.roles import Can
 from money.models import Refund
 
-from . import agreements, identity, messages, services
+from . import agreements, identity, messages, services, shelf
 from .calendar import totals_of
 from .models import Agreement, Customer, Product, Rental, shop_of
 from .picking import needs_of
@@ -45,12 +45,14 @@ from .serializers import (
     PaidBackInput,
     PayBackInput,
     PaymentByHandInput,
+    PricesInput,
     ProductItemsInput,
     ProductSearchInput,
     ProductSerializer,
     QuoteSerializer,
     RentalDetailSerializer,
     RentalRowSerializer,
+    ShelfSerializer,
     ShopSerializer,
     TakenInput,
     in_state,
@@ -106,6 +108,21 @@ class ProductViewSet(
         tags = set(valid(ProductItemsInput, request)["asset_tags"])
         services.set_items(product, tags)
         return Response(self.get_serializer(self.get_queryset().get(pk=product.pk)).data)
+
+    @extend_schema(responses=ShelfSerializer)
+    @action(detail=False, url_path="not-in-shop")
+    def not_in_shop(self, request: Request) -> Response:
+        """Items that customers can't rent yet, because they aren't a product."""
+        return Response(ShelfSerializer(shelf.not_in_shop(access_of(request).company_id)).data)
+
+    @extend_schema(request=PricesInput, responses={201: ProductSerializer(many=True), 400: REFUSAL})
+    @action(detail=False, methods=["post"])
+    def many(self, request: Request) -> Response:
+        """Puts many things into the shop at once: all of them, or none if one is wrong."""
+        wanted = valid(PricesInput, request)["products"]
+        added = shelf.add_products(access_of(request).company_id, wanted)
+        products = self.get_queryset().filter(pk__in=[product.pk for product in added])
+        return Response(self.get_serializer(products, many=True).data, status.HTTP_201_CREATED)
 
     def perform_create(self, serializer: BaseSerializer[Product]) -> None:
         self.save(serializer)

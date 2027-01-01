@@ -11,19 +11,12 @@ import { Dialog, DialogButtons } from "@/components/ui/dialog";
 import { Checkbox, Field, FormError, Input, Select, TextArea } from "@/components/ui/field";
 import { linesOf } from "@/lib/lists";
 import { toField, toPaise } from "@/lib/money";
+import { RATES, USUAL_RATE } from "@/lib/shelf";
 import { type Inside, KitEditor, useAlone } from "./kit-editor";
 
 type Product = Schemas["Product"];
-type Rate = Schemas["ProductRequest"]["gst_percent"];
+type Rate = (typeof RATES)[number]["percent"];
 type Props = { open: boolean; product?: Product | null; isKit?: boolean; onClose: () => void };
-
-const USUAL_RATE = 18;
-const RATES: { percent: Rate; name: string }[] = [
-  { percent: 18, name: "18%, such as cameras" },
-  { percent: 5, name: "5%, such as drones" },
-  { percent: 40, name: "40%" },
-  { percent: 0, name: "No GST" },
-];
 
 /** A product has items of its own. A kit is put together from other products. */
 export function ProductDialog({ open, product, isKit = false, onClose }: Props) {

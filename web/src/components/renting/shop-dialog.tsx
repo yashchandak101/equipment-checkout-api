@@ -5,10 +5,13 @@ import { api } from "@/api/browser";
 import { ApiError, messageOf, unwrap } from "@/api/problem";
 import type { Schemas } from "@/api/queries";
 import { useChange } from "@/components/actions/use-change";
+import { useHere } from "@/components/shell/context";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogButtons } from "@/components/ui/dialog";
 import { Checkbox, Field, FormError, Input, Select, TextArea } from "@/components/ui/field";
+import { today } from "@/lib/days";
 import { STATE_CHOICES } from "@/lib/states";
+import { type ClosedDays, ClosedDaysFields, holidaysOf } from "./closed-days";
 
 type Shop = Schemas["Shop"];
 type Props = { shop: Shop; open: boolean; onClose: () => void };
@@ -27,7 +30,13 @@ export function ShopDialog({ shop, open, onClose }: Props) {
 }
 
 function ShopForm({ shop, onClose }: Omit<Props, "open">) {
+  const { timeZone } = useHere();
   const [isOpen, setIsOpen] = useState(shop.is_open);
+  const [closed, setClosed] = useState<ClosedDays>({
+    weekdays: shop.closed_weekdays,
+    holidays: shop.holidays,
+    next: "",
+  });
   const save = useChange({
     run: (body: Schemas["PatchedShopRequest"]) => unwrap(api.PATCH("/api/v1/shop/", { body })),
     success: ({ is_open }) => (is_open ? "The shop is open." : "The shop is closed."),
@@ -44,6 +53,8 @@ function ShopForm({ shop, onClose }: Omit<Props, "open">) {
       phone: read("phone"),
       opens_at: read("opens_at"),
       closes_at: read("closes_at"),
+      closed_weekdays: closed.weekdays,
+      holidays: holidaysOf(closed),
       state: read("state") as Schemas["State"],
       legal_name: read("legal_name"),
       gstin: read("gstin").toUpperCase(),
@@ -103,6 +114,12 @@ function ShopForm({ shop, onClose }: Omit<Props, "open">) {
           )}
         </Field>
       </div>
+      <ClosedDaysFields
+        value={closed}
+        onChange={setClosed}
+        today={today(timeZone)}
+        problems={problems}
+      />
       <div className="grid gap-5 sm:grid-cols-2">
         <Field label="Legal name" hint="For invoices." error={problems.legal_name}>
           {(control) => (

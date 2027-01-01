@@ -10,6 +10,7 @@ export default function Page() {
       load={(cache, queries) => [
         cache.fetchQuery(queries.shop()),
         cache.fetchQuery(queries.products()),
+        cache.fetchQuery(queries.shelf()),
       ]}
     >
       <ShopScreen />

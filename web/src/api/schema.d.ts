@@ -1517,6 +1517,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/products/many/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Puts many things into the shop at once: all of them, or none if one is wrong. */
+        post: operations["products_many_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/products/not-in-shop/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Items that customers can't rent yet, because they aren't a product. */
+        get: operations["products_not_in_shop_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/racks/": {
         parameters: {
             query?: never;
@@ -4345,11 +4379,15 @@ export interface components {
             about?: string;
             /** @description Where to pick items up. */
             address?: string;
+            /** @description 1 is Monday, and 7 is Sunday. Customers can't pick up or bring back then. */
+            closed_weekdays?: number[];
             /** Format: time */
             closes_at?: string;
             /** @description Cancelling later than this before the pickup costs one day. */
             free_cancellation_hours?: number;
             gstin?: string;
+            /** @description Single days on which the shop is closed too. Those that are over disappear. */
+            holidays?: string[];
             /** @description Customers can see it and rent. */
             is_open?: boolean;
             /** @description For invoices. */
@@ -4618,6 +4656,32 @@ export interface components {
         PracticeProof: {
             payment_number: string;
             signature: string;
+        };
+        PricedRequest: {
+            asset_tags: string[];
+            /** Format: int64 */
+            daily_price: number;
+            /**
+             * Format: int64
+             * @description For each item. Paid back.
+             */
+            deposit?: number;
+            /** @default 18 */
+            gst_percent: components["schemas"]["GstPercentEnum"];
+            name: string;
+            /**
+             * Format: int64
+             * @description For seven days. Leave it out for no discount.
+             */
+            weekly_price?: number | null;
+            /**
+             * Format: int64
+             * @description What a new one costs. It's in the agreement.
+             */
+            worth?: number | null;
+        };
+        PricesInputRequest: {
+            products: components["schemas"]["PricedRequest"][];
         };
         Problem: {
             /** @description For programs. It doesn't change. */
@@ -5213,17 +5277,26 @@ export interface components {
          * @enum {string}
          */
         Shape: "camera" | "lens" | "light" | "microphone" | "laptop" | "drone" | "vehicle" | "tool" | "sensor" | "tripod" | "case";
+        Shelf: {
+            /** @description How many others there are. They come afterwards. */
+            more: number;
+            things: components["schemas"]["Unpriced"][];
+        };
         Shop: {
             about: string;
             /** @description Where to pick items up. */
             address: string;
             /** @description A payment provider is connected. */
             readonly can_be_paid: boolean;
+            /** @description 1 is Monday, and 7 is Sunday. Customers can't pick up or bring back then. */
+            closed_weekdays: number[];
             /** Format: time */
             closes_at: string;
             /** @description Cancelling later than this before the pickup costs one day. */
             free_cancellation_hours: number;
             gstin: string;
+            /** @description Single days on which the shop is closed too. Those that are over disappear. */
+            holidays: string[];
             /** @description Customers can see it and rent. */
             is_open: boolean;
             /** @description For invoices. */
@@ -5257,10 +5330,14 @@ export interface components {
             address: string;
             readonly categories: components["schemas"]["ShopCategory"][];
             readonly charges_gst: boolean;
+            /** @description 1 is Monday, and 7 is Sunday. Customers can't pick up or bring back then. */
+            closed_weekdays: number[];
             /** Format: time */
             closes_at: string;
             /** @description Cancelling later than this before the pickup costs one day. */
             free_cancellation_hours: number;
+            /** @description Single days on which the shop is closed too, such as Diwali. */
+            holidays: string[];
             longest_rental_days: number;
             name: string;
             /** Format: time */
@@ -5507,6 +5584,11 @@ export interface components {
          * @enum {string}
          */
         TurnStatusEnum: "WAITING" | "WORKING" | "DONE" | "STOPPED" | "FAILED";
+        Unpriced: {
+            asset_tags: string[];
+            category: string;
+            name: string;
+        };
         UnusedItem: {
             asset_tag: string;
             category: string;
@@ -8472,6 +8554,60 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    products_many_create: {
+        parameters: {
+            query?: {
+                /** @description A search term. */
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PricesInputRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Product"][];
+                };
+            };
+            /** @description A rule refused this. `code` says which one. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    products_not_in_shop_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Shelf"];
                 };
             };
         };

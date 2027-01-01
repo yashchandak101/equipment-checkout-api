@@ -12,8 +12,9 @@ import {
 import type { Schemas } from "@/api/queries";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/field";
-import { addDays, today } from "@/lib/days";
+import { addDays, dayText, isDay, today } from "@/lib/days";
 import { lastDays, rememberDays } from "@/lib/last-days";
+import { isClosed, nextOpenDay } from "@/lib/open-days";
 import { type Chosen, shopAddress } from "@/lib/shop-address";
 
 type Props = { shop: Schemas["ShopFront"]; chosen: Chosen; page?: string; hasSearch?: boolean };
@@ -37,6 +38,9 @@ export function DaysForm({ shop, chosen, page = "", hasSearch }: Props) {
       shown.current = address;
       form.current?.reset();
       setFrom(chosen.from ?? "");
+      for (const field of form.current?.querySelectorAll<HTMLInputElement>("[type=date]") ?? []) {
+        field.setCustomValidity("");
+      }
     }
   }, [address, chosen.from]);
 
@@ -58,13 +62,22 @@ export function DaysForm({ shop, chosen, page = "", hasSearch }: Props) {
     const wanted = { ...chosen, ...days, q: read("q") };
     start(() => router.push(shopAddress(shop.slug, wanted, page)));
   };
+  /** The browser says it when they go on, next to the field. */
+  const check = (field: HTMLInputElement) => {
+    const isShut = isDay(field.value) && isClosed(shop, field.value);
+    field.setCustomValidity(
+      isShut ? `The shop is closed on ${dayText(field.value)}. Pick another day to come.` : "",
+    );
+  };
   const setFirst = ({ target: field }: ChangeEvent<HTMLInputElement>) => {
     const day = field.value;
     setFrom(day);
+    check(field);
     // Whoever picks a later start wants a later end too.
     const end = field.form?.elements.namedItem("until");
-    if (day && end instanceof HTMLInputElement && (!end.value || end.value < day)) {
-      end.value = addDays(day, 1);
+    if (isDay(day) && end instanceof HTMLInputElement && (!end.value || end.value < day)) {
+      end.value = nextOpenDay(shop, addDays(day, 1));
+      check(end);
     }
   };
 
@@ -95,6 +108,7 @@ export function DaysForm({ shop, chosen, page = "", hasSearch }: Props) {
           min={from || first}
           max={addDays(from || first, shop.longest_rental_days - 1)}
           defaultValue={chosen.until}
+          onChange={(event) => check(event.target)}
         />
       </label>
       {hasSearch && (

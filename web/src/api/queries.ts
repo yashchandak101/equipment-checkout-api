@@ -235,6 +235,11 @@ export function queriesFor(client: Client<paths>) {
         queryKey: ["products"],
         queryFn: () => unwrap(client.GET("/api/v1/products/")),
       }),
+    shelf: () =>
+      queryOptions({
+        queryKey: ["products", "not-in-shop"],
+        queryFn: () => unwrap(client.GET("/api/v1/products/not-in-shop/")),
+      }),
     money: () =>
       queryOptions({
         queryKey: ["money", "now"],

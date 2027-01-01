@@ -103,8 +103,9 @@ def today_at(shop: Shop) -> date:
 
 
 def check_days(shop: Shop, first: date, last: date, *, at_counter: bool = False) -> None:
-    """Online, nobody can start a rental after the shop has closed. At the counter, someone is
-    still there, but nothing can be back today any more."""
+    """Online, nobody can start a rental after the shop has closed, or come when nobody is there.
+    At the counter, people know when they'll be there themselves. But nothing can be back today any
+    more once the shop has closed."""
     today = today_at(shop)
     if last < first:
         raise exceptions.InvalidDays("The last day can't be before the first one.")
@@ -112,6 +113,11 @@ def check_days(shop: Shop, first: date, last: date, *, at_counter: bool = False)
     if first < today or clock.now() >= shop.hours_from(has_to_be_open, has_to_be_open)[1]:
         which = "last" if at_counter and first >= today else "first"
         raise exceptions.InvalidDays(f"The {which} day is over already. Pick a later one.")
+    closed = [day for day in (first, last) if shop.is_closed_on(day)]
+    if closed and not at_counter:
+        raise exceptions.InvalidDays(
+            f"The shop is closed on {closed[0]:%A, %-d %B}. Pick another day to come."
+        )
     if (last - first).days >= shop.company.longest_loan_days:
         raise exceptions.InvalidDays(
             f"You can rent for {shop.company.longest_loan_days} days at most."

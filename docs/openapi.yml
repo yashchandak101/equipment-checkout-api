@@ -2952,6 +2952,60 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: A rule refused this. `code` says which one.
+  /api/v1/products/many/:
+    post:
+      operationId: products_many_create
+      description: 'Puts many things into the shop at once: all of them, or none if
+        one is wrong.'
+      parameters:
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      tags:
+      - products
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PricesInputRequest'
+        required: true
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Product'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A rule refused this. `code` says which one.
+  /api/v1/products/not-in-shop/:
+    get:
+      operationId: products_not_in_shop_retrieve
+      description: Items that customers can't rent yet, because they aren't a product.
+      tags:
+      - products
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Shelf'
+          description: ''
   /api/v1/racks/:
     get:
       operationId: racks_list
@@ -9181,6 +9235,22 @@ components:
         closes_at:
           type: string
           format: time
+        closed_weekdays:
+          type: array
+          items:
+            type: integer
+            maximum: 7
+            minimum: 1
+          description: 1 is Monday, and 7 is Sunday. Customers can't pick up or bring
+            back then.
+        holidays:
+          type: array
+          items:
+            type: string
+            format: date
+          description: Single days on which the shop is closed too. Those that are
+            over disappear.
+          maxItems: 100
         state:
           $ref: '#/components/schemas/State'
         gstin:
@@ -9755,6 +9825,63 @@ components:
       required:
       - payment_number
       - signature
+    PricedRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        daily_price:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 100
+          format: int64
+        weekly_price:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          nullable: true
+          description: For seven days. Leave it out for no discount.
+        deposit:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          description: For each item. Paid back.
+        gst_percent:
+          allOf:
+          - $ref: '#/components/schemas/GstPercentEnum'
+          default: 18
+        worth:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          nullable: true
+          description: What a new one costs. It's in the agreement.
+        asset_tags:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 32
+          maxItems: 500
+          minItems: 1
+      required:
+      - asset_tags
+      - daily_price
+      - name
+    PricesInputRequest:
+      type: object
+      properties:
+        products:
+          type: array
+          items:
+            $ref: '#/components/schemas/PricedRequest'
+      required:
+      - products
     Problem:
       type: object
       properties:
@@ -11034,6 +11161,19 @@ components:
         * `sensor` - Sensor
         * `tripod` - Tripod
         * `case` - Case
+    Shelf:
+      type: object
+      properties:
+        things:
+          type: array
+          items:
+            $ref: '#/components/schemas/Unpriced'
+        more:
+          type: integer
+          description: How many others there are. They come afterwards.
+      required:
+      - more
+      - things
     Shop:
       type: object
       properties:
@@ -11066,6 +11206,22 @@ components:
         closes_at:
           type: string
           format: time
+        closed_weekdays:
+          type: array
+          items:
+            type: integer
+            maximum: 7
+            minimum: 1
+          description: 1 is Monday, and 7 is Sunday. Customers can't pick up or bring
+            back then.
+        holidays:
+          type: array
+          items:
+            type: string
+            format: date
+          description: Single days on which the shop is closed too. Those that are
+            over disappear.
+          maxItems: 100
         state:
           $ref: '#/components/schemas/State'
         gstin:
@@ -11118,9 +11274,11 @@ components:
       - about
       - address
       - can_be_paid
+      - closed_weekdays
       - closes_at
       - free_cancellation_hours
       - gstin
+      - holidays
       - is_open
       - legal_name
       - needs_id
@@ -11178,6 +11336,22 @@ components:
         closes_at:
           type: string
           format: time
+        closed_weekdays:
+          type: array
+          items:
+            type: integer
+            maximum: 32767
+            minimum: 0
+          description: 1 is Monday, and 7 is Sunday. Customers can't pick up or bring
+            back then.
+          maxItems: 6
+        holidays:
+          type: array
+          items:
+            type: string
+            format: date
+          description: Single days on which the shop is closed too, such as Diwali.
+          maxItems: 100
         timezone:
           type: string
         state:
@@ -11207,8 +11381,10 @@ components:
       - address
       - categories
       - charges_gst
+      - closed_weekdays
       - closes_at
       - free_cancellation_hours
+      - holidays
       - longest_rental_days
       - name
       - opens_at
@@ -11786,6 +11962,22 @@ components:
         * `DONE` - Answered
         * `STOPPED` - Stopped by the person who asked
         * `FAILED` - There's no answer
+    Unpriced:
+      type: object
+      properties:
+        name:
+          type: string
+        category:
+          type: string
+          pattern: ^[-a-zA-Z0-9_]+$
+        asset_tags:
+          type: array
+          items:
+            type: string
+      required:
+      - asset_tags
+      - category
+      - name
     UnusedItem:
       type: object
       properties:

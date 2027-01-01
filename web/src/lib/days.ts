@@ -30,6 +30,11 @@ const WEEKDAY = new Intl.DateTimeFormat("en-IN", { weekday: "short", timeZone: "
 /** "31 Jan". */
 export const dateText = (day: string): string => DATE.format(Date.parse(day));
 
+const FULL = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeZone: "UTC" });
+
+/** "31 Jan 2027". */
+export const fullDateText = (day: string): string => FULL.format(Date.parse(day));
+
 /** "Sun, 31 Jan". */
 export const dayText = (day: string): string =>
   `${WEEKDAY.format(Date.parse(day))}, ${dateText(day)}`;

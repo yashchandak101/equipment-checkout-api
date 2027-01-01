@@ -407,7 +407,7 @@ class TestTheApi:
         own_tests = {"asset-history", "board", "dashboard", "asset-export", "search", "map"}
         own_tests |= {"month-report", "use-report", "product-report", "workbook-list"}
         own_tests |= {"late-warnings", "document-search", "gst-report", "gst-file"}
-        own_tests |= {"cash-box", "cash-count", "cash-move"}
+        own_tests |= {"cash-box", "cash-count", "cash-move", "product-not-in-shop", "product-many"}
         only_about_the_caller = {
             "me",
             "company",

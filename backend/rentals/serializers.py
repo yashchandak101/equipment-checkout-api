@@ -1,9 +1,9 @@
 """Every amount is in paise: 1050 means ₹10.50."""
 
+from datetime import date
 from typing import TYPE_CHECKING, Any, cast
 
 from django.core.validators import MinValueValidator
-from django.utils.text import slugify
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
@@ -32,7 +32,8 @@ from .models import (
     Shop,
 )
 from .prices import GST_RATES
-from .quotes import Offer, Quote
+from .quotes import Offer, Quote, today_at
+from .shelf import MOST_AT_ONCE, free_slugs
 from .states import GST_CODES, State
 
 if TYPE_CHECKING:
@@ -78,6 +79,8 @@ class ShopFrontSerializer(serializers.ModelSerializer):
             "whatsapp",
             "opens_at",
             "closes_at",
+            "closed_weekdays",
+            "holidays",
             "timezone",
             "state",
             "charges_gst",
@@ -515,6 +518,17 @@ class ShopSerializer(serializers.ModelSerializer):
     slug = serializers.CharField(source="company.slug", read_only=True)
     can_be_paid = serializers.SerializerMethodField(help_text="A payment provider is connected.")
     whatsapp = PhoneField(required=False, allow_blank=True)
+    closed_weekdays = serializers.ListField(
+        child=serializers.IntegerField(min_value=1, max_value=7),
+        required=False,
+        help_text="1 is Monday, and 7 is Sunday. Customers can't pick up or bring back then.",
+    )
+    holidays = serializers.ListField(
+        child=serializers.DateField(),
+        required=False,
+        max_length=100,
+        help_text="Single days on which the shop is closed too. Those that are over disappear.",
+    )
 
     class Meta:
         model = Shop
@@ -527,6 +541,8 @@ class ShopSerializer(serializers.ModelSerializer):
             "whatsapp",
             "opens_at",
             "closes_at",
+            "closed_weekdays",
+            "holidays",
             "state",
             "gstin",
             "legal_name",
@@ -538,6 +554,14 @@ class ShopSerializer(serializers.ModelSerializer):
             "free_cancellation_hours",
             "can_be_paid",
         ]
+
+    def validate_closed_weekdays(self, days: list[int]) -> list[int]:
+        if len(set(days)) == 7:
+            raise serializers.ValidationError("It has to be open on at least one day.")
+        return sorted(set(days))
+
+    def validate_holidays(self, days: list[date]) -> list[date]:
+        return sorted({day for day in days if day >= today_at(cast(Shop, self.instance))})
 
     def get_can_be_paid(self, shop: Shop) -> bool:
         return provider_for(shop.company) is not None
@@ -601,27 +625,46 @@ class ProductSerializer(serializers.ModelSerializer):
     def create(self, data: dict[str, Any]) -> Product:
         company_id = access_of(self.context["request"]).company_id
         return Product.objects.create(
-            company_id=company_id, slug=free_slug(company_id, data["name"]), **data
+            company_id=company_id, slug=free_slugs(company_id, [data["name"]])[0], **data
         )
-
-
-def free_slug(company_id: int, name: str) -> str:
-    """Stays the same when the name changes, because customers save links."""
-    slug = slugify(name)[:70] or "item"
-    taken = set(
-        Product.objects.filter(company_id=company_id, slug__startswith=slug).values_list(
-            "slug", flat=True
-        )
-    )
-    number = 2
-    found = slug
-    while found in taken:
-        found, number = f"{slug}-{number}", number + 1
-    return found
 
 
 class ProductItemsInput(serializers.Serializer):
     asset_tags = serializers.ListField(child=serializers.CharField(max_length=32), max_length=500)
+
+
+class UnpricedSerializer(serializers.Serializer):
+    name = serializers.CharField()
+    category = serializers.SlugField()
+    asset_tags = serializers.ListField(child=serializers.CharField())
+
+
+class ShelfSerializer(serializers.Serializer):
+    things = UnpricedSerializer(many=True)
+    more = serializers.IntegerField(help_text="How many others there are. They come afterwards.")
+
+
+class PricedSerializer(serializers.ModelSerializer):
+    gst_percent = serializers.ChoiceField(choices=GST_RATES, default=USUAL_GST)
+    asset_tags = serializers.ListField(
+        child=serializers.CharField(max_length=32), min_length=1, max_length=500
+    )
+
+    class Meta:
+        model = Product
+        fields = [
+            "name",
+            "daily_price",
+            "weekly_price",
+            "deposit",
+            "gst_percent",
+            "worth",
+            "asset_tags",
+        ]
+
+
+class PricesInput(serializers.Serializer):
+    products = PricedSerializer(many=True, allow_empty=False, max_length=MOST_AT_ONCE)
 
 
 class CustomerSerializer(serializers.ModelSerializer):

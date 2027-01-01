@@ -51,6 +51,22 @@ class Shop(CompanyOwned):
     )
     opens_at = models.TimeField(default=time(10))
     closes_at = models.TimeField(default=time(19))
+    closed_weekdays = ArrayField(
+        models.PositiveSmallIntegerField(),
+        size=6,
+        default=list,
+        db_default=[],
+        blank=True,
+        help_text="1 is Monday, and 7 is Sunday. Customers can't pick up or bring back then.",
+    )
+    holidays = ArrayField(
+        models.DateField(),
+        size=100,
+        default=list,
+        db_default=[],
+        blank=True,
+        help_text="Single days on which the shop is closed too, such as Diwali.",
+    )
     state = models.CharField(max_length=2, choices=State.choices, default=State.MADHYA_PRADESH)
     # Without a number, the company isn't registered and mustn't charge GST.
     gstin = models.CharField(max_length=15, blank=True, validators=[GSTIN])
@@ -94,6 +110,9 @@ class Shop(CompanyOwned):
 
     def __str__(self) -> str:
         return f"Shop of {self.company}"
+
+    def is_closed_on(self, day: date) -> bool:
+        return day.isoweekday() in self.closed_weekdays or day in self.holidays
 
     def hours_from(self, first: date, last: date) -> tuple[datetime, datetime]:
         """From when it opens on the first day until it closes on the last one."""

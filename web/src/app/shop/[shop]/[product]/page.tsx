@@ -139,7 +139,7 @@ export default async function Page({ params, searchParams }: Props) {
             )}
           </div>
         </section>
-        <FreeDays calendar={calendar} total={offer.total} from={from} until={until} />
+        <FreeDays shop={shop} calendar={calendar} total={offer.total} from={from} until={until} />
       </div>
     </>
   );

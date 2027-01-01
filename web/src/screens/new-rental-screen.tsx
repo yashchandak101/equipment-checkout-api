@@ -17,8 +17,10 @@ import { Button } from "@/components/ui/button";
 import { Choices } from "@/components/ui/choices";
 import { Field, FormError, Input } from "@/components/ui/field";
 import { PageHeader } from "@/components/ui/page";
-import { addDays, countDays, daysText, hourText, isDay, today } from "@/lib/days";
+import { addDays, countDays, daysText, dayText, hourText, isDay, today } from "@/lib/days";
+import { listText } from "@/lib/lists";
 import { rupees, toField, toPaise } from "@/lib/money";
+import { isClosed } from "@/lib/open-days";
 
 type Pays = "all" | "part" | "later";
 const NOBODY: Omit<Someone, "state"> = {
@@ -57,6 +59,7 @@ export function NewRentalScreen() {
   });
 
   const hasDays = isDay(from) && isDay(until) && from <= until;
+  const closed = [...new Set([from, until])].filter((day) => isClosed(shop, day)).map(dayText);
   const off = discount.trim() ? toPaise(discount) : 0;
   const agreedDeposit = deposit?.trim() ? toPaise(deposit) : null;
   const isPriced = hasDays && wanted.length > 0 && off !== null;
@@ -168,6 +171,9 @@ export function NewRentalScreen() {
               {hasDays
                 ? `${daysText(countDays(from, until))}. It has to be back by ${hourText(shop.closes_at)} on the last one.`
                 : "Pick both days."}
+              {hasDays && closed.length > 0 && (
+                <strong className="text-ink"> Your shop is closed on {listText(closed)}.</strong>
+              )}
             </p>
           </Part>
           <Part title="What">

@@ -26,7 +26,7 @@ from . import agreements, identity, services
 from .models import IdKind, Product, Rental, Shop, shop_of
 from .payments import ask_provider
 from .quotes import today_at
-from .serializers import free_slug
+from .shelf import free_slugs
 
 # Rupees for a day, for a week, and as a deposit.
 PRICES = {
@@ -122,7 +122,7 @@ def open_shop(company: Company, assets: list[Asset], manager: Employee) -> None:
         Product(
             company=company,
             name=name,
-            slug=free_slug(company.pk, name),
+            slug=free_slugs(company.pk, [name])[0],
             category=next(asset.category for asset in assets if asset.name == name),
             daily_price=daily * 100,
             weekly_price=weekly * 100 if weekly else None,
@@ -144,7 +144,7 @@ def open_shop(company: Company, assets: list[Asset], manager: Employee) -> None:
         kit = Product.objects.create(
             company=company,
             name=name,
-            slug=free_slug(company.pk, name),
+            slug=free_slugs(company.pk, [name])[0],
             description=description,
             category=product_of[next(iter(contents))].category,
             daily_price=daily * 100,

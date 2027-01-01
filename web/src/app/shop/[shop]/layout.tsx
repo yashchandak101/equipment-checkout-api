@@ -4,7 +4,8 @@ import { loadShop } from "@/api/shop";
 import { Providers } from "@/components/shell/providers";
 import { CartProvider } from "@/components/shop/cart";
 import { ShopHeader } from "@/components/shop/shop-header";
-import { hourText } from "@/lib/days";
+import { hourText, today } from "@/lib/days";
+import { closedText } from "@/lib/open-days";
 
 type Props = { params: Promise<{ shop: string }>; children: ReactNode };
 
@@ -43,7 +44,7 @@ export default async function ShopLayout({ params, children }: Props) {
             </address>
             <p>
               Pick up and bring back between {hourText(shop.opens_at)} and{" "}
-              {hourText(shop.closes_at)}.
+              {hourText(shop.closes_at)}. {closedText(shop, today(shop.timezone))}
             </p>
           </div>
         </footer>
