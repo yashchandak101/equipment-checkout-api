@@ -1,5 +1,5 @@
 {
-  "about": "Questions, and the part of a manual that answers each one. 'same' uses the words of the manual, 'other' means the same with other words, and 'name' asks about something by its name.",
+  "about": "Questions, and the part of a manual that answers each one. 'same' uses the words of the manual, 'other' means the same with other words, and 'name' asks about something by its name. 'none' has no answer in any manual.",
   "questions": [
     ["same", "How long does the battery of the drone last?", "Mapping drone: a short manual", "Power"],
     ["same", "How strong may the wind be for the drone?", "Mapping drone: a short manual", "Before you fly"],
@@ -62,6 +62,27 @@
     ["other", "How much may I spend on food on a trip?", "Working abroad", "Cash and receipts"],
     ["other", "What do I have to do before I lock up the studio at night?", "The studio", "Leaving"],
     ["same", "Where do we meet if there's a fire in the studio?", "The studio", "Fire"],
-    ["other", "The microphones pick up a humming in the studio", "The studio", "Air conditioning"]
+    ["other", "The microphones pick up a humming in the studio", "The studio", "Air conditioning"],
+    ["name", "CG-A20", "Canon C70: quick guide", "Batteries"],
+    ["name", "BP-A30", "Canon C70: quick guide", "Batteries"],
+    ["name", "XF-AVC", "Canon C70: quick guide", "Recording formats"],
+    ["name", "NP-FZ100", "Sony FX3: how we set it up", "Batteries"],
+    ["name", "CFexpress Type A", "Sony FX3: how we set it up", "Memory cards"],
+    ["name", "Internal temp. high", "Sony FX3: how we set it up", "Problems"],
+    ["name", "Ni-MH", "Zoom H6 and the boom microphone", "Batteries"],
+    ["name", "FIR number", "Insurance and damage", "After a theft"],
+    ["name", "High speed mode", "LED panel 120W", "Flicker"],
+    ["none", "Which lens do we use for weddings?", "", ""],
+    ["none", "What's the password of the wifi?", "", ""],
+    ["none", "Where can I leave my bicycle?", "", ""],
+    ["none", "How do I ask for a day off?", "", ""],
+    ["none", "How do I print a document?", "", ""],
+    ["none", "Who do I call when the coffee machine is broken?", "", ""],
+    ["none", "When do we get paid?", "", ""],
+    ["none", "What does our editing software cost?", "", ""],
+    ["none", "What's the capital of France?", "", ""],
+    ["none", "Who won the cricket match yesterday?", "", ""],
+    ["none", "How do I cook rice?", "", ""],
+    ["none", "Tell me a joke", "", ""]
   ]
 }

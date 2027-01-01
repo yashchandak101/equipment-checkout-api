@@ -1,0 +1,53 @@
+name: Evaluate the search
+
+# Three models that turn texts into numbers, and 83 questions about manuals. What came out is in
+# docs/assistant.md.
+on:
+  push:
+    branches: [main, platform]
+    paths:
+      - backend/documents/**
+      - .github/workflows/evaluate-search.yml
+      - .github/actions/evaluation/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  manuals:
+    name: Finding with ${{ matrix.model }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        model: ["embeddinggemma", "qwen3-embedding:0.6b", "nomic-embed-text"]
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16-trixie
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 3s --health-timeout 3s --health-retries 20
+      redis:
+        image: redis:7
+        ports: ["6379:6379"]
+      ollama:
+        image: ollama/ollama:0.40.26
+        ports: ["11434:11434"]
+    env:
+      DJANGO_DEBUG: "1"
+      EMBEDDINGS_URL: http://localhost:11434/v1
+      EMBEDDINGS_MODEL: ${{ matrix.model }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/evaluation
+      - run: python manage.py evaluate_manuals --misses
+        working-directory: backend
