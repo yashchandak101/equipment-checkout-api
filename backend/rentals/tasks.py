@@ -9,7 +9,7 @@ from companies.tenancy import for_all_companies
 from money.models import Payment, PracticeOrder, Provider
 from money.providers.practice import webhook_for
 
-from . import mail, payments, services
+from . import identity, mail, payments, services
 from .models import Rental
 
 logger = logging.getLogger(__name__)
@@ -76,3 +76,11 @@ def practice_webhook(order_number: str) -> None:
         order = PracticeOrder.objects.get(order_number=order_number)
         body, headers = webhook_for(order)
         payments.accept_webhook(order.company_id, Provider.PRACTICE, body, headers)
+
+
+@shared_task
+def forget_old_ids() -> None:
+    with for_all_companies():
+        forgotten = identity.forget_old_photos()
+    if forgotten:
+        logger.info("photos of IDs erased", extra={"erased": forgotten})

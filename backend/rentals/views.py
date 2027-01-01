@@ -5,7 +5,7 @@ from uuid import uuid4
 
 import django_filters
 from django.db import transaction
-from django.db.models import QuerySet
+from django.db.models import Prefetch, QuerySet
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import extend_schema
 from rest_framework import mixins, status, viewsets
@@ -23,12 +23,13 @@ from companies.access import access_of, requires
 from companies.roles import Can
 from money.models import Refund
 
-from . import services
+from . import agreements, identity, services
 from .calendar import items_of
-from .models import Customer, Product, Rental, shop_of
+from .models import Agreement, Customer, Product, Rental, shop_of
 from .quotes import check_days, offers_for, quote
 from .search import find_products, scanned_item
 from .serializers import (
+    AgreementDraftSerializer,
     CloseInput,
     CounterOfferSerializer,
     CounterQuoteInput,
@@ -46,6 +47,7 @@ from .serializers import (
     RentalDetailSerializer,
     RentalRowSerializer,
     ShopSerializer,
+    TakenInput,
 )
 
 
@@ -131,18 +133,24 @@ class RentalViewSet(CompanyScoped, viewsets.ReadOnlyModelViewSet[Rental]):
         rentals: Any = super().get_queryset()
         if self.action == "list":
             return rentals.with_paid()
-        return rentals.select_related("company", "made_by").prefetch_related(
+        return rentals.select_related(
+            "company", "made_by", "customer__id_seen_by"
+        ).prefetch_related(
             "lines__product__category",
             "checkouts__asset",
             "checkouts__photos",
             "payments__refunds",
             "payments__taken_by",
             "invoices",
+            Prefetch("agreements", Agreement.objects.defer("content", "strokes")),
+            "agreements__witness",
         )
 
     def answer(self, reference: str) -> Response:
         rental: Any = self.get_queryset().get(reference=reference)
         rental.active_bookings = rental.reservations.active().select_related("asset__product")
+        rental.needs_id = identity.is_needed(rental)
+        rental.needs_signature = agreements.to_sign_at_home(rental) is not None
         return Response(RentalDetailSerializer(rental).data)
 
     @extend_schema(responses=RentalDetailSerializer)
@@ -295,10 +303,26 @@ class RentalViewSet(CompanyScoped, viewsets.ReadOnlyModelViewSet[Rental]):
         services.hand_over(
             rental.pk,
             data["asset_tags"],
+            without=data["without"],
+            signature=data["signature"],
             pays_later=data["pays_later"],
             actor=access_of(request).person,
         )
         return self.answer(reference)
+
+    @extend_schema(request=TakenInput, responses={200: AgreementDraftSerializer, 400: REFUSAL})
+    @action(detail=True, methods=["post"], pagination_class=None)
+    def agreement(self, request: Request, reference: str) -> Response:
+        """What they have to sign for exactly these items, word for word. Nothing is saved yet."""
+        rental = self.get_object()
+        data = valid(TakenInput, request)
+        content, is_signed = agreements.draft(rental, data["asset_tags"], data["without"])
+        answer = {
+            "content": content,
+            "fingerprint": agreements.fingerprint_of(content),
+            "is_signed": is_signed,
+        }
+        return Response(AgreementDraftSerializer(answer).data)
 
     @extend_schema(
         filters=False,

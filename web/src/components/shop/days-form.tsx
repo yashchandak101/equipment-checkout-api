@@ -13,6 +13,7 @@ import type { Schemas } from "@/api/queries";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/field";
 import { addDays, today } from "@/lib/days";
+import { lastDays, rememberDays } from "@/lib/last-days";
 import { type Chosen, shopAddress } from "@/lib/shop-address";
 
 type Props = { shop: Schemas["ShopFront"]; chosen: Chosen; page?: string; hasSearch?: boolean };
@@ -39,11 +40,22 @@ export function DaysForm({ shop, chosen, page = "", hasSearch }: Props) {
     }
   }, [address, chosen.from]);
 
+  // Someone picked days and tapped on a product before the page with these days had arrived. Or
+  // they came back to the shop from somewhere else.
+  useEffect(() => {
+    const last = chosen.from ? null : lastDays(shop.slug, first);
+    if (last) {
+      router.replace(shopAddress(shop.slug, { ...chosen, ...last }, page), { scroll: false });
+    }
+  }, [chosen, first, page, router, shop.slug]);
+
   const show = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const fields = new FormData(event.currentTarget);
     const read = (name: keyof Chosen) => String(fields.get(name) ?? chosen[name] ?? "").trim();
-    const wanted = { ...chosen, from: read("from"), until: read("until"), q: read("q") };
+    const days = { from: read("from"), until: read("until") };
+    rememberDays(shop.slug, days);
+    const wanted = { ...chosen, ...days, q: read("q") };
     start(() => router.push(shopAddress(shop.slug, wanted, page)));
   };
   const setFirst = ({ target: field }: ChangeEvent<HTMLInputElement>) => {

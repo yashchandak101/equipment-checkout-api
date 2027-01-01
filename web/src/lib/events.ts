@@ -1,4 +1,5 @@
 import type { components } from "@/api/schema";
+import { listText } from "./lists";
 import { rupees } from "./money";
 
 type Event = components["schemas"]["Event"];
@@ -26,8 +27,11 @@ export function sentenceFor(
     case "checkout.created":
       return forWhom ? `gave ${item} to ${forWhom}` : `took ${item}`;
     case "checkout.returned": {
+      const missing = Array.isArray(data.missing) ? data.missing.map(text) : [];
       const returned = `returned ${item}${forWhom && ` for ${forWhom}`}`;
-      return data.asset_status === "MAINTENANCE" ? `${returned}, and it needs repair` : returned;
+      const without = missing.length > 0 ? ` without ${listText(missing)}` : "";
+      const isBroken = data.asset_status === "MAINTENANCE";
+      return returned + without + (isBroken ? ", and it needs repair" : "");
     }
     case "checkout.overdue":
       return `${capital(item)} is late${holder && `. ${capital(holder)} has it`}`;
@@ -53,6 +57,10 @@ export function sentenceFor(
         : `${text(data.customer_name)} paid for rental ${text(data.reference)}`;
     case "rental.handed_over":
       return `handed rental ${text(data.reference)} over to ${text(data.customer_name)}`;
+    case "rental.signed":
+      return event.actor
+        ? `had ${text(data.customer_name)} sign for rental ${text(data.reference)}`
+        : `${text(data.customer_name)} signed for rental ${text(data.reference)}`;
     case "rental.extended":
       return `gave ${text(data.customer_name)} more days for rental ${text(data.reference)}`;
     case "payment.taken":
@@ -61,6 +69,12 @@ export function sentenceFor(
       return `undid a payment of ${money(data.amount)} for rental ${text(data.reference)}`;
     case "payment.paid_back":
       return `gave ${text(data.customer_name)} ${money(data.amount)} back`;
+    case "customer.id_seen":
+      return `checked the ID of ${text(data.customer_name)}`;
+    case "customer.id_looked_at":
+      return `opened the photo of ${text(data.customer_name)}'s ID`;
+    case "customer.id_forgotten":
+      return `erased what was kept about ${text(data.customer_name)}'s ID`;
     case "rental.returned":
       return `Everything from rental ${text(data.reference)} is back`;
     case "rental.closed":
@@ -125,6 +139,7 @@ export const EVENT_NAMES: Record<Event["type"], string> = {
   "assets.imported": "Items imported",
   "rental.confirmed": "Rental confirmed",
   "rental.handed_over": "Rental picked up",
+  "rental.signed": "Agreement signed",
   "rental.extended": "Rental extended",
   "payment.taken": "Payment taken",
   "payment.undone": "Payment undone",
@@ -132,6 +147,9 @@ export const EVENT_NAMES: Record<Event["type"], string> = {
   "rental.returned": "Rental back",
   "rental.closed": "Rental closed",
   "rental.cancelled": "Rental cancelled",
+  "customer.id_seen": "ID checked",
+  "customer.id_looked_at": "Photo of an ID opened",
+  "customer.id_forgotten": "ID erased",
   "alert.started": "Alert",
   "alert.ended": "Alert is over",
   "company.created": "Company created",

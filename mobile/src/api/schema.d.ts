@@ -686,6 +686,41 @@ export interface paths {
         patch: operations["customers_partial_update"];
         trace?: never;
     };
+    "/api/v1/customers/{id}/id-check/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description You looked at their ID, and it's really them. New photos replace the old ones. */
+        post: operations["customers_id_check_create"];
+        /** @description Erases what you wrote down about their ID, and the photos of it. */
+        delete: operations["customers_id_check_destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/customers/{id}/id-photos/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Photos of their ID. The history says that you opened them. */
+        get: operations["customers_id_photos_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/dashboard/": {
         parameters: {
             query?: never;
@@ -1496,6 +1531,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/rental-links/{token}/agreement/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description What they can sign before they come. It's a 404 if there's nothing to sign. */
+        get: operations["rental_links_agreement_retrieve"];
+        put?: never;
+        /** @description For everything below /rental-links/{token}/. */
+        post: operations["rental_links_agreement_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rental-links/{token}/agreements/{agreement}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description What they signed, exactly as it was on that day. */
+        get: operations["rental_links_agreements_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/rental-links/{token}/cancel/": {
         parameters: {
             query?: never;
@@ -1596,6 +1666,23 @@ export interface paths {
         put?: never;
         /** @description Says yes to a request from your shop. */
         post: operations["rentals_accept_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rentals/{reference}/agreement/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description What they have to sign for exactly these items, word for word. Nothing is saved yet. */
+        post: operations["rentals_agreement_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2321,6 +2408,52 @@ export interface components {
          * @enum {string}
          */
         Account: "cash" | "provider" | "bank" | "receivable" | "advances" | "deposits" | "refunds" | "cgst" | "sgst" | "igst" | "rent" | "fees" | "damages" | "provider_cost";
+        AgreedItem: {
+            name: string;
+            parts: string[];
+            serial_number: string;
+            tag: string;
+            worth: number | null;
+        };
+        Agreement: {
+            content: components["schemas"]["AgreementText"];
+            fingerprint: string;
+            /** Format: uuid */
+            readonly id: string;
+            /** Format: date-time */
+            signed_at: string;
+            signed_by: string;
+            /** @description Lines of a pen, each as x, y, x, y, in a box of 1000 by 300. */
+            strokes: number[][];
+            /** @description Who was there. Empty if they signed on their own page. */
+            witness: string | null;
+        };
+        AgreementDraft: {
+            content: components["schemas"]["AgreementText"];
+            /** @description Send this with the signature. */
+            fingerprint: string;
+            /** @description They've signed for exactly this already. */
+            is_signed: boolean;
+        };
+        /** @description Everything that's in an agreement, word for word. */
+        AgreementText: {
+            /** Format: date-time */
+            back_by: string;
+            customer: components["schemas"]["Someone"];
+            deposit: number;
+            /** Format: date */
+            first_day: string;
+            items: components["schemas"]["AgreedItem"][];
+            /** Format: date */
+            last_day: string;
+            promise: string;
+            reference: string;
+            rent: number;
+            shop: components["schemas"]["ShopThen"];
+            tax: number;
+            terms: string;
+            total: number;
+        };
         Alert: {
             readonly asset_id: number;
             asset_name: string;
@@ -2521,6 +2654,8 @@ export interface components {
             employee_code: string | null;
             employee_name: string | null;
             readonly id: number;
+            readonly missing: string[];
+            readonly parts: string[];
             readonly photos: components["schemas"]["Photo"][];
             /** @description Set when a customer rents it. Then the employee is empty. */
             rental: string | null;
@@ -2608,6 +2743,8 @@ export interface components {
             /** @description How many are free on all of the chosen days. */
             free: number | null;
             name: string;
+            /** @description What comes with it. */
+            parts: string[];
             /** @description For one, on the chosen days. */
             rent: number | null;
             /** @description The tag of the item, if you searched for one. */
@@ -2749,20 +2886,6 @@ export interface components {
             /** @description It's rented out. */
             readonly is_customer: boolean;
         };
-        /** @description Someone who rented before. Their email may be empty, and the phone number never is. */
-        Customer: {
-            address: string;
-            email: string;
-            full_name: string;
-            gstin: string;
-            readonly id: number;
-            /** @description They can't rent any more. */
-            is_blocked: boolean;
-            /** @description Only colleagues see this. */
-            note: string;
-            phone: string;
-            state: components["schemas"]["State"];
-        };
         CustomerInputRequest: {
             address: string;
             /** Format: email */
@@ -2773,6 +2896,9 @@ export interface components {
         };
         /** @description A rental, as the customer sees it. */
         CustomerRental: {
+            agreements: components["schemas"]["Signed"][];
+            /** @description There's an agreement to sign before they come. */
+            can_sign: boolean;
             /** @description If they cancelled now, without tax. */
             cancellation_fee: number;
             /** Format: int64 */
@@ -2825,6 +2951,44 @@ export interface components {
             readonly total: number;
             /** @description Opens a UPI app, if that's the only way to pay from home. */
             upi_link: string | null;
+        };
+        /** @description Someone who rented before. Their email may be empty, and the phone number never is. */
+        CustomerRow: {
+            address: string;
+            /** Format: date-time */
+            readonly created_at: string;
+            email: string;
+            full_name: string;
+            gstin: string;
+            readonly id: number;
+            /** @description They can't rent any more. */
+            is_blocked: boolean;
+            /** Format: date */
+            last_rented_on: string | null;
+            /** @description How often something came back late. */
+            late_count: number;
+            /** @description Only colleagues see this. */
+            note: string;
+            phone: string;
+            /** @description What they really picked up. */
+            rental_count: number;
+            state: components["schemas"]["State"];
+        };
+        /** @description Someone who rented before. Their email may be empty, and the phone number never is. */
+        CustomerWithId: {
+            address: string;
+            email: string;
+            full_name: string;
+            gstin: string;
+            readonly id: number;
+            /** @description Empty until someone at the shop looked at their ID. */
+            readonly id_check: components["schemas"]["IdCheck"] | null;
+            /** @description They can't rent any more. */
+            is_blocked: boolean;
+            /** @description Only colleagues see this. */
+            note: string;
+            phone: string;
+            state: components["schemas"]["State"];
         };
         Dashboard: {
             assets: components["schemas"]["StatusCounts"];
@@ -2978,6 +3142,7 @@ export interface components {
          *     * `assets.imported` - Imported from a file
          *     * `rental.confirmed` - Rental confirmed
          *     * `rental.handed_over` - Rental picked up
+         *     * `rental.signed` - Agreement signed
          *     * `rental.extended` - Rental extended
          *     * `rental.returned` - Rental back
          *     * `rental.closed` - Rental closed
@@ -2985,6 +3150,9 @@ export interface components {
          *     * `payment.taken` - Payment taken
          *     * `payment.undone` - Payment undone
          *     * `payment.paid_back` - Paid back by hand
+         *     * `customer.id_seen` - ID checked
+         *     * `customer.id_looked_at` - Photo of an ID opened
+         *     * `customer.id_forgotten` - ID erased
          *     * `alert.started` - Alert
          *     * `alert.ended` - Alert is over
          *     * `company.created` - Company created
@@ -2996,7 +3164,7 @@ export interface components {
          *     * `api_key.revoked` - API key revoked
          * @enum {string}
          */
-        EventType: "checkout.created" | "checkout.returned" | "checkout.overdue" | "reservation.created" | "reservation.cancelled" | "reservation.expired" | "asset.maintenance_finished" | "asset.added" | "asset.changed" | "assets.imported" | "rental.confirmed" | "rental.handed_over" | "rental.extended" | "rental.returned" | "rental.closed" | "rental.cancelled" | "payment.taken" | "payment.undone" | "payment.paid_back" | "alert.started" | "alert.ended" | "company.created" | "person.added" | "person.invited" | "person.joined" | "person.changed" | "api_key.created" | "api_key.revoked";
+        EventType: "checkout.created" | "checkout.returned" | "checkout.overdue" | "reservation.created" | "reservation.cancelled" | "reservation.expired" | "asset.maintenance_finished" | "asset.added" | "asset.changed" | "assets.imported" | "rental.confirmed" | "rental.handed_over" | "rental.signed" | "rental.extended" | "rental.returned" | "rental.closed" | "rental.cancelled" | "payment.taken" | "payment.undone" | "payment.paid_back" | "customer.id_seen" | "customer.id_looked_at" | "customer.id_forgotten" | "alert.started" | "alert.ended" | "company.created" | "person.added" | "person.invited" | "person.joined" | "person.changed" | "api_key.created" | "api_key.revoked";
         Extension: {
             cgst: number;
             igst: number;
@@ -3023,6 +3191,12 @@ export interface components {
              * @default false
              */
             pays_later: boolean;
+            /** @description If they sign at the counter. */
+            signature?: components["schemas"]["SignatureInputRequest"] | null;
+            /** @description What stays here, by the tag of its item: `{"CAM-008": ["Charger"]}`. Everything else that belongs to an item goes along. */
+            without?: {
+                [key: string]: string[];
+            };
         };
         HangInputRequest: {
             /** @description From the left */
@@ -3038,6 +3212,35 @@ export interface components {
             key: string;
             kind: components["schemas"]["SearchKind"];
             title: string;
+        };
+        IdCheck: {
+            /** @description The last four characters. */
+            ending: string;
+            readonly has_photos: boolean;
+            kind: components["schemas"]["IdKind"];
+            /** Format: date-time */
+            seen_at: string;
+            seen_by: string;
+        };
+        IdCheckInputRequest: {
+            /** @description The last four characters. Never send the whole number. */
+            ending: string;
+            kind: components["schemas"]["IdKind"];
+            /** @description IDs of photos that you've uploaded. */
+            photos?: string[];
+        };
+        /**
+         * @description * `AADHAAR` - Aadhaar card
+         *     * `DRIVING` - Driving licence
+         *     * `PAN` - PAN card
+         *     * `PASSPORT` - Passport
+         *     * `VOTER` - Voter ID
+         * @enum {string}
+         */
+        IdKind: "AADHAAR" | "DRIVING" | "PAN" | "PASSPORT" | "VOTER";
+        IdPhoto: {
+            /** @description Works for five minutes. */
+            readonly url: string;
         };
         Imported: {
             added: number;
@@ -3092,6 +3295,8 @@ export interface components {
             full_name: string;
             gstin: string;
             readonly id: number;
+            /** @description Empty until someone at the shop looked at their ID. */
+            readonly id_check: components["schemas"]["IdCheck"] | null;
             /** @description They can't rent any more. */
             is_blocked: boolean;
             /** Format: date */
@@ -3349,6 +3554,8 @@ export interface components {
             /** @description How many are free on all of the chosen days. */
             free: number | null;
             name: string;
+            /** @description What comes with it. */
+            parts: string[];
             /** @description For one, on the chosen days. */
             rent: number | null;
             shape: components["schemas"]["Shape"];
@@ -3444,6 +3651,19 @@ export interface components {
             previous: string | null;
             results: components["schemas"]["Conversation"][];
         };
+        PaginatedCustomerRowList: {
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?cursor=cD00ODY%3D"
+             */
+            next: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?cursor=cj0xJnA9NDg3
+             */
+            previous: string | null;
+            results: components["schemas"]["CustomerRow"][];
+        };
         PaginatedDocumentList: {
             /**
              * Format: uri
@@ -3495,19 +3715,6 @@ export interface components {
              */
             previous: string | null;
             results: components["schemas"]["Event"][];
-        };
-        PaginatedKnownCustomerList: {
-            /**
-             * Format: uri
-             * @example http://api.example.org/accounts/?cursor=cD00ODY%3D"
-             */
-            next: string | null;
-            /**
-             * Format: uri
-             * @example http://api.example.org/accounts/?cursor=cj0xJnA9NDg3
-             */
-            previous: string | null;
-            results: components["schemas"]["KnownCustomer"][];
         };
         PaginatedMismatchList: {
             /**
@@ -3719,11 +3926,18 @@ export interface components {
             description?: string;
             is_published?: boolean;
             name?: string;
+            /** @description What belongs to each item and can get lost, such as a battery. */
+            parts?: string[];
             /**
              * Format: int64
              * @description For seven days. Leave it out for no discount.
              */
             weekly_price?: number | null;
+            /**
+             * Format: int64
+             * @description What a new one costs. It's in the agreement.
+             */
+            worth?: number | null;
         };
         PatchedRackRequest: {
             columns?: number;
@@ -3755,12 +3969,18 @@ export interface components {
             is_open?: boolean;
             /** @description For invoices. */
             legal_name?: string;
+            /** @description Someone looks at a customer's ID before they get anything. */
+            needs_id?: boolean;
+            /** @description Customers sign an agreement before they get anything. */
+            needs_signature?: boolean;
             /** Format: time */
             opens_at?: string;
             /** @description Hears about every new order from the shop. */
             orders_email?: string;
             phone?: string;
             state?: components["schemas"]["State"];
+            /** @description Your own rules, in the agreement. */
+            terms?: string;
             /** @description Customers scan a code with it, which fills in the right amount. */
             upi_id?: string;
         };
@@ -3941,9 +4161,10 @@ export interface components {
         /**
          * @description * `TAKEN` - When it was taken
          *     * `RETURNED` - When it came back
+         *     * `ID` - A customer's ID
          * @enum {string}
          */
-        PhotoMoment: "TAKEN" | "RETURNED";
+        PhotoMoment: "TAKEN" | "RETURNED" | "ID";
         /**
          * @description * `WAITING` - Not ready yet
          *     * `READY` - Ready
@@ -4034,12 +4255,19 @@ export interface components {
             is_published: boolean;
             readonly items: string[];
             name: string;
+            /** @description What belongs to each item and can get lost, such as a battery. */
+            parts: string[];
             readonly slug: string;
             /**
              * Format: int64
              * @description For seven days. Leave it out for no discount.
              */
             weekly_price: number | null;
+            /**
+             * Format: int64
+             * @description What a new one costs. It's in the agreement.
+             */
+            worth: number | null;
         };
         ProductDetail: {
             /** @description The next 90 days. */
@@ -4069,11 +4297,18 @@ export interface components {
             description?: string;
             is_published?: boolean;
             name: string;
+            /** @description What belongs to each item and can get lost, such as a battery. */
+            parts?: string[];
             /**
              * Format: int64
              * @description For seven days. Leave it out for no discount.
              */
             weekly_price?: number | null;
+            /**
+             * Format: int64
+             * @description What a new one costs. It's in the agreement.
+             */
+            worth?: number | null;
         };
         ProductUse: {
             /** @description On so many days, every one of them was out. One more could have been rented. */
@@ -4271,13 +4506,14 @@ export interface components {
          */
         RefundStatus: "PENDING" | "BY_HAND" | "DONE" | "FAILED";
         RentalDetail: {
+            agreements: components["schemas"]["Signed"][];
             booked_items: components["schemas"]["BookedItem"][];
             /** Format: int64 */
             cgst: number;
             checkouts: components["schemas"]["CheckOut"][];
             /** Format: date-time */
             readonly created_at: string;
-            customer: components["schemas"]["Customer"];
+            customer: components["schemas"]["CustomerWithId"];
             customer_name: string;
             /** Format: int64 */
             damage_fee: number;
@@ -4315,6 +4551,10 @@ export interface components {
             link_token: string;
             /** @description Who did it at the counter. Empty if the customer did it online. */
             made_by: string | null;
+            /** @description Someone has to look at their ID before they get anything. */
+            needs_id: boolean;
+            /** @description They haven't signed for the booked items yet, and your shop wants that. */
+            needs_signature: boolean;
             /** @description What's still open. */
             readonly owed: number;
             /** @description Without what went back. */
@@ -4380,6 +4620,8 @@ export interface components {
             /** Format: int64 */
             deposit: number;
             name: string;
+            /** @description What comes with it. */
+            parts: string[];
             product: string;
             quantity: number;
             /** Format: int64 */
@@ -4484,6 +4726,8 @@ export interface components {
              * @description For apps that were offline: when it really happened, up to 3 days ago.
              */
             happened_at?: string;
+            /** @description Which of the check-out's `parts` didn't come back. */
+            missing?: string[];
             /** @default false */
             needs_maintenance: boolean;
             /** @description IDs of photos that you've uploaded. */
@@ -4545,6 +4789,10 @@ export interface components {
             is_open: boolean;
             /** @description For invoices. */
             legal_name: string;
+            /** @description Someone looks at a customer's ID before they get anything. */
+            needs_id: boolean;
+            /** @description Customers sign an agreement before they get anything. */
+            needs_signature: boolean;
             /** Format: time */
             opens_at: string;
             /** @description Hears about every new order from the shop. */
@@ -4552,6 +4800,8 @@ export interface components {
             phone: string;
             readonly slug: string;
             state: components["schemas"]["State"];
+            /** @description Your own rules, in the agreement. */
+            terms: string;
             /** @description Customers scan a code with it, which fills in the right amount. */
             upi_id: string;
         };
@@ -4582,6 +4832,30 @@ export interface components {
             state: components["schemas"]["State"];
             timezone: string;
         };
+        /** @description The name and the address are the ones from that day. */
+        ShopThen: {
+            address: string;
+            gstin: string;
+            name: string;
+            phone: string;
+        };
+        SignatureInputRequest: {
+            /** @description Of what they read. */
+            fingerprint: string;
+            /** @description Of the person who signs. */
+            name: string;
+            /** @description Lines of a pen, each as x, y, x, y, in a box of 1000 by 300. Empty if they can't draw, and then typing their name counts. */
+            strokes: number[][];
+        };
+        Signed: {
+            /** Format: uuid */
+            readonly id: string;
+            /** Format: date-time */
+            signed_at: string;
+            signed_by: string;
+            /** @description Who was there. Empty if they signed on their own page. */
+            witness: string | null;
+        };
         SignedIn: {
             /** @description Send this as a bearer token. It works for 15 minutes. */
             access: string;
@@ -4607,6 +4881,12 @@ export interface components {
             email: string;
             full_name: string;
             password: string;
+        };
+        /** @description The name and the address are the ones from that day. */
+        Someone: {
+            address: string;
+            name: string;
+            phone: string;
         };
         Source: {
             heading: string;
@@ -4681,6 +4961,13 @@ export interface components {
         };
         SwitchInputRequest: {
             company: string;
+        };
+        TakenInputRequest: {
+            asset_tags: string[];
+            /** @description What stays here, by the tag of its item: `{"CAM-008": ["Charger"]}`. Everything else that belongs to an item goes along. */
+            without?: {
+                [key: string]: string[];
+            };
         };
         TokenInputRequest: {
             token: string;
@@ -4906,6 +5193,7 @@ export interface operations {
                  *     * `assets.imported` - Imported from a file
                  *     * `rental.confirmed` - Rental confirmed
                  *     * `rental.handed_over` - Rental picked up
+                 *     * `rental.signed` - Agreement signed
                  *     * `rental.extended` - Rental extended
                  *     * `rental.returned` - Rental back
                  *     * `rental.closed` - Rental closed
@@ -4913,6 +5201,9 @@ export interface operations {
                  *     * `payment.taken` - Payment taken
                  *     * `payment.undone` - Payment undone
                  *     * `payment.paid_back` - Paid back by hand
+                 *     * `customer.id_seen` - ID checked
+                 *     * `customer.id_looked_at` - Photo of an ID opened
+                 *     * `customer.id_forgotten` - ID erased
                  *     * `alert.started` - Alert
                  *     * `alert.ended` - Alert is over
                  *     * `company.created` - Company created
@@ -4923,7 +5214,7 @@ export interface operations {
                  *     * `api_key.created` - API key created
                  *     * `api_key.revoked` - API key revoked
                  */
-                type?: "alert.ended" | "alert.started" | "api_key.created" | "api_key.revoked" | "asset.added" | "asset.changed" | "asset.maintenance_finished" | "assets.imported" | "checkout.created" | "checkout.overdue" | "checkout.returned" | "company.created" | "payment.paid_back" | "payment.taken" | "payment.undone" | "person.added" | "person.changed" | "person.invited" | "person.joined" | "rental.cancelled" | "rental.closed" | "rental.confirmed" | "rental.extended" | "rental.handed_over" | "rental.returned" | "reservation.cancelled" | "reservation.created" | "reservation.expired";
+                type?: "alert.ended" | "alert.started" | "api_key.created" | "api_key.revoked" | "asset.added" | "asset.changed" | "asset.maintenance_finished" | "assets.imported" | "checkout.created" | "checkout.overdue" | "checkout.returned" | "company.created" | "customer.id_forgotten" | "customer.id_looked_at" | "customer.id_seen" | "payment.paid_back" | "payment.taken" | "payment.undone" | "person.added" | "person.changed" | "person.invited" | "person.joined" | "rental.cancelled" | "rental.closed" | "rental.confirmed" | "rental.extended" | "rental.handed_over" | "rental.returned" | "rental.signed" | "reservation.cancelled" | "reservation.created" | "reservation.expired";
             };
             header?: never;
             path?: never;
@@ -6141,7 +6432,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PaginatedKnownCustomerList"];
+                    "application/json": components["schemas"]["PaginatedCustomerRowList"];
                 };
             };
         };
@@ -6199,6 +6490,85 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    customers_id_check_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this customer. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IdCheckInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnownCustomer"];
+                };
+            };
+            /** @description A rule refused this. `code` says which one. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    customers_id_check_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this customer. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnownCustomer"];
+                };
+            };
+        };
+    };
+    customers_id_photos_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this customer. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdPhoto"][];
                 };
             };
         };
@@ -7663,6 +8033,101 @@ export interface operations {
             };
         };
     };
+    rental_links_agreement_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgreementDraft"];
+                };
+            };
+            /** @description A rule refused this. `code` says which one. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    rental_links_agreement_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignatureInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerRental"];
+                };
+            };
+            /** @description A rule refused this. `code` says which one. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    rental_links_agreements_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agreement: string;
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Agreement"];
+                };
+            };
+            /** @description A rule refused this. `code` says which one. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     rental_links_cancel_create: {
         parameters: {
             query?: never;
@@ -7875,6 +8340,40 @@ export interface operations {
             };
             /** @description A rule refused this. `code` says which one. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    rentals_agreement_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reference: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TakenInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgreementDraft"];
+                };
+            };
+            /** @description A rule refused this. `code` says which one. */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };

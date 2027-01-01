@@ -9,6 +9,7 @@ import { useChange } from "@/components/actions/use-change";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogButtons } from "@/components/ui/dialog";
 import { Checkbox, Field, FormError, Input, Select, TextArea } from "@/components/ui/field";
+import { linesOf } from "@/lib/lists";
 import { toField, toPaise } from "@/lib/money";
 
 type Product = Schemas["Product"];
@@ -48,12 +49,14 @@ function ProductForm({ product, onClose }: { product: Product | null; onClose: (
     const daily = toPaise(read("daily_price"));
     const weekly = read("weekly_price") ? toPaise(read("weekly_price")) : null;
     const deposit = toPaise(read("deposit") || "0");
+    const worth = read("worth") ? toPaise(read("worth")) : null;
     const problems = {
       ...(daily === null ? { daily_price: "Enter an amount, such as 1500." } : {}),
       ...(read("weekly_price") && weekly === null
         ? { weekly_price: "Enter an amount, or leave it empty." }
         : {}),
       ...(deposit === null ? { deposit: "Enter an amount, or leave it empty." } : {}),
+      ...(read("worth") && worth === null ? { worth: "Enter an amount, or leave it empty." } : {}),
     };
     setWrong(problems);
     if (daily !== null && deposit !== null && Object.keys(problems).length === 0) {
@@ -64,6 +67,8 @@ function ProductForm({ product, onClose }: { product: Product | null; onClose: (
         daily_price: daily,
         weekly_price: weekly,
         deposit,
+        parts: linesOf(read("parts")),
+        worth,
         is_published: form.get("is_published") === "on",
       });
     }
@@ -135,7 +140,34 @@ function ProductForm({ product, onClose }: { product: Product | null; onClose: (
           )}
         </Field>
       </div>
-      <Field label="Description" hint="What's in the box, and what it's good for.">
+      <div className="grid gap-5 sm:grid-cols-[2fr_1fr]">
+        <Field
+          label="What belongs to it"
+          hint="One on each line. You tick these off when it leaves and when it comes back."
+          error={problems.parts}
+        >
+          {(control) => (
+            <TextArea
+              {...control}
+              name="parts"
+              rows={4}
+              defaultValue={product?.parts.join("\n")}
+              placeholder={"Battery\nCharger\nBody cap"}
+            />
+          )}
+        </Field>
+        <Field label="₹ for a new one" hint="For the agreement." error={problems.worth}>
+          {(control) => (
+            <Input
+              {...control}
+              name="worth"
+              inputMode="decimal"
+              defaultValue={toField(product?.worth ?? null)}
+            />
+          )}
+        </Field>
+      </div>
+      <Field label="Description" hint="What it's good for.">
         {(control) => (
           <TextArea
             {...control}

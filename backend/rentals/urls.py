@@ -21,6 +21,10 @@ with_a_link = [
     path("pay/", shop_views.PayView.as_view(), name="rental-link-pay"),
     path("paid/", shop_views.PaidView.as_view(), name="rental-link-paid"),
     path("cancel/", shop_views.CancelView.as_view(), name="rental-link-cancel"),
+    path("agreement/", shop_views.AgreementView.as_view(), name="rental-link-agreement"),
+    path(
+        "agreements/<uuid:agreement>/", shop_views.SignedView.as_view(), name="rental-link-signed"
+    ),
 ]
 
 urlpatterns = [

@@ -9,6 +9,7 @@ from datetime import date, datetime, time
 from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo
 
+from django.contrib.postgres.fields import ArrayField
 from django.core import signing
 from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
 from django.db import models
@@ -54,6 +55,19 @@ class Shop(CompanyOwned):
     orders_email = models.EmailField(
         blank=True, db_default="", help_text="Hears about every new order from the shop."
     )
+    needs_signature = models.BooleanField(
+        default=False,
+        db_default=False,
+        help_text="Customers sign an agreement before they get anything.",
+    )
+    terms = models.TextField(
+        blank=True, max_length=10_000, db_default="", help_text="Your own rules, in the agreement."
+    )
+    needs_id = models.BooleanField(
+        default=False,
+        db_default=False,
+        help_text="Someone looks at a customer's ID before they get anything.",
+    )
     free_cancellation_hours = models.PositiveSmallIntegerField(
         default=24,
         validators=[MaxValueValidator(720)],
@@ -95,6 +109,17 @@ class Product(CompanyOwned):
         null=True, blank=True, help_text="For seven days. Leave it out for no discount."
     )
     deposit = models.PositiveBigIntegerField(default=0, help_text="For each item. Paid back.")
+    parts = ArrayField(
+        models.CharField(max_length=60),
+        size=20,
+        default=list,
+        db_default=[],
+        blank=True,
+        help_text="What belongs to each item and can get lost, such as a battery.",
+    )
+    worth = models.PositiveBigIntegerField(
+        null=True, blank=True, help_text="What a new one costs. It's in the agreement."
+    )
     is_published = models.BooleanField(default=False)
     created_at = models.DateTimeField(default=timezone.now, editable=False)
     updated_at = models.DateTimeField(auto_now=True)
@@ -108,6 +133,14 @@ class Product(CompanyOwned):
 
     def __str__(self) -> str:
         return self.name
+
+
+class IdKind(models.TextChoices):
+    AADHAAR = "AADHAAR", "Aadhaar card"
+    DRIVING = "DRIVING", "Driving licence"
+    PAN = "PAN", "PAN card"
+    PASSPORT = "PASSPORT", "Passport"
+    VOTER = "VOTER", "Voter ID"
 
 
 class OnlyDigits(models.Func):
@@ -144,6 +177,16 @@ class Customer(CompanyOwned):
     )
     is_blocked = models.BooleanField(
         default=False, db_default=False, help_text="They can't rent any more."
+    )
+    # Someone at the shop looked at it. We don't keep the whole number: nobody here needs it, and
+    # thousands of them would make us worth breaking into.
+    id_kind = models.CharField(
+        max_length=10, choices=IdKind.choices, blank=True, db_default="", editable=False
+    )
+    id_ending = models.CharField(max_length=4, blank=True, db_default="", editable=False)
+    id_seen_at = models.DateTimeField(null=True, editable=False)
+    id_seen_by = models.ForeignKey(
+        "core.Employee", on_delete=models.PROTECT, null=True, related_name="+", db_constraint=False
     )
     created_at = models.DateTimeField(default=timezone.now, editable=False)
 
@@ -352,6 +395,34 @@ class RentalLine(CompanyOwned):
 
     def __str__(self) -> str:
         return f"{self.quantity} x {self.product}"
+
+
+class Agreement(CompanyOwned):
+    """What a customer signed. It never changes, whatever happens to the rental afterwards."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid7, editable=False)
+    rental = models.ForeignKey(
+        Rental, on_delete=models.CASCADE, related_name="agreements", db_constraint=False
+    )
+    # Everything that was on the page, see agreements.py.
+    content = models.JSONField()
+    signed_by = models.CharField(max_length=120)
+    signed_at = models.DateTimeField()
+    # Lines of a pen, each as x, y, x, y, in a box of 1000 by 300. Empty if they typed their name.
+    strokes = models.JSONField(default=list)
+    # Who stood next to them. Empty if they signed on their own page, and then it's their address.
+    witness = models.ForeignKey(
+        "core.Employee", on_delete=models.PROTECT, null=True, related_name="+", db_constraint=False
+    )
+    ip_address = models.GenericIPAddressField(null=True)
+    # Of all of the above. It's also in the customer's email, so neither side can change a word.
+    fingerprint = models.CharField(max_length=64)
+
+    class Meta:
+        ordering = ["-id"]
+
+    def __str__(self) -> str:
+        return f"Agreement {self.fingerprint[:8]}"
 
 
 PAID_IN_TOTAL = Sum(F("amount") - F("refunded"))

@@ -45,6 +45,21 @@ class AskTheShop(DomainError):
     message = "This shop can't take your order online. Please call them."
 
 
+class SignatureNeeded(DomainError):
+    code = "signature_needed"
+    message = "They haven't signed the agreement for exactly these items yet."
+
+
+class AgreementChanged(DomainError):
+    code = "agreement_changed"
+    message = "The agreement has changed in the meantime. Please read it again before you sign."
+
+
+class IdNeeded(DomainError):
+    code = "id_needed"
+    message = "Nobody has looked at this customer's ID yet."
+
+
 class CustomerBlocked(DomainError):
     code = "customer_blocked"
 

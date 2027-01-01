@@ -26,7 +26,9 @@ def tidy_photos() -> None:
     a_minute_ago = timezone.now() - timedelta(minutes=1)
     with for_all_companies():
         missed = Photo.objects.filter(status=Photo.Status.WAITING, created_at__lt=a_minute_ago)
-        for photo_id in missed.exclude(checkout=None).values_list("pk", flat=True)[:500]:
+        for photo_id in missed.exclude(checkout=None, customer=None).values_list("pk", flat=True)[
+            :500
+        ]:
             prepare_photo.delay(str(photo_id))
         erased = services.erase_unused()
     if erased:

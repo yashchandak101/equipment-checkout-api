@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { queries, rowsOf } from "@/api/queries";
 import { CustomerDialog } from "@/components/counter/customer-dialog";
+import { IdSection } from "@/components/counter/id-section";
 import { historyOf } from "@/components/counter/who";
 import { StatusTag } from "@/components/renting/status";
 import { useHere, useNow } from "@/components/shell/context";
@@ -61,6 +62,7 @@ export function CustomerScreen({ id }: { id: number }) {
           {customer.note && (
             <p className="mt-5 rounded-md bg-enamel p-4 whitespace-pre-line">{customer.note}</p>
           )}
+          <IdSection customer={customer} />
         </section>
         <section>
           <h2 className="title mb-3 text-xl">Rentals</h2>

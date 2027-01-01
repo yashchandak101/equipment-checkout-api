@@ -88,6 +88,11 @@ export function queriesFor(client: Client<paths>) {
           }),
         ),
       ),
+    checkOut: (id: number) =>
+      queryOptions({
+        queryKey: ["check-outs", "one", id],
+        queryFn: () => unwrap(client.GET("/api/v1/checkouts/{id}/", { params: { path: { id } } })),
+      }),
     checkOuts: (query: Filters<"checkouts_list">) =>
       pages(["check-outs", query], (cursor) =>
         unwrap(client.GET("/api/v1/checkouts/", { params: { query: { ...query, cursor } } })),

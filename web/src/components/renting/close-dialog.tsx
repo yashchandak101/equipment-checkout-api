@@ -10,6 +10,7 @@ import { AmountRow } from "@/components/shop/amounts";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogButtons } from "@/components/ui/dialog";
 import { Field, FormError, Input } from "@/components/ui/field";
+import { listText } from "@/lib/lists";
 import { rupees, toPaise } from "@/lib/money";
 
 type Rental = Schemas["RentalDetail"];
@@ -32,6 +33,9 @@ export function CloseRentalDialog({ rental, open, onClose }: Props) {
 
 function CloseForm({ rental, onClose }: Omit<Props, "open">) {
   const [damage, setDamage] = useState("");
+  const missing = rental.checkouts.flatMap((row) =>
+    row.missing.map((part) => `${part} of ${row.asset_tag}`),
+  );
   const damageFee = damage.trim() ? toPaise(damage) : 0;
   const isTaxed = rental.cgst + rental.igst > 0;
   const lateFee = rental.late_fee + (isTaxed ? Math.round(rental.late_fee * GST) : 0);
@@ -56,8 +60,13 @@ function CloseForm({ rental, onClose }: Omit<Props, "open">) {
   };
   return (
     <form onSubmit={submit} className="flex flex-col gap-5">
+      {missing.length > 0 && (
+        <p className="rounded-md bg-late-wash px-3.5 py-2.5 font-semibold text-late-ink">
+          Missing: {listText(missing)}
+        </p>
+      )}
       <Field
-        label="Damage, in rupees"
+        label="Damage and missing things, in rupees"
         hint="Leave it empty if everything is fine."
         error={damageFee === null ? "Enter an amount, such as 1500." : undefined}
       >

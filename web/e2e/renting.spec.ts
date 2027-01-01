@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { handOverWithPapers } from "./papers";
 import { addItem, expect, holdPrograms, secondScreen, test } from "./session";
 
 /** Shops think in days of their own time zone, and demo companies are in India. */
@@ -64,7 +65,7 @@ test("a customer rents, pays, picks up and gets the deposit back @phone", async 
   await page.getByRole("button", { name: "Hand over" }).click();
   const handOver = page.getByRole("dialog", { name: "Hand over to Ishaan Rao" });
   await expect(handOver.getByLabel("Test drone")).toHaveValue(tag);
-  await handOver.getByRole("button", { name: "They have it" }).click();
+  await handOverWithPapers(page, "Ishaan Rao");
   await expect(page.getByText("With the customer")).toBeVisible();
   await customer.reload();
   await expect(customer.getByRole("heading", { name: "Have fun with it" })).toBeVisible();
@@ -74,7 +75,7 @@ test("a customer rents, pays, picks up and gets the deposit back @phone", async 
   await giveBack.getByRole("button", { name: "Return" }).click();
   await page.getByRole("button", { name: "Check and close" }).click();
   const close = page.getByRole("dialog", { name: "Is everything in order?" });
-  await close.getByLabel("Damage, in rupees").fill("1,250.50");
+  await close.getByLabel("Damage and missing things, in rupees").fill("1,250.50");
   await close.getByRole("button", { name: "Close and pay back ₹3,749.50" }).click();
   await expect(page.getByText("Closed", { exact: true })).toBeVisible();
 
@@ -128,6 +129,23 @@ test("a slow phone doesn't lose the days that someone picks early", async ({
   await expect(customer).toHaveURL(chosen);
   await expect(customer.getByLabel("Pick up")).toHaveValue(day(20));
   await expect(customer.getByLabel("Bring back")).toHaveValue(day(21));
+});
+
+test("days aren't lost when someone is faster than the shop", async ({ demo: page }) => {
+  const { shop } = await addProduct(page, "Quick drone");
+  await page.goto(shop);
+  // The page with the days takes a while, and they don't wait for it.
+  await page.route(/[?&]from=.*_rsc=/, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    await route.continue();
+  });
+  await page.getByLabel("Pick up").fill(day(3));
+  await page.getByLabel("Bring back").fill(day(4));
+  await page.getByRole("button", { name: "Show what's free" }).click();
+  await page.getByRole("link", { name: "Quick drone" }).click();
+
+  await expect(page).toHaveURL(new RegExp(`/quick-drone\\?from=${day(3)}&until=${day(4)}`));
+  await expect(page.getByText("One is free for these 2 days.")).toBeVisible();
 });
 
 test("the last one can only be rented once", async ({ demo: page, browser }) => {

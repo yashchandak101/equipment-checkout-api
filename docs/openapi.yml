@@ -46,6 +46,9 @@ paths:
           - checkout.overdue
           - checkout.returned
           - company.created
+          - customer.id_forgotten
+          - customer.id_looked_at
+          - customer.id_seen
           - payment.paid_back
           - payment.taken
           - payment.undone
@@ -59,6 +62,7 @@ paths:
           - rental.extended
           - rental.handed_over
           - rental.returned
+          - rental.signed
           - reservation.cancelled
           - reservation.created
           - reservation.expired
@@ -75,6 +79,7 @@ paths:
           * `assets.imported` - Imported from a file
           * `rental.confirmed` - Rental confirmed
           * `rental.handed_over` - Rental picked up
+          * `rental.signed` - Agreement signed
           * `rental.extended` - Rental extended
           * `rental.returned` - Rental back
           * `rental.closed` - Rental closed
@@ -82,6 +87,9 @@ paths:
           * `payment.taken` - Payment taken
           * `payment.undone` - Payment undone
           * `payment.paid_back` - Paid back by hand
+          * `customer.id_seen` - ID checked
+          * `customer.id_looked_at` - Photo of an ID opened
+          * `customer.id_forgotten` - ID erased
           * `alert.started` - Alert
           * `alert.ended` - Alert is over
           * `company.created` - Company created
@@ -1371,7 +1379,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/PaginatedKnownCustomerList'
+                $ref: '#/components/schemas/PaginatedCustomerRowList'
           description: ''
   /api/v1/customers/{id}/:
     get:
@@ -1429,6 +1437,89 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: A rule refused this. `code` says which one.
+  /api/v1/customers/{id}/id-check/:
+    post:
+      operationId: customers_id_check_create
+      description: You looked at their ID, and it's really them. New photos replace
+        the old ones.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this customer.
+        required: true
+      tags:
+      - customers
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IdCheckInputRequest'
+        required: true
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KnownCustomer'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A rule refused this. `code` says which one.
+    delete:
+      operationId: customers_id_check_destroy
+      description: Erases what you wrote down about their ID, and the photos of it.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this customer.
+        required: true
+      tags:
+      - customers
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KnownCustomer'
+          description: ''
+  /api/v1/customers/{id}/id-photos/:
+    get:
+      operationId: customers_id_photos_list
+      description: Photos of their ID. The history says that you opened them.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this customer.
+        required: true
+      tags:
+      - customers
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/IdPhoto'
+          description: ''
   /api/v1/dashboard/:
     get:
       operationId: dashboard_retrieve
@@ -2890,6 +2981,99 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: A rule refused this. `code` says which one.
+  /api/v1/rental-links/{token}/agreement/:
+    get:
+      operationId: rental_links_agreement_retrieve
+      description: What they can sign before they come. It's a 404 if there's nothing
+        to sign.
+      parameters:
+      - in: path
+        name: token
+        schema:
+          type: string
+        required: true
+      tags:
+      - rental-links
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgreementDraft'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A rule refused this. `code` says which one.
+    post:
+      operationId: rental_links_agreement_create
+      description: For everything below /rental-links/{token}/.
+      parameters:
+      - in: path
+        name: token
+        schema:
+          type: string
+        required: true
+      tags:
+      - rental-links
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SignatureInputRequest'
+        required: true
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CustomerRental'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A rule refused this. `code` says which one.
+  /api/v1/rental-links/{token}/agreements/{agreement}/:
+    get:
+      operationId: rental_links_agreements_retrieve
+      description: What they signed, exactly as it was on that day.
+      parameters:
+      - in: path
+        name: agreement
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: token
+        schema:
+          type: string
+        required: true
+      tags:
+      - rental-links
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Agreement'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A rule refused this. `code` says which one.
   /api/v1/rental-links/{token}/cancel/:
     post:
       operationId: rental_links_cancel_create
@@ -3139,6 +3323,41 @@ paths:
                 $ref: '#/components/schemas/RentalDetail'
           description: ''
         '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A rule refused this. `code` says which one.
+  /api/v1/rentals/{reference}/agreement/:
+    post:
+      operationId: rentals_agreement_create
+      description: What they have to sign for exactly these items, word for word.
+        Nothing is saved yet.
+      parameters:
+      - in: path
+        name: reference
+        schema:
+          type: string
+        required: true
+      tags:
+      - rentals
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TakenInputRequest'
+        required: true
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgreementDraft'
+          description: ''
+        '400':
           content:
             application/json:
               schema:
@@ -4714,6 +4933,129 @@ components:
         * `fees` - Late and cancellation fees
         * `damages` - Paid for damage
         * `provider_cost` - Payment provider's charges
+    AgreedItem:
+      type: object
+      properties:
+        tag:
+          type: string
+        name:
+          type: string
+        serial_number:
+          type: string
+        parts:
+          type: array
+          items:
+            type: string
+        worth:
+          type: integer
+          nullable: true
+      required:
+      - name
+      - parts
+      - serial_number
+      - tag
+      - worth
+    Agreement:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        signed_by:
+          type: string
+          maxLength: 120
+        signed_at:
+          type: string
+          format: date-time
+        witness:
+          type: string
+          nullable: true
+          description: Who was there. Empty if they signed on their own page.
+        content:
+          $ref: '#/components/schemas/AgreementText'
+        strokes:
+          type: array
+          items:
+            type: array
+            items:
+              type: integer
+          description: Lines of a pen, each as x, y, x, y, in a box of 1000 by 300.
+        fingerprint:
+          type: string
+          maxLength: 64
+      required:
+      - content
+      - fingerprint
+      - id
+      - signed_at
+      - signed_by
+      - strokes
+      - witness
+    AgreementDraft:
+      type: object
+      properties:
+        content:
+          $ref: '#/components/schemas/AgreementText'
+        fingerprint:
+          type: string
+          description: Send this with the signature.
+        is_signed:
+          type: boolean
+          description: They've signed for exactly this already.
+      required:
+      - content
+      - fingerprint
+      - is_signed
+    AgreementText:
+      type: object
+      description: Everything that's in an agreement, word for word.
+      properties:
+        shop:
+          $ref: '#/components/schemas/ShopThen'
+        customer:
+          $ref: '#/components/schemas/Someone'
+        reference:
+          type: string
+        first_day:
+          type: string
+          format: date
+        last_day:
+          type: string
+          format: date
+        back_by:
+          type: string
+          format: date-time
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgreedItem'
+        rent:
+          type: integer
+        tax:
+          type: integer
+        deposit:
+          type: integer
+        total:
+          type: integer
+        promise:
+          type: string
+        terms:
+          type: string
+      required:
+      - back_by
+      - customer
+      - deposit
+      - first_day
+      - items
+      - last_day
+      - promise
+      - reference
+      - rent
+      - shop
+      - tax
+      - terms
+      - total
     Alert:
       type: object
       properties:
@@ -5245,6 +5587,18 @@ components:
         condition_note:
           type: string
           readOnly: true
+        parts:
+          type: array
+          items:
+            type: string
+            maxLength: 60
+          readOnly: true
+        missing:
+          type: array
+          items:
+            type: string
+            maxLength: 60
+          readOnly: true
         photos:
           type: array
           items:
@@ -5261,6 +5615,8 @@ components:
       - employee_code
       - employee_name
       - id
+      - missing
+      - parts
       - photos
       - rental
       - returned_at
@@ -5430,6 +5786,11 @@ components:
         deposit:
           type: integer
           description: For each item.
+        parts:
+          type: array
+          items:
+            type: string
+          description: What comes with it.
         total:
           type: integer
           description: How many there are.
@@ -5453,6 +5814,7 @@ components:
       - description
       - free
       - name
+      - parts
       - rent
       - scanned
       - shape
@@ -5645,57 +6007,6 @@ components:
       - employee_code
       - full_name
       - is_customer
-    Customer:
-      type: object
-      description: Someone who rented before. Their email may be empty, and the phone
-        number never is.
-      properties:
-        id:
-          type: integer
-          readOnly: true
-        full_name:
-          type: string
-          maxLength: 120
-        email:
-          oneOf:
-          - type: string
-            format: email
-            maxLength: 150
-          - type: string
-            maxLength: 0
-        phone:
-          type: string
-          maxLength: 20
-          pattern: ^\+?[ -]*([0-9][ -]*){8,15}$
-        address:
-          type: string
-          maxLength: 500
-        state:
-          $ref: '#/components/schemas/State'
-        gstin:
-          oneOf:
-          - type: string
-            pattern: ^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$
-            maxLength: 15
-          - type: string
-            maxLength: 0
-        note:
-          type: string
-          description: Only colleagues see this.
-          maxLength: 1000
-        is_blocked:
-          type: boolean
-          description: They can't rent any more.
-      required:
-      - address
-      - email
-      - full_name
-      - gstin
-      - id
-      - is_blocked
-      - note
-      - phone
-      - state
     CustomerInputRequest:
       type: object
       properties:
@@ -5830,6 +6141,13 @@ components:
         cancellation_fee:
           type: integer
           description: If they cancelled now, without tax.
+        can_sign:
+          type: boolean
+          description: There's an agreement to sign before they come.
+        agreements:
+          type: array
+          items:
+            $ref: '#/components/schemas/Signed'
         refunds:
           type: array
           items:
@@ -5839,6 +6157,8 @@ components:
           items:
             $ref: '#/components/schemas/Invoice'
       required:
+      - agreements
+      - can_sign
       - cancellation_fee
       - cgst
       - customer_name
@@ -5867,6 +6187,133 @@ components:
       - to_pay
       - total
       - upi_link
+    CustomerRow:
+      type: object
+      description: Someone who rented before. Their email may be empty, and the phone
+        number never is.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        full_name:
+          type: string
+          maxLength: 120
+        email:
+          oneOf:
+          - type: string
+            format: email
+            maxLength: 150
+          - type: string
+            maxLength: 0
+        phone:
+          type: string
+          maxLength: 20
+          pattern: ^\+?[ -]*([0-9][ -]*){8,15}$
+        address:
+          type: string
+          maxLength: 500
+        state:
+          $ref: '#/components/schemas/State'
+        gstin:
+          oneOf:
+          - type: string
+            pattern: ^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$
+            maxLength: 15
+          - type: string
+            maxLength: 0
+        note:
+          type: string
+          description: Only colleagues see this.
+          maxLength: 1000
+        is_blocked:
+          type: boolean
+          description: They can't rent any more.
+        rental_count:
+          type: integer
+          description: What they really picked up.
+        late_count:
+          type: integer
+          description: How often something came back late.
+        last_rented_on:
+          type: string
+          format: date
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - address
+      - created_at
+      - email
+      - full_name
+      - gstin
+      - id
+      - is_blocked
+      - last_rented_on
+      - late_count
+      - note
+      - phone
+      - rental_count
+      - state
+    CustomerWithId:
+      type: object
+      description: Someone who rented before. Their email may be empty, and the phone
+        number never is.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        full_name:
+          type: string
+          maxLength: 120
+        email:
+          oneOf:
+          - type: string
+            format: email
+            maxLength: 150
+          - type: string
+            maxLength: 0
+        phone:
+          type: string
+          maxLength: 20
+          pattern: ^\+?[ -]*([0-9][ -]*){8,15}$
+        address:
+          type: string
+          maxLength: 500
+        state:
+          $ref: '#/components/schemas/State'
+        gstin:
+          oneOf:
+          - type: string
+            pattern: ^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$
+            maxLength: 15
+          - type: string
+            maxLength: 0
+        note:
+          type: string
+          description: Only colleagues see this.
+          maxLength: 1000
+        is_blocked:
+          type: boolean
+          description: They can't rent any more.
+        id_check:
+          allOf:
+          - $ref: '#/components/schemas/IdCheck'
+          nullable: true
+          readOnly: true
+          description: Empty until someone at the shop looked at their ID.
+      required:
+      - address
+      - email
+      - full_name
+      - gstin
+      - id
+      - id_check
+      - is_blocked
+      - note
+      - phone
+      - state
     Dashboard:
       type: object
       properties:
@@ -6200,6 +6647,7 @@ components:
       - assets.imported
       - rental.confirmed
       - rental.handed_over
+      - rental.signed
       - rental.extended
       - rental.returned
       - rental.closed
@@ -6207,6 +6655,9 @@ components:
       - payment.taken
       - payment.undone
       - payment.paid_back
+      - customer.id_seen
+      - customer.id_looked_at
+      - customer.id_forgotten
       - alert.started
       - alert.ended
       - company.created
@@ -6230,6 +6681,7 @@ components:
         * `assets.imported` - Imported from a file
         * `rental.confirmed` - Rental confirmed
         * `rental.handed_over` - Rental picked up
+        * `rental.signed` - Agreement signed
         * `rental.extended` - Rental extended
         * `rental.returned` - Rental back
         * `rental.closed` - Rental closed
@@ -6237,6 +6689,9 @@ components:
         * `payment.taken` - Payment taken
         * `payment.undone` - Payment undone
         * `payment.paid_back` - Paid back by hand
+        * `customer.id_seen` - ID checked
+        * `customer.id_looked_at` - Photo of an ID opened
+        * `customer.id_forgotten` - ID erased
         * `alert.started` - Alert
         * `alert.ended` - Alert is over
         * `company.created` - Company created
@@ -6301,6 +6756,22 @@ components:
             minLength: 1
             maxLength: 32
           maxItems: 200
+        without:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+              minLength: 1
+              maxLength: 60
+            maxItems: 20
+          description: 'What stays here, by the tag of its item: `{"CAM-008": ["Charger"]}`.
+            Everything else that belongs to an item goes along.'
+        signature:
+          allOf:
+          - $ref: '#/components/schemas/SignatureInputRequest'
+          nullable: true
+          description: If they sign at the counter.
         pays_later:
           type: boolean
           default: false
@@ -6344,6 +6815,71 @@ components:
       - key
       - kind
       - title
+    IdCheck:
+      type: object
+      properties:
+        kind:
+          $ref: '#/components/schemas/IdKind'
+        ending:
+          type: string
+          description: The last four characters.
+        seen_at:
+          type: string
+          format: date-time
+        seen_by:
+          type: string
+        has_photos:
+          type: boolean
+          readOnly: true
+      required:
+      - ending
+      - has_photos
+      - kind
+      - seen_at
+      - seen_by
+    IdCheckInputRequest:
+      type: object
+      properties:
+        kind:
+          $ref: '#/components/schemas/IdKind'
+        ending:
+          type: string
+          minLength: 1
+          description: The last four characters. Never send the whole number.
+          pattern: ^[0-9A-Za-z]{4}$
+        photos:
+          type: array
+          items:
+            type: string
+            format: uuid
+          description: IDs of photos that you've uploaded.
+          maxItems: 5
+      required:
+      - ending
+      - kind
+    IdKind:
+      enum:
+      - AADHAAR
+      - DRIVING
+      - PAN
+      - PASSPORT
+      - VOTER
+      type: string
+      description: |-
+        * `AADHAAR` - Aadhaar card
+        * `DRIVING` - Driving licence
+        * `PAN` - PAN card
+        * `PASSPORT` - Passport
+        * `VOTER` - Voter ID
+    IdPhoto:
+      type: object
+      properties:
+        url:
+          type: string
+          readOnly: true
+          description: Works for five minutes.
+      required:
+      - url
     ImportInputRequest:
       type: object
       properties:
@@ -6495,6 +7031,12 @@ components:
           type: string
           format: date-time
           readOnly: true
+        id_check:
+          allOf:
+          - $ref: '#/components/schemas/IdCheck'
+          nullable: true
+          readOnly: true
+          description: Empty until someone at the shop looked at their ID.
       required:
       - address
       - created_at
@@ -6502,6 +7044,7 @@ components:
       - full_name
       - gstin
       - id
+      - id_check
       - is_blocked
       - last_rented_on
       - late_count
@@ -7079,6 +7622,11 @@ components:
         deposit:
           type: integer
           description: For each item.
+        parts:
+          type: array
+          items:
+            type: string
+          description: What comes with it.
         total:
           type: integer
           description: How many there are.
@@ -7097,6 +7645,7 @@ components:
       - description
       - free
       - name
+      - parts
       - rent
       - shape
       - slug
@@ -7260,6 +7809,27 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Conversation'
+    PaginatedCustomerRowList:
+      type: object
+      required:
+      - next
+      - previous
+      - results
+      properties:
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?cursor=cD00ODY%3D"
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?cursor=cj0xJnA9NDg3
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/CustomerRow'
     PaginatedDocumentList:
       type: object
       required:
@@ -7344,27 +7914,6 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Event'
-    PaginatedKnownCustomerList:
-      type: object
-      required:
-      - next
-      - previous
-      - results
-      properties:
-        next:
-          type: string
-          nullable: true
-          format: uri
-          example: http://api.example.org/accounts/?cursor=cD00ODY%3D"
-        previous:
-          type: string
-          nullable: true
-          format: uri
-          example: http://api.example.org/accounts/?cursor=cj0xJnA9NDg3
-        results:
-          type: array
-          items:
-            $ref: '#/components/schemas/KnownCustomer'
     PaginatedMismatchList:
       type: object
       required:
@@ -7793,6 +8342,21 @@ components:
           minimum: 0
           format: int64
           description: For each item. Paid back.
+        parts:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 60
+          description: What belongs to each item and can get lost, such as a battery.
+          maxItems: 20
+        worth:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          nullable: true
+          description: What a new one costs. It's in the agreement.
         is_published:
           type: boolean
     PatchedRackRequest:
@@ -7878,6 +8442,16 @@ components:
             maxLength: 254
           - type: string
             maxLength: 0
+        needs_signature:
+          type: boolean
+          description: Customers sign an agreement before they get anything.
+        terms:
+          type: string
+          description: Your own rules, in the agreement.
+          maxLength: 10000
+        needs_id:
+          type: boolean
+          description: Someone looks at a customer's ID before they get anything.
         free_cancellation_hours:
           type: integer
           maximum: 720
@@ -8263,10 +8837,12 @@ components:
       enum:
       - TAKEN
       - RETURNED
+      - ID
       type: string
       description: |-
         * `TAKEN` - When it was taken
         * `RETURNED` - When it came back
+        * `ID` - A customer's ID
     PhotoStatus:
       enum:
       - WAITING
@@ -8465,6 +9041,20 @@ components:
           minimum: 0
           format: int64
           description: For each item. Paid back.
+        parts:
+          type: array
+          items:
+            type: string
+            maxLength: 60
+          description: What belongs to each item and can get lost, such as a battery.
+          maxItems: 20
+        worth:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          nullable: true
+          description: What a new one costs. It's in the agreement.
         is_published:
           type: boolean
         items:
@@ -8481,8 +9071,10 @@ components:
       - is_published
       - items
       - name
+      - parts
       - slug
       - weekly_price
+      - worth
     ProductDetail:
       type: object
       properties:
@@ -8553,6 +9145,21 @@ components:
           minimum: 0
           format: int64
           description: For each item. Paid back.
+        parts:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 60
+          description: What belongs to each item and can get lost, such as a battery.
+          maxItems: 20
+        worth:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          nullable: true
+          description: What a new one costs. It's in the agreement.
         is_published:
           type: boolean
       required:
@@ -9150,7 +9757,7 @@ components:
           nullable: true
           description: Who did it at the counter. Empty if the customer did it online.
         customer:
-          $ref: '#/components/schemas/Customer'
+          $ref: '#/components/schemas/CustomerWithId'
         lines:
           type: array
           items:
@@ -9171,10 +9778,22 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Invoice'
+        agreements:
+          type: array
+          items:
+            $ref: '#/components/schemas/Signed'
+        needs_id:
+          type: boolean
+          description: Someone has to look at their ID before they get anything.
+        needs_signature:
+          type: boolean
+          description: They haven't signed for the booked items yet, and your shop
+            wants that.
         link_token:
           type: string
           description: Opens the customer's page.
       required:
+      - agreements
       - booked_items
       - cgst
       - checkouts
@@ -9199,6 +9818,8 @@ components:
       - lines
       - link_token
       - made_by
+      - needs_id
+      - needs_signature
       - owed
       - paid
       - payments
@@ -9300,6 +9921,11 @@ components:
           type: string
         shape:
           $ref: '#/components/schemas/Shape'
+        parts:
+          type: array
+          items:
+            type: string
+          description: What comes with it.
         quantity:
           type: integer
           maximum: 32767
@@ -9323,6 +9949,7 @@ components:
       - daily_price
       - deposit
       - name
+      - parts
       - product
       - quantity
       - rent
@@ -9450,6 +10077,14 @@ components:
         needs_maintenance:
           type: boolean
           default: false
+        missing:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 60
+          description: Which of the check-out's `parts` didn't come back.
+          maxItems: 20
         photos:
           type: array
           items:
@@ -9584,6 +10219,16 @@ components:
             maxLength: 254
           - type: string
             maxLength: 0
+        needs_signature:
+          type: boolean
+          description: Customers sign an agreement before they get anything.
+        terms:
+          type: string
+          description: Your own rules, in the agreement.
+          maxLength: 10000
+        needs_id:
+          type: boolean
+          description: Someone looks at a customer's ID before they get anything.
         free_cancellation_hours:
           type: integer
           maximum: 720
@@ -9602,11 +10247,14 @@ components:
       - gstin
       - is_open
       - legal_name
+      - needs_id
+      - needs_signature
       - opens_at
       - orders_email
       - phone
       - slug
       - state
+      - terms
       - upi_id
     ShopCategory:
       type: object
@@ -9687,6 +10335,23 @@ components:
       - slug
       - state
       - timezone
+    ShopThen:
+      type: object
+      description: The name and the address are the ones from that day.
+      properties:
+        name:
+          type: string
+        phone:
+          type: string
+        address:
+          type: string
+        gstin:
+          type: string
+      required:
+      - address
+      - gstin
+      - name
+      - phone
     SignInInputRequest:
       type: object
       properties:
@@ -9740,6 +10405,58 @@ components:
       - email
       - full_name
       - password
+    SignatureInputRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          description: Of the person who signs.
+          maxLength: 120
+        strokes:
+          type: array
+          items:
+            type: array
+            items:
+              type: integer
+              maximum: 1000
+              minimum: 0
+            maxItems: 2000
+            minItems: 2
+          description: Lines of a pen, each as x, y, x, y, in a box of 1000 by 300.
+            Empty if they can't draw, and then typing their name counts.
+          maxItems: 300
+        fingerprint:
+          type: string
+          minLength: 1
+          description: Of what they read.
+          maxLength: 64
+      required:
+      - fingerprint
+      - name
+      - strokes
+    Signed:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        signed_by:
+          type: string
+          maxLength: 120
+        signed_at:
+          type: string
+          format: date-time
+        witness:
+          type: string
+          nullable: true
+          description: Who was there. Empty if they signed on their own page.
+      required:
+      - id
+      - signed_at
+      - signed_by
+      - witness
     SignedIn:
       type: object
       properties:
@@ -9755,6 +10472,20 @@ components:
       - access
       - company
       - refresh
+    Someone:
+      type: object
+      description: The name and the address are the ones from that day.
+      properties:
+        name:
+          type: string
+        phone:
+          type: string
+        address:
+          type: string
+      required:
+      - address
+      - name
+      - phone
     Source:
       type: object
       properties:
@@ -9920,6 +10651,29 @@ components:
           pattern: ^[-a-zA-Z0-9_]+$
       required:
       - company
+    TakenInputRequest:
+      type: object
+      properties:
+        asset_tags:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 32
+          maxItems: 200
+        without:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+              minLength: 1
+              maxLength: 60
+            maxItems: 20
+          description: 'What stays here, by the tag of its item: `{"CAM-008": ["Charger"]}`.
+            Everything else that belongs to an item goes along.'
+      required:
+      - asset_tags
     TokenInputRequest:
       type: object
       properties:

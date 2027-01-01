@@ -22,14 +22,16 @@ from common import clock
 from core.models import Asset, CheckOut, Employee, Reservation
 from core.services import checkout_event
 from events.models import Event
-from events.services import new_event, record
+from events.services import record
 from money import books, invoices
 from money import services as money
 from money.models import Account, Entry, Payment, Provider, Refund, arrives_in
 
-from . import exceptions, mail
+from . import agreements, exceptions, identity, mail
+from .agreements import Signature, Without
 from .allocation import Period
 from .calendar import items_of
+from .history import rental_event
 from .models import (
     Customer,
     Product,
@@ -210,21 +212,6 @@ def make_rental(
 def lock(rental_id: int) -> Rental:
     rentals = Rental.objects.select_for_update(of=("self",), no_key=True)
     return rentals.select_related("customer", "company").get(pk=rental_id)
-
-
-def rental_event(
-    event_type: Event.Type, rental: Rental, actor: Employee | None, **more: Any
-) -> Event:
-    data = {
-        "reference": rental.reference,
-        "status": rental.status,
-        "customer_name": rental.customer.full_name,
-        "first_day": rental.first_day,
-        "last_day": rental.last_day,
-        "late_fee": rental.late_fee,
-        "damage_fee": rental.damage_fee,
-    }
-    return new_event(event_type, rental.company_id, data | more, actor)
 
 
 # --- Customers ------------------------------------------------------------------------------
@@ -523,7 +510,13 @@ def cancel(
 
 @transaction.atomic
 def hand_over(
-    rental_id: int, tags: Sequence[str], *, actor: Employee, pays_later: bool = False
+    rental_id: int,
+    tags: Sequence[str],
+    *,
+    actor: Employee,
+    pays_later: bool = False,
+    without: Without | None = None,
+    signature: Signature | None = None,
 ) -> Rental:
     """The customer takes the items along. These are the ones that were really handed over,
     which don't have to be the ones that were booked, as long as they're the same."""
@@ -536,21 +529,27 @@ def hand_over(
     owed = rental.owed
     if owed > 0 and not pays_later:
         raise exceptions.NotPaidYet(f"{mail.rupees(owed)} is still open.")
+    if identity.is_needed(rental):
+        raise exceptions.IdNeeded()
     lines = list(rental.lines.select_related("product"))
     needs = needs_of(lines)
     lock_products(rental.company_id, pk__in=[need.product.pk for need in needs])
     items = chosen_items(rental, needs, tags)
+    products = {need.product.pk: need.product for need in needs}
+    taken = agreements.what_they_take(items, products, without or {})
+    agreements.make_sure_its_signed(rental, taken, signature, actor)
     make_room(rental, needs, items, Period(min(now, rental.starts_at), rental.ends_at))
 
     checkouts = CheckOut.objects.bulk_create(
         CheckOut(
             company_id=rental.company_id,
-            asset=item,
+            asset=one.item,
             rental=rental,
             checked_out_at=now,
             due_at=rental.ends_at,
+            parts=one.parts,
         )
-        for item in items
+        for one in taken
     )
     Asset.objects.filter(pk__in=[item.pk for item in items]).update(
         status=Asset.Status.CHECKED_OUT, updated_at=now

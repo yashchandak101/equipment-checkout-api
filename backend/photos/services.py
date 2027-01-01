@@ -1,6 +1,7 @@
 import logging
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from datetime import timedelta
+from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
 from django.db import transaction
@@ -13,6 +14,9 @@ from core.models import CheckOut, Employee
 
 from .models import Photo
 from .pictures import NotAPicture, copies_of
+
+if TYPE_CHECKING:
+    from rentals.models import Customer
 
 logger = logging.getLogger(__name__)
 
@@ -30,13 +34,22 @@ def attach(
     checkout: CheckOut, photo_ids: Sequence[UUID], moment: Photo.Moment, person: Employee | None
 ) -> None:
     """Runs in the transaction of the check-out or return, so both happen or neither does."""
+    claim(checkout.company_id, photo_ids, person, checkout=checkout, moment=moment)
+
+
+def attach_id(customer: Customer, photo_ids: Sequence[UUID], person: Employee) -> None:
+    claim(customer.company_id, photo_ids, person, customer=customer, moment=Photo.Moment.ID)
+
+
+def claim(
+    company_id: int, photo_ids: Sequence[UUID], person: Employee | None, **belongs_to: Any
+) -> None:
+    """Only your own photos, and only once. Until then, nobody knows what they show."""
     wanted = set(photo_ids)
     if not wanted:
         return
-    found = Photo.objects.filter(
-        company_id=checkout.company_id, pk__in=wanted, added_by=person, checkout=None
-    )
-    if found.update(checkout=checkout, moment=moment) != len(wanted):
+    unused = Photo.objects.filter(company_id=company_id, checkout=None, customer=None)
+    if unused.filter(pk__in=wanted, added_by=person).update(**belongs_to) != len(wanted):
         raise PhotoNotFound()
     transaction.on_commit(lambda: wake_workers(wanted))
 
@@ -64,11 +77,16 @@ def prepare(photo: Photo) -> None:
     storage.forget(photo.key("original"))
 
 
+def erase(photos: Iterable[Photo]) -> int:
+    """The files first. If that fails, the rows are still there, and this runs again later."""
+    found = list(photos)
+    for photo in found:
+        storage.erase(photo.key(""))
+    Photo.objects.filter(pk__in=[photo.pk for photo in found]).delete()
+    return len(found)
+
+
 def erase_unused() -> int:
     """Someone took a photo and then changed their mind."""
-    unused = Photo.objects.filter(checkout=None, created_at__lt=timezone.now() - UNUSED_AFTER)
-    photos = list(unused[:500])
-    for photo in photos:
-        storage.erase(photo.key(""))
-    Photo.objects.filter(pk__in=[photo.pk for photo in photos]).delete()
-    return len(photos)
+    long_ago = timezone.now() - UNUSED_AFTER
+    return erase(Photo.objects.filter(checkout=None, customer=None, created_at__lt=long_ago)[:500])

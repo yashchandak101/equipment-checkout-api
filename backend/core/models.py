@@ -2,7 +2,12 @@ from datetime import datetime
 
 from django.conf import settings
 from django.contrib.postgres.constraints import ExclusionConstraint
-from django.contrib.postgres.fields import DateTimeRangeField, RangeBoundary, RangeOperators
+from django.contrib.postgres.fields import (
+    ArrayField,
+    DateTimeRangeField,
+    RangeBoundary,
+    RangeOperators,
+)
 from django.db import models
 from django.db.models import Exists, F, Func, OuterRef, Q
 from django.utils import timezone
@@ -188,6 +193,11 @@ class CheckOut(CompanyOwned):
     due_at = models.DateTimeField()
     returned_at = models.DateTimeField(null=True, blank=True)
     condition_note = models.TextField(blank=True)
+    # What went along with a rented item, such as a charger, and what of it didn't come back.
+    parts = ArrayField(models.CharField(max_length=60), default=list, db_default=[], editable=False)
+    missing = ArrayField(
+        models.CharField(max_length=60), default=list, db_default=[], editable=False
+    )
 
     class Meta:
         ordering = ["-checked_out_at", "-id"]

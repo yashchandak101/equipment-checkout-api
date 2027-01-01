@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { handOverWithPapers } from "./papers";
 import { addItem, expect, test } from "./session";
 
 /** A product with one item of its own. Nobody sees it in the shop, but staff can rent it out. */
@@ -47,7 +48,7 @@ test("someone walks in, pays a part in cash, and keeps it longer @phone", async 
   await page.getByRole("button", { name: "Hand over" }).click();
   const handOver = page.getByRole("dialog", { name: "Hand over to Ravi Patidar" });
   await expect(handOver.getByText("₹4,124 is still open.")).toBeVisible();
-  await expect(handOver.getByRole("button", { name: "They have it" })).toBeDisabled();
+  await expect(handOver.getByRole("button", { name: "Next" })).toBeDisabled();
   await handOver.getByRole("button", { name: "Not now" }).click();
 
   await page.getByRole("button", { name: "Take a payment" }).click();
@@ -57,7 +58,7 @@ test("someone walks in, pays a part in cash, and keeps it longer @phone", async 
   await payment.getByRole("button", { name: "I have ₹4,124" }).click();
   await expect(page.getByText("Everything is paid.")).toBeVisible();
   await page.getByRole("button", { name: "Hand over" }).click();
-  await handOver.getByRole("button", { name: "They have it" }).click();
+  await handOverWithPapers(page, "Ravi Patidar");
   await expect(page.getByText("With the customer")).toBeVisible();
 
   await page.getByRole("button", { name: "Keep it longer" }).click();

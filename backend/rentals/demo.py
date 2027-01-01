@@ -4,8 +4,10 @@ The rentals go through the same rules as real ones, and through the practice ban
 think that it's another day.
 """
 
+import math
 from collections.abc import Callable, Iterator
 from datetime import datetime, time, timedelta
+from random import Random
 from typing import Any, NamedTuple
 from zoneinfo import ZoneInfo
 
@@ -20,8 +22,8 @@ from money import services as money
 from money.models import PracticeOrder, Provider, Refund
 from money.providers import name_of, practice
 
-from . import services
-from .models import Product, Rental, Shop, shop_of
+from . import agreements, identity, services
+from .models import IdKind, Product, Rental, Shop, shop_of
 from .payments import ask_provider
 from .quotes import today_at
 from .serializers import free_slug
@@ -51,6 +53,37 @@ PRICES = {
     "Camera drone": (3000, 15000, 30000),
     "Mini drone": (1500, None, 15000),
 }
+# What belongs to each one and can get lost, and what a new one costs in rupees.
+PARTS = {
+    "Sony A7 III": (["Battery", "Charger", "Strap", "Body cap"], 150_000),
+    "Sony FX3": (["2 batteries", "Charger", "Handle", "Body cap"], 340_000),
+    "Canon R5": (["Battery", "Charger", "Strap", "Body cap"], 300_000),
+    "Canon C70": (["2 batteries", "Charger", "Handle", "Body cap"], 430_000),
+    "GoPro Hero 12": (["Battery", "Case", "USB cable"], 38_000),
+    "Fuji X-T5": (["Battery", "USB cable", "Strap", "Body cap"], 160_000),
+    "24-70mm f/2.8": (["Front cap", "Rear cap", "Hood"], 180_000),
+    "70-200mm f/2.8": (["Front cap", "Rear cap", "Hood", "Pouch"], 210_000),
+    "50mm f/1.4": (["Front cap", "Rear cap", "Hood"], 45_000),
+    "16-35mm f/4": (["Front cap", "Rear cap", "Hood"], 90_000),
+    "100mm macro": (["Front cap", "Rear cap"], 75_000),
+    "LED panel 60W": (["Power supply", "Stand"], 14_000),
+    "LED panel 120W": (["Power supply", "Stand", "Remote"], 28_000),
+    "Softbox kit": (["2 stands", "2 bulbs", "Bag"], 9_000),
+    "Tube light": (["Power supply", "Remote"], 18_000),
+    "Ring light": (["Power supply", "Stand"], 6_000),
+    "Shotgun mic": (["Windshield", "Cable"], 24_000),
+    "Wireless mic set": (["2 transmitters", "Receiver", "Charging case"], 32_000),
+    "Field recorder": (["Memory card", "USB cable"], 30_000),
+    "Mapping drone": (["3 batteries", "Charger", "Controller", "8 propellers"], 1_200_000),
+    "Camera drone": (["3 batteries", "Charger", "Controller", "4 propellers"], 190_000),
+    "Mini drone": (["2 batteries", "Charger", "Controller"], 75_000),
+}
+TERMS = """\
+1. Check the items before you leave. If something is wrong, tell us right away.
+2. Nobody else uses the items, and they stay in Madhya Pradesh unless we agreed on more.
+3. If something is stolen, go to the police first, and then call us on the same day.
+4. Drones only fly where the rules allow it, and only with someone who has a licence.
+5. You delete your own pictures. We format every memory card that comes back."""
 ABOUT = (
     "We rent out the cameras, lenses, lights and drones that we shoot with ourselves."
     " Everything is cleaned and tested before you pick it up."
@@ -68,6 +101,8 @@ def open_shop(company: Company, assets: list[Asset], manager: Employee) -> None:
     shop.legal_name = f"{company.name} LLP"
     shop.gstin = "23AAAAA0000A1Z5"
     shop.upi_id = "northlight@example"
+    shop.needs_signature = shop.needs_id = True
+    shop.terms = TERMS
     shop.save()
     products = Product.objects.bulk_create(
         Product(
@@ -78,6 +113,8 @@ def open_shop(company: Company, assets: list[Asset], manager: Employee) -> None:
             daily_price=daily * 100,
             weekly_price=weekly * 100 if weekly else None,
             deposit=deposit * 100,
+            parts=PARTS[name][0],
+            worth=PARTS[name][1] * 100,
             is_published=True,
         )
         for name, (daily, weekly, deposit) in PRICES.items()
@@ -126,6 +163,18 @@ VISITS = [
 ]
 
 
+def scribble(chance: Random) -> list[int]:
+    """Loops that get smaller, like most signatures."""
+    loops, height, lean = chance.uniform(4, 7), chance.randint(60, 100), chance.randint(30, 70)
+    line = []
+    for step in range(90):
+        way = step / 89
+        turn = way * loops * math.tau
+        line.append(round(220 + 560 * way + lean * math.sin(turn)))
+        line.append(round(150 - height * (1 - 0.7 * way) * math.cos(turn)))
+    return line
+
+
 class Play:
     """Lets customers rent, one step after the other, on the days when it happened.
 
@@ -151,12 +200,7 @@ class Play:
         rentals: list[Rental] = []
         yield self.at(visit.first - 2, 11, minute), lambda: rentals.append(self.rent(visit))
         if visit.first <= 0:
-            yield (
-                self.at(visit.first, 10, minute),
-                lambda: services.hand_over(
-                    rentals[0].pk, [visit.tag], actor=self.manager, pays_later=bool(visit.paid)
-                ),
-            )
+            yield self.at(visit.first, 10, minute), lambda: self.hand_over(rentals[0], visit)
         if visit.back is not None:
             yield self.at(visit.back, 16, minute), lambda: self.bring_back(rentals[0])
             if visit.is_closed:
@@ -198,10 +242,33 @@ class Play:
                 rental.pk, amount=amount, provider=visit.by_hand, actor=self.manager
             )
         rental = services.hold(self.shop, **wish)
+        # Another one may be with a colleague right now. This one is always here, so that a visitor
+        # can hand it over.
+        rental.reservations.update(asset=self.assets[visit.tag])
         payment = services.next_payment(rental)
         practice.pay(PracticeOrder.objects.get(order_number=payment.order_number))
         ask_provider(payment)
         return rental
+
+    def hand_over(self, rental: Rental, visit: Visit) -> None:
+        customer = rental.customer
+        chance = Random(customer.full_name)  # noqa: S311
+        if customer.id_seen_at is None:
+            kind = chance.choice([IdKind.DRIVING, IdKind.AADHAAR, IdKind.PASSPORT])
+            ending = f"{chance.randrange(10_000):04}"
+            identity.saw_id(customer.pk, kind=kind, ending=ending, actor=self.manager)
+        content, _ = agreements.draft(rental, [visit.tag], {})
+        services.hand_over(
+            rental.pk,
+            [visit.tag],
+            actor=self.manager,
+            pays_later=bool(visit.paid),
+            signature={
+                "name": customer.full_name,
+                "strokes": [scribble(chance)],
+                "fingerprint": agreements.fingerprint_of(content),
+            },
+        )
 
     def bring_back(self, rental: Rental) -> None:
         for checkout in CheckOut.objects.filter(rental=rental):

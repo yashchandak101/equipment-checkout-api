@@ -61,12 +61,12 @@ def upload_address(key: str, content_type: str, size: int) -> str:
     )
 
 
-def address_of(key: str, *, save_as: str = "") -> str:
+def address_of(key: str, *, save_as: str = "", seconds: int = SHOWN_FOR) -> str:
     """With a name, browsers save the file instead of showing it."""
     params = {"Bucket": settings.PHOTOS_BUCKET, "Key": key}
     if save_as:
         params["ResponseContentDisposition"] = f'attachment; filename="{save_as}"'
-    return theirs().generate_presigned_url("get_object", Params=params, ExpiresIn=SHOWN_FOR)
+    return theirs().generate_presigned_url("get_object", Params=params, ExpiresIn=seconds)
 
 
 def read(key: str) -> bytes | None:

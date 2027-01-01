@@ -17,34 +17,41 @@ for (const path of OPEN_TO_EVERYONE) {
   });
 }
 
-test("the pages behind the sign-in have no barriers @phone", async ({ demo: page }) => {
-  test.slow(); // There are many of them.
-  const paths = [
+const FOR_COLLEAGUES = {
+  "about lending": [
     "/board",
     "/board/storeroom",
     "/equipment",
     "/check-outs",
+    "/check-outs?show=risky",
     "/bookings",
     "/people",
     "/activity",
     "/labels",
+    "/map",
+    "/manuals?q=battery",
+  ],
+  "about renting": [
     "/rentals",
     "/rentals/new",
     "/customers",
-    "/account",
     "/shop",
     "/money",
-    "/map",
     "/reports",
-    "/check-outs?show=risky",
-    "/manuals?q=battery",
-  ];
-  for (const path of [...paths, "/settings"]) {
-    await page.goto(path);
-    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-    await expectNoBarriers(page);
-  }
-});
+    "/account",
+    "/settings",
+  ],
+};
+for (const [which, paths] of Object.entries(FOR_COLLEAGUES)) {
+  test(`the pages ${which} have no barriers @phone`, async ({ demo: page }) => {
+    test.slow(); // There are many of them.
+    for (const path of paths) {
+      await page.goto(path);
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      await expectNoBarriers(page);
+    }
+  });
+}
 
 test("an answer has no barriers @phone", async ({ demo: page }) => {
   await page.goto("/ask");

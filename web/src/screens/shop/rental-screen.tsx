@@ -15,6 +15,7 @@ import { FormError } from "@/components/ui/field";
 import { QrCode } from "@/components/ui/qr-code";
 import { cx } from "@/lib/cx";
 import { hourText, periodText } from "@/lib/days";
+import { listText } from "@/lib/lists";
 import { rupees } from "@/lib/money";
 import { dateTime, duration } from "@/lib/time";
 
@@ -54,6 +55,14 @@ export function RentalScreen({ token, initial, startedAt }: Props) {
             {to_pay > 0 && shop.pays_online && (
               <PayButton token={token} rental={rental} onPaid={show} />
             )}
+            {rental.can_sign && (
+              <Link
+                href={`/rental/${token}/agreement`}
+                className={buttonClass(to_pay > 0 && shop.pays_online ? "onWall" : "main")}
+              >
+                Sign the agreement
+              </Link>
+            )}
             {(status === "HELD" || status === "CONFIRMED") && (
               <CancelButton token={token} rental={rental} onCancelled={show} />
             )}
@@ -69,9 +78,14 @@ export function RentalScreen({ token, initial, startedAt }: Props) {
                 <span className="grid size-12 shrink-0 place-items-center rounded-sm bg-wall">
                   <ShapeIcon shape={line.shape} className="size-9 text-enamel" />
                 </span>
-                <span className="grow font-semibold">
-                  {line.quantity > 1 && `${line.quantity} × `}
-                  {line.name}
+                <span className="grow">
+                  <span className="font-semibold">
+                    {line.quantity > 1 && `${line.quantity} × `}
+                    {line.name}
+                  </span>
+                  {line.parts.length > 0 && (
+                    <span className="block text-soft">With {listText(line.parts)}</span>
+                  )}
                 </span>
                 <span className="figures">{rupees(line.rent)}</span>
               </li>
@@ -103,8 +117,17 @@ export function RentalScreen({ token, initial, startedAt }: Props) {
               ))}
             </dl>
           )}
-          {rental.invoices.length > 0 && (
+          {rental.invoices.length + rental.agreements.length > 0 && (
             <p className="flex flex-wrap gap-x-4 gap-y-1">
+              {rental.agreements.map((agreement) => (
+                <Link
+                  key={agreement.id}
+                  href={`/rental/${token}/agreement/${agreement.id}`}
+                  className="font-semibold underline underline-offset-3"
+                >
+                  What you signed
+                </Link>
+              ))}
               {rental.invoices.map((invoice) => (
                 <Link
                   key={invoice.id}
@@ -154,8 +177,12 @@ function explanationOf(rental: Rental, now: number): string {
         ? `They're kept for you for another ${duration(left)}. Pay ${rupees(to_pay)} to make them yours.`
         : "The time to pay is over. If you've just paid, this page updates in a moment.";
     }
-    case "CONFIRMED":
-      return `Pick it up from ${dateTime(starts_at, zone, now)}. Please bring an ID.${open}`;
+    case "CONFIRMED": {
+      const sign = rental.can_sign
+        ? " Sign the agreement now, and you don't have to wait then."
+        : "";
+      return `Pick it up from ${dateTime(starts_at, zone, now)}. Please bring an ID.${open}${sign}`;
+    }
     case "OUT":
       return Date.parse(ends_at) < now
         ? "It should have been back by now. Every day costs the price of another day."

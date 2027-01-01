@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { queries, type Schemas } from "@/api/queries";
 import { ItemsDialog } from "@/components/renting/items-dialog";
+import { PapersDialog } from "@/components/renting/papers-dialog";
 import { ProductDialog } from "@/components/renting/product-dialog";
 import { ShopDialog } from "@/components/renting/shop-dialog";
 import { useHere } from "@/components/shell/context";
@@ -22,6 +23,7 @@ export function ShopScreen() {
   const [editing, setEditing] = useState<Product | null>(null);
   const [assigning, setAssigning] = useState<Product | null>(null);
   const [isChangingShop, setIsChangingShop] = useState(false);
+  const [isChangingPapers, setIsChangingPapers] = useState(false);
 
   return (
     <>
@@ -40,9 +42,12 @@ export function ShopScreen() {
               </Link>
             )}
             {can("manage_company") && (
-              <Button onClick={() => setIsChangingShop(true)}>
-                {shop.is_open ? "Shop settings" : "Open the shop"}
-              </Button>
+              <>
+                <Button onClick={() => setIsChangingPapers(true)}>Agreement and ID</Button>
+                <Button onClick={() => setIsChangingShop(true)}>
+                  {shop.is_open ? "Shop settings" : "Open the shop"}
+                </Button>
+              </>
             )}
             <Button look="main" onClick={() => setIsAdding(true)}>
               Add a product
@@ -110,6 +115,11 @@ export function ShopScreen() {
       />
       <ItemsDialog key={assigning?.slug} product={assigning} onClose={() => setAssigning(null)} />
       <ShopDialog shop={shop} open={isChangingShop} onClose={() => setIsChangingShop(false)} />
+      <PapersDialog
+        shop={shop}
+        open={isChangingPapers}
+        onClose={() => setIsChangingPapers(false)}
+      />
     </>
   );
 }

@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Field, Input, Select, TextArea } from "@/components/ui/field";
 import { STATE_CHOICES } from "@/lib/states";
 
-type Known = Schemas["KnownCustomer"];
+type Known = Schemas["CustomerRow"];
 export type Someone = {
   known: Known | null;
   phone: string;

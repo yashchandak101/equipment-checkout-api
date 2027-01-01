@@ -72,6 +72,7 @@ def checkout_event(
         "due_at": checkout.due_at,
         "returned_at": checkout.returned_at,
         "condition_note": checkout.condition_note,
+        "missing": checkout.missing,
         "asset_status": checkout.asset.status,
     }
     return new_event(event_type, checkout.company_id, data, actor, asset_id=checkout.asset_id)
@@ -219,6 +220,7 @@ def return_checkout(
     *,
     condition_note: str = "",
     needs_maintenance: bool = False,
+    missing: Sequence[str] = (),
     happened_at: datetime | None = None,
     photos: Sequence[UUID] = (),
     actor: Employee | None = None,
@@ -229,11 +231,14 @@ def return_checkout(
     checkout.refresh_from_db(fields=["returned_at"])
     if checkout.returned_at is not None:
         raise exceptions.AlreadyReturned()
+    if unknown := set(missing) - set(checkout.parts):
+        raise exceptions.UnknownPart(f"{min(unknown)} didn't go along with this item.")
 
     checkout.asset = asset
     checkout.returned_at = max(real_time(happened_at), checkout.checked_out_at)
     checkout.condition_note = condition_note
-    checkout.save(update_fields=["returned_at", "condition_note"])
+    checkout.missing = [part for part in checkout.parts if part in missing]
+    checkout.save(update_fields=["returned_at", "condition_note", "missing"])
     attach(checkout, photos, Photo.Moment.RETURNED, actor)
     asset.status = Asset.Status.MAINTENANCE if needs_maintenance else Asset.Status.AVAILABLE
     asset.save(update_fields=["status", "updated_at"])

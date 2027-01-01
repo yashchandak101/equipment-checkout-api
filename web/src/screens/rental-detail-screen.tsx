@@ -9,6 +9,7 @@ import { queries, type Schemas } from "@/api/queries";
 import { ReturnDialog } from "@/components/actions/return-dialog";
 import { useChange } from "@/components/actions/use-change";
 import { ExtendDialog } from "@/components/counter/extend-dialog";
+import { idText } from "@/components/counter/id-form";
 import { PayBackChoice, RefundDialog, usualWay } from "@/components/counter/pay-back";
 import { PaymentDialog } from "@/components/counter/payment-dialog";
 import { WAYS } from "@/components/counter/payment-fields";
@@ -22,6 +23,7 @@ import { Dialog, DialogButtons } from "@/components/ui/dialog";
 import { sayProblem } from "@/components/ui/messages";
 import { ItemLink, PageHeader } from "@/components/ui/page";
 import { daysText, periodText, today } from "@/lib/days";
+import { listText } from "@/lib/lists";
 import { rupees } from "@/lib/money";
 import { STATES } from "@/lib/states";
 import { dateTime } from "@/lib/time";
@@ -89,6 +91,7 @@ export function RentalDetailScreen({ reference }: { reference: string }) {
               See what the customer sees
             </Link>
           </Part>
+          <Papers rental={rental} />
           <Part title="Amounts">
             <AmountRows {...rental} />
             <Bill rental={rental} />
@@ -172,6 +175,14 @@ function Items({ rental }: { rental: Rental }) {
             >
               <span>
                 <ItemLink item={row} /> {row.asset_name}
+                {row.parts.length > 0 && !row.returned_at && (
+                  <span className="block text-soft">With {listText(row.parts)}</span>
+                )}
+                {row.missing.length > 0 && (
+                  <span className="block font-semibold text-late-ink">
+                    Missing: {listText(row.missing)}
+                  </span>
+                )}
                 {row.condition_note && (
                   <span className="block text-soft">{row.condition_note}</span>
                 )}
@@ -188,6 +199,52 @@ function Items({ rental }: { rental: Rental }) {
         </ul>
       )}
       <ReturnDialog checkOut={returning} onClose={() => setReturning(null)} />
+    </Part>
+  );
+}
+
+/** Who they really are, and what they signed. Nothing for a shop that wants neither. */
+function Papers({ rental }: { rental: Rental }) {
+  const { timeZone } = useHere();
+  const now = useNow();
+  const { agreements, needs_id, needs_signature, customer, link_token } = rental;
+  const seen = customer.id_check;
+  if (!needs_id && !seen && !needs_signature && agreements.length === 0) {
+    return null;
+  }
+  return (
+    <Part title="Papers">
+      <ul className="flex flex-col gap-2">
+        {(needs_id || seen) && (
+          <li>
+            {seen ? `${idText(seen)}, seen by ${seen.seen_by}` : "Nobody has seen their ID yet."}
+          </li>
+        )}
+        {needs_signature && (
+          <li>
+            They haven't signed yet. They can do it at the counter, or on{" "}
+            <Link
+              href={`/rental/${link_token}/agreement`}
+              className="font-semibold underline underline-offset-3"
+            >
+              their own page
+            </Link>
+            .
+          </li>
+        )}
+        {agreements.map((agreement) => (
+          <li key={agreement.id}>
+            <Link
+              href={`/rental/${link_token}/agreement/${agreement.id}`}
+              className="font-semibold underline underline-offset-3"
+            >
+              Agreement
+            </Link>
+            , signed by {agreement.signed_by} {dateTime(agreement.signed_at, timeZone, now)}
+            {agreement.witness ? ` with ${agreement.witness}` : " on their own page"}
+          </li>
+        ))}
+      </ul>
     </Part>
   );
 }

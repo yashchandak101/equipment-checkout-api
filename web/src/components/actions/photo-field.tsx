@@ -4,12 +4,17 @@ import { useEffect, useState } from "react";
 import { Cross } from "@/components/ui/icons";
 import { MOST_PHOTOS } from "@/lib/photos";
 
-type Props = { files: File[]; onChange: (files: File[]) => void };
+type Props = {
+  label?: string;
+  hint?: string;
+  files: File[];
+  onChange: (files: File[]) => void;
+};
 
-export function PhotoField({ files, onChange }: Props) {
+export function PhotoField({ label = "Photos", hint, files, onChange }: Props) {
   return (
     <div>
-      <p className="font-semibold">Photos</p>
+      <p className="font-semibold">{label}</p>
       <div className="mt-2 flex flex-wrap gap-2">
         {files.map((file) => (
           <Preview
@@ -35,6 +40,7 @@ export function PhotoField({ files, onChange }: Props) {
           </label>
         )}
       </div>
+      {hint && <p className="mt-1.5 text-xs text-soft">{hint}</p>}
     </div>
   );
 }

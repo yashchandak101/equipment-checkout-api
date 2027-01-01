@@ -8,7 +8,8 @@ from companies.models import CompanyOwned
 
 
 class Photo(CompanyOwned):
-    """What an item looked like when someone took it or brought it back.
+    """What an item looked like when someone took it or brought it back. Or a customer's ID, which
+    is erased some time after they brought everything back.
 
     The picture itself is in file storage (S3), see common/storage.py.
     """
@@ -16,6 +17,7 @@ class Photo(CompanyOwned):
     class Moment(models.TextChoices):
         TAKEN = "TAKEN", "When it was taken"
         RETURNED = "RETURNED", "When it came back"
+        ID = "ID", "A customer's ID"
 
     class Status(models.TextChoices):
         WAITING = "WAITING", "Not ready yet"
@@ -29,6 +31,13 @@ class Photo(CompanyOwned):
         on_delete=models.CASCADE,
         null=True,
         related_name="photos",
+        db_constraint=False,
+    )
+    customer = models.ForeignKey(
+        "rentals.Customer",
+        on_delete=models.CASCADE,
+        null=True,
+        related_name="id_photos",
         db_constraint=False,
     )
     moment = models.CharField(max_length=16, choices=Moment.choices, blank=True)

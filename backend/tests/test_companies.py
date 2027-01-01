@@ -24,7 +24,7 @@ from events.models import Event, WebhookDelivery, WebhookEndpoint
 from events.services import new_event, record
 from money import books
 from money.models import Account, Entry, Mismatch, Payment, Payout, Refund
-from rentals.models import Customer, Product, Rental, RentalLine
+from rentals.models import Agreement, Customer, Product, Rental, RentalLine
 from reports.models import Workbook
 from search.models import Change
 from storeroom.models import Rack, Spot
@@ -103,6 +103,14 @@ def rival():
     )
     asset.product = product
     asset.save(update_fields=["product"])
+    Agreement.objects.create(
+        company=company,
+        rental=rental,
+        content={"terms": "Secret terms"},
+        signed_by="Secret customer",
+        signed_at=in_days(0),
+        fingerprint="f" * 64,
+    )
     payment = Payment.objects.create(
         company=company,
         rental=rental,
@@ -250,8 +258,12 @@ RECORDS = [
     ("post", "rentals/SECRET7/refunds/{refund}/done/"),
     ("get", "rentals/SECRET7/extension/"),
     ("post", "rentals/SECRET7/extend/"),
+    ("post", "rentals/SECRET7/agreement/"),
     ("get", "customers/{customer}/"),
     ("patch", "customers/{customer}/"),
+    ("post", "customers/{customer}/id-check/"),
+    ("delete", "customers/{customer}/id-check/"),
+    ("get", "customers/{customer}/id-photos/"),
     ("post", "money/mismatches/{mismatch}/solve/"),
     ("get", "trackers/{tracker}/"),
     ("patch", "trackers/{tracker}/"),
@@ -415,6 +427,8 @@ class TestTheApi:
             "rental-link-pay",
             "rental-link-paid",
             "rental-link-cancel",
+            "rental-link-agreement",
+            "rental-link-signed",
             "payment-webhook",
             "practice-bank",
         }

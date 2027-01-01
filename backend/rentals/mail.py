@@ -1,6 +1,7 @@
 """Emails to customers. They don't have an account, so the link in them opens the rental."""
 
 from collections.abc import Callable
+from datetime import datetime
 
 from django.conf import settings
 from django.db import transaction
@@ -10,7 +11,7 @@ from companies.accounts import may_send_emails
 from companies.tenancy import for_company
 from money.models import Refund
 
-from .models import Rental, Shop
+from .models import Agreement, Rental, Shop
 
 
 def rupees(paise: int) -> str:
@@ -21,6 +22,11 @@ def rupees(paise: int) -> str:
     while head:
         head, tail = head[:-2], f"{head[-2:]},{tail}"
     return f"₹{tail}" + (f".{part:02}" if part else "")
+
+
+def hour_of(moment: datetime) -> str:
+    """7 pm, or 7:30 pm."""
+    return f"{moment:%-I:%M %p}".replace(":00", "").lower()
 
 
 def later(rental: Rental, write: Callable[[], None]) -> None:
@@ -194,4 +200,15 @@ def closed(rental: Rental) -> None:
         f"{rupees(rental.owed)} is still open, because the deposit didn't cover everything."
         if rental.owed > 0
         else about_refunds(rental, Refund.Reason.DEPOSIT, "of your deposit"),
+    )
+
+
+def signed(rental: Rental, agreement: Agreement) -> None:
+    send(
+        rental,
+        "What you signed",
+        f"Here's your copy of the agreement that {agreement.signed_by} signed:"
+        f"\n{link_to(rental)}/agreement/{agreement.pk}",
+        f"Its fingerprint is {agreement.fingerprint}. If anyone changed a single letter, it would"
+        " be a different one. So keep this email.",
     )

@@ -7,6 +7,7 @@ from django.utils.text import slugify
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
+from common import storage
 from companies.access import access_of
 from companies.serializers import LowercaseEmail
 from core.models import Category
@@ -14,8 +15,10 @@ from core.serializers import CheckOutSerializer, OwnRecordField
 from core.shapes import Shape
 from money.models import BY_HAND_CHOICES, Invoice, Payment, Refund
 from money.services import provider_for
+from photos.models import Photo
+from photos.serializers import PhotoIds
 
-from .models import GSTIN, Customer, Product, Rental, RentalLine, Shop
+from .models import GSTIN, Agreement, Customer, IdKind, Product, Rental, RentalLine, Shop
 from .quotes import Offer
 from .states import GST_CODES, State
 
@@ -86,6 +89,9 @@ class OfferSerializer(serializers.Serializer):
     daily_price = serializers.IntegerField(source="product.daily_price")
     weekly_price = serializers.IntegerField(source="product.weekly_price", allow_null=True)
     deposit = serializers.IntegerField(source="product.deposit", help_text="For each item.")
+    parts = serializers.ListField(
+        source="product.parts", child=serializers.CharField(), help_text="What comes with it."
+    )
     total = serializers.IntegerField(help_text="How many there are.")
     free = serializers.IntegerField(
         allow_null=True, help_text="How many are free on all of the chosen days."
@@ -195,10 +201,13 @@ class RentedLineSerializer(serializers.ModelSerializer):
     name = serializers.CharField(source="product.name")
     product = serializers.CharField(source="product.slug")
     shape = serializers.ChoiceField(source="product.category.shape", choices=Shape.choices)
+    parts = serializers.ListField(
+        source="product.parts", child=serializers.CharField(), help_text="What comes with it."
+    )
 
     class Meta:
         model = RentalLine
-        fields = ["product", "name", "shape", "quantity", "daily_price", "rent", "deposit"]
+        fields = ["product", "name", "shape", "parts", "quantity", "daily_price", "rent", "deposit"]
 
 
 class RefundSerializer(serializers.ModelSerializer):
@@ -214,6 +223,102 @@ class InvoiceSerializer(serializers.ModelSerializer):
     class Meta:
         model = Invoice
         fields = ["id", "number", "content", "created_at"]
+
+
+class SomeoneSerializer(serializers.Serializer):
+    """The name and the address are the ones from that day."""
+
+    name = serializers.CharField()
+    phone = serializers.CharField()
+    address = serializers.CharField()
+
+
+class ShopThenSerializer(SomeoneSerializer):
+    gstin = serializers.CharField()
+
+
+class AgreedItemSerializer(serializers.Serializer):
+    tag = serializers.CharField()
+    name = serializers.CharField()
+    serial_number = serializers.CharField(allow_blank=True)
+    parts = serializers.ListField(child=serializers.CharField())
+    worth = serializers.IntegerField(allow_null=True)
+
+
+class AgreementTextSerializer(serializers.Serializer):
+    """Everything that's in an agreement, word for word."""
+
+    shop = ShopThenSerializer()
+    customer = SomeoneSerializer()
+    reference = serializers.CharField()
+    first_day = serializers.DateField()
+    last_day = serializers.DateField()
+    back_by = serializers.DateTimeField()
+    items = AgreedItemSerializer(many=True)
+    rent = serializers.IntegerField()
+    tax = serializers.IntegerField()
+    deposit = serializers.IntegerField()
+    total = serializers.IntegerField()
+    promise = serializers.CharField()
+    terms = serializers.CharField(allow_blank=True)
+
+
+class AgreementDraftSerializer(serializers.Serializer):
+    content: Any = AgreementTextSerializer()
+    fingerprint = serializers.CharField(help_text="Send this with the signature.")
+    is_signed = serializers.BooleanField(help_text="They've signed for exactly this already.")
+
+
+class SignedSerializer(serializers.ModelSerializer):
+    witness = serializers.CharField(
+        source="witness.full_name",
+        default=None,
+        allow_null=True,
+        help_text="Who was there. Empty if they signed on their own page.",
+    )
+
+    class Meta:
+        model = Agreement
+        fields = ["id", "signed_by", "signed_at", "witness"]
+
+
+class AgreementSerializer(SignedSerializer):
+    content: Any = AgreementTextSerializer()
+    strokes = serializers.ListField(
+        child=serializers.ListField(child=serializers.IntegerField()),
+        help_text="Lines of a pen, each as x, y, x, y, in a box of 1000 by 300.",
+    )
+
+    class Meta(SignedSerializer.Meta):
+        fields = [*SignedSerializer.Meta.fields, "content", "strokes", "fingerprint"]
+
+
+class StrokeField(serializers.ListField):
+    def __init__(self) -> None:
+        number = serializers.IntegerField(min_value=0, max_value=1000)
+        super().__init__(child=number, min_length=2, max_length=2000)
+
+    def to_internal_value(self, data: Any) -> list[int]:
+        numbers = super().to_internal_value(data)
+        if len(numbers) % 2:
+            raise serializers.ValidationError("Every point needs an x and a y.")
+        return numbers
+
+
+class SignatureInput(serializers.Serializer):
+    name = serializers.CharField(max_length=120, help_text="Of the person who signs.")
+    strokes = serializers.ListField(
+        child=StrokeField(),
+        max_length=300,
+        help_text="Lines of a pen, each as x, y, x, y, in a box of 1000 by 300. Empty if they"
+        " can't draw, and then typing their name counts.",
+    )
+    fingerprint = serializers.CharField(max_length=64, help_text="Of what they read.")
+
+    def validate_strokes(self, strokes: list[list[int]]) -> list[list[int]]:
+        if strokes and sum(len(stroke) for stroke in strokes) < 20:
+            raise serializers.ValidationError("That's only a dot. Please sign again.")
+        return strokes
 
 
 AMOUNTS = ["discount", "rent", "cgst", "sgst", "igst", "deposit", "total"]
@@ -234,6 +339,8 @@ class CustomerRentalSerializer(serializers.ModelSerializer):
         allow_null=True, help_text="Opens a UPI app, if that's the only way to pay from home."
     )
     cancellation_fee = serializers.IntegerField(help_text="If they cancelled now, without tax.")
+    can_sign = serializers.BooleanField(help_text="There's an agreement to sign before they come.")
+    agreements = SignedSerializer(many=True)
 
     class Meta:
         model = Rental
@@ -256,6 +363,8 @@ class CustomerRentalSerializer(serializers.ModelSerializer):
             "to_pay",
             "upi_link",
             "cancellation_fee",
+            "can_sign",
+            "agreements",
             "refunds",
             "invoices",
         ]
@@ -318,6 +427,9 @@ class ShopSerializer(serializers.ModelSerializer):
             "legal_name",
             "upi_id",
             "orders_email",
+            "needs_signature",
+            "terms",
+            "needs_id",
             "free_cancellation_hours",
             "can_be_paid",
         ]
@@ -350,6 +462,8 @@ class ProductSerializer(serializers.ModelSerializer):
             "daily_price",
             "weekly_price",
             "deposit",
+            "parts",
+            "worth",
             "is_published",
             "items",
         ]
@@ -400,6 +514,51 @@ class CustomerSerializer(serializers.ModelSerializer):
             "note",
             "is_blocked",
         ]
+
+
+class IdCheckSerializer(serializers.ModelSerializer):
+    kind = serializers.ChoiceField(source="id_kind", choices=IdKind.choices)
+    ending = serializers.CharField(source="id_ending", help_text="The last four characters.")
+    seen_at = serializers.DateTimeField(source="id_seen_at")
+    seen_by = serializers.CharField(source="id_seen_by.full_name")
+    has_photos = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Customer
+        fields = ["kind", "ending", "seen_at", "seen_by", "has_photos"]
+
+    def get_has_photos(self, customer: Customer) -> bool:
+        return customer.id_photos.exists()
+
+
+class CustomerWithIdSerializer(CustomerSerializer):
+    id_check = serializers.SerializerMethodField(
+        help_text="Empty until someone at the shop looked at their ID."
+    )
+
+    class Meta(CustomerSerializer.Meta):
+        fields = [*CustomerSerializer.Meta.fields, "id_check"]
+
+    @extend_schema_field(IdCheckSerializer(allow_null=True))
+    def get_id_check(self, customer: Customer) -> dict[str, Any] | None:
+        return IdCheckSerializer(customer).data if customer.id_seen_at else None
+
+
+class IdCheckInput(serializers.Serializer):
+    kind = serializers.ChoiceField(choices=IdKind.choices)
+    ending = serializers.RegexField(
+        r"^[0-9A-Za-z]{4}$",
+        help_text="The last four characters. Never send the whole number.",
+        error_messages={"invalid": "Only the last four characters, please."},
+    )
+    photos = PhotoIds()
+
+
+class IdPhotoSerializer(serializers.Serializer):
+    url = serializers.SerializerMethodField(help_text="Works for five minutes.")
+
+    def get_url(self, photo: Photo) -> str:
+        return storage.address_of(photo.key("large"), seconds=5 * 60)
 
 
 class PaymentSerializer(serializers.ModelSerializer):
@@ -469,12 +628,19 @@ class BookedItemSerializer(serializers.Serializer):
 
 
 class RentalDetailSerializer(RentalRowSerializer):
-    customer = CustomerSerializer()
+    customer = CustomerWithIdSerializer()
     lines = RentedLineSerializer(many=True)
     booked_items = BookedItemSerializer(many=True, source="active_bookings")
     checkouts = CheckOutSerializer(many=True)
     payments = PaymentSerializer(many=True)
     invoices = InvoiceSerializer(many=True)
+    agreements = SignedSerializer(many=True)
+    needs_id = serializers.BooleanField(
+        help_text="Someone has to look at their ID before they get anything."
+    )
+    needs_signature = serializers.BooleanField(
+        help_text="They haven't signed for the booked items yet, and your shop wants that."
+    )
     made_by = serializers.CharField(
         source="made_by.full_name",
         default=None,
@@ -503,13 +669,28 @@ class RentalDetailSerializer(RentalRowSerializer):
             "checkouts",
             "payments",
             "invoices",
+            "agreements",
+            "needs_id",
+            "needs_signature",
             "link_token",
         ]
 
 
-class HandOverInput(serializers.Serializer):
+class TakenInput(serializers.Serializer):
     asset_tags = serializers.ListField(
         child=serializers.CharField(max_length=32), allow_empty=False, max_length=200
+    )
+    without = serializers.DictField(
+        child=serializers.ListField(child=serializers.CharField(max_length=60), max_length=20),
+        default=dict,
+        help_text='What stays here, by the tag of its item: `{"CAM-008": ["Charger"]}`.'
+        " Everything else that belongs to an item goes along.",
+    )
+
+
+class HandOverInput(TakenInput):
+    signature = SignatureInput(
+        required=False, allow_null=True, default=None, help_text="If they sign at the counter."
     )
     pays_later = serializers.BooleanField(
         default=False, help_text="Otherwise it's refused while something is open."
@@ -603,7 +784,7 @@ class ExtensionSerializer(serializers.Serializer):
     total = serializers.IntegerField()
 
 
-class KnownCustomerSerializer(CustomerSerializer):
+class CustomerRowSerializer(CustomerSerializer):
     rental_count = serializers.IntegerField(help_text="What they really picked up.")
     late_count = serializers.IntegerField(help_text="How often something came back late.")
     last_rented_on = serializers.DateField(allow_null=True)
@@ -616,3 +797,8 @@ class KnownCustomerSerializer(CustomerSerializer):
             "last_rented_on",
             "created_at",
         ]
+
+
+class KnownCustomerSerializer(CustomerRowSerializer, CustomerWithIdSerializer):
+    class Meta(CustomerRowSerializer.Meta):
+        fields = [*CustomerRowSerializer.Meta.fields, "id_check"]

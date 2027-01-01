@@ -68,6 +68,11 @@ class AlreadyReturned(DomainError):
     message = "This check-out has already been returned."
 
 
+class UnknownPart(DomainError):
+    status = HTTPStatus.BAD_REQUEST
+    code = "unknown_part"
+
+
 class NotInMaintenance(DomainError):
     code = "not_in_maintenance"
     message = "This item isn't being repaired."

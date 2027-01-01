@@ -8,6 +8,7 @@ import { FreeDays } from "@/components/shop/free-days";
 import { Quantity } from "@/components/shop/quantity";
 import { StockPegs } from "@/components/shop/stock-pegs";
 import { countDays, daysText, isDay } from "@/lib/days";
+import { listText } from "@/lib/lists";
 import { rupees } from "@/lib/money";
 import type { Chosen } from "@/lib/shop-address";
 
@@ -71,6 +72,12 @@ export default async function Page({ params, searchParams }: Props) {
             )}
             <dt className="text-soft">Deposit</dt>
             <dd className="figures">{rupees(offer.deposit)}, paid back at the end</dd>
+            {offer.parts.length > 0 && (
+              <>
+                <dt className="text-soft">With it</dt>
+                <dd>{listText(offer.parts)}</dd>
+              </>
+            )}
           </dl>
           {offer.description && (
             <p className="mt-6 max-w-prose text-base whitespace-pre-line">{offer.description}</p>

@@ -138,6 +138,13 @@ class CheckOutInput(serializers.Serializer):
 class ReturnInput(serializers.Serializer):
     condition_note = serializers.CharField(required=False, allow_blank=True, default="")
     needs_maintenance = serializers.BooleanField(required=False, default=False)
+    missing = serializers.ListField(
+        child=serializers.CharField(max_length=60),
+        max_length=20,
+        required=False,
+        default=list,
+        help_text="Which of the check-out's `parts` didn't come back.",
+    )
     happened_at = HAPPENED_AT
     photos = PhotoIds()
 
@@ -162,6 +169,8 @@ class CheckOutSerializer(HolderFields, serializers.ModelSerializer):
             "due_at",
             "returned_at",
             "condition_note",
+            "parts",
+            "missing",
             "photos",
         ]
         read_only_fields = fields

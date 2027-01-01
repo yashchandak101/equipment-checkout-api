@@ -3,9 +3,10 @@
 The address says which shop it's about, and a rental's secret link says which rental.
 """
 
-from typing import Any
+from typing import Any, cast
 from urllib.parse import quote as quote_text
 from urllib.parse import urlencode
+from uuid import UUID
 
 from django.http import Http404
 from django.shortcuts import get_object_or_404
@@ -21,18 +22,22 @@ from common.idempotency import IDEMPOTENCY_KEY, InvalidKey
 from common.queue import wake
 from common.throttling import ScopedThrottle
 from common.views import valid
+from common.visitors import address_of_visitor
 from companies.models import Company
 from companies.tenancy import enter_company, enter_company_of
 from money.models import PracticeOrder, Refund
 from money.providers import practice
 from money.services import checkout_details, provider_for
 
-from . import exceptions, payments, services
+from . import agreements, exceptions, payments, services
+from .agreements import Signature
 from .calendar import free_per_day, items_of
 from .models import Product, Rental, Shop, shop_of
 from .quotes import Offer, check_days, offers_for, quote, today_at
 from .search import find_products
 from .serializers import (
+    AgreementDraftSerializer,
+    AgreementSerializer,
     CustomerRentalSerializer,
     OfferSerializer,
     PaymentStartSerializer,
@@ -47,6 +52,7 @@ from .serializers import (
     RentalLinkSerializer,
     RentInput,
     ShopFrontSerializer,
+    SignatureInput,
 )
 
 CALENDAR_DAYS = 90
@@ -184,7 +190,7 @@ class RentalLinkView(CustomerView):
 
     def answer(self) -> Response:
         rentals = Rental.objects.select_related("customer", "company").prefetch_related(
-            "lines__product__category", "invoices"
+            "lines__product__category", "invoices", "agreements__witness"
         )
         rental: Any = rentals.get(pk=self.rental.pk)
         rental.company_shop = shop_of(rental.company)
@@ -193,6 +199,7 @@ class RentalLinkView(CustomerView):
         rental.cancellation_fee = fee
         rental.to_pay = max(0, rental.owed)
         rental.upi_link = upi_link(rental, rental.company_shop)
+        rental.can_sign = agreements.to_sign_at_home(rental) is not None
         return Response(CustomerRentalSerializer(rental).data)
 
 
@@ -249,6 +256,35 @@ class CancelView(RentalLinkView):
     def post(self, request: Request, token: str) -> Response:
         services.cancel(self.rental.pk)
         return self.answer()
+
+
+class AgreementView(RentalLinkView):
+    @extend_schema(responses={200: AgreementDraftSerializer, 404: REFUSAL})
+    def get(self, request: Request, token: str) -> Response:
+        """What they can sign before they come. It's a 404 if there's nothing to sign."""
+        content = agreements.to_sign_at_home(self.rental)
+        if content is None:
+            raise Http404
+        answer = {
+            "content": content,
+            "fingerprint": agreements.fingerprint_of(content),
+            "is_signed": False,
+        }
+        return Response(AgreementDraftSerializer(answer).data)
+
+    @extend_schema(request=SignatureInput, responses={200: CustomerRentalSerializer, 409: REFUSAL})
+    def post(self, request: Request, token: str) -> Response:
+        signature = cast(Signature, valid(SignatureInput, request))
+        agreements.sign_at_home(self.rental.pk, signature, address_of_visitor(request))
+        return self.answer()
+
+
+class SignedView(RentalLinkView):
+    @extend_schema(responses={200: AgreementSerializer, 404: REFUSAL})
+    def get(self, request: Request, token: str, agreement: UUID) -> Response:
+        """What they signed, exactly as it was on that day."""
+        signed = self.rental.agreements.select_related("witness")
+        return Response(AgreementSerializer(get_object_or_404(signed, pk=agreement)).data)
 
 
 class PaymentWebhookView(CustomerView):

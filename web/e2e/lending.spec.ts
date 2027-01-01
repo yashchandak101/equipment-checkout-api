@@ -1,7 +1,5 @@
+import { ONE_RED_DOT } from "./pictures";
 import { addItem, expect, outOn, secondScreen, seeAs, test } from "./session";
-
-const ONE_RED_DOT =
-  "iVBORw0KGgoAAAANSUhEUgAAAAUAAAAFCAYAAACNbyblAAAAHElEQVQI12P4//8/w38GIAXDIBKE0DHxgljNBAAO9TXL0Y4OHwAAAABJRU5ErkJggg==";
 
 test("an item goes out, comes back broken, and gets repaired @phone", async ({ demo: page }) => {
   const tag = await addItem(page);
