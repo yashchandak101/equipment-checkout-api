@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Field, FormError, Select } from "@/components/ui/field";
 import { sayProblem } from "@/components/ui/messages";
 import { cell, headCell, Nothing } from "@/components/ui/page";
+import { Sideways } from "@/components/ui/sideways";
 import { cx } from "@/lib/cx";
 import { today } from "@/lib/days";
 import { monthBefore, monthName, monthsSince } from "@/lib/months";
@@ -73,7 +74,7 @@ export function GstMonth() {
           Download for your accountant
         </Button>
       </div>
-      <div className={cx("overflow-x-auto", isPlaceholderData && "opacity-60")}>
+      <Sideways label="Taxes of the month" className={cx(isPlaceholderData && "opacity-60")}>
         <table className="figures w-full min-w-136">
           <thead>
             <tr>
@@ -93,7 +94,7 @@ export function GstMonth() {
             <SumRow name="To declare" sum={data.to_declare} isTotal />
           </tbody>
         </table>
-      </div>
+      </Sideways>
       <p className="mt-4 max-w-prose text-soft">
         {month === thisMonth && "This month isn't over, so the numbers still change. "}
         The Excel file has every invoice, and the tables of GSTR-1 with the same names and columns

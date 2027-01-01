@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { sayProblem } from "@/components/ui/messages";
 import { ShownOnce } from "@/components/ui/shown-once";
+import { Sideways } from "@/components/ui/sideways";
 import { agoText } from "@/lib/time";
 
 type NewTracker = Schemas["NewTracker"];
@@ -103,9 +104,9 @@ export function TrackerSection({ item }: { item: Schemas["AssetDetail"] }) {
           <ShownOnce what="key" secret={fresh.key} onClose={() => setFresh(null)}>
             <div>
               <p className="mb-1.5 font-semibold">Try it without a tracker</p>
-              <pre className="overflow-x-auto rounded-md bg-ink p-3 text-xs leading-relaxed text-enamel">
-                {example(fresh)}
-              </pre>
+              <Sideways label="An example" className="rounded-md bg-ink p-3 text-xs">
+                <pre className="leading-relaxed text-enamel">{example(fresh)}</pre>
+              </Sideways>
             </div>
           </ShownOnce>
         )}

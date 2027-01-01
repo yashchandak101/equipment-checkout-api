@@ -91,6 +91,6 @@ test("customers see a photo of what they rent", async ({ demo: page, browser }) 
   const width = () => card.evaluate((image: HTMLImageElement) => image.naturalWidth);
   await expect.poll(width).toBeGreaterThan(0);
   await customer.getByRole("link", { name: "Field recorder" }).click();
-  const photos = customer.getByRole("list", { name: "Photos of Field recorder" });
+  const photos = customer.getByRole("region", { name: "Photos of Field recorder" });
   await expect(photos.getByRole("img")).toHaveCount(2);
 });

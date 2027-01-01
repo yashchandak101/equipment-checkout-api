@@ -1,4 +1,5 @@
 import type { Schemas } from "@/api/queries";
+import { Sideways } from "@/components/ui/sideways";
 import { cx } from "@/lib/cx";
 
 type Photo = Schemas["ShopPhoto"];
@@ -31,23 +32,22 @@ export function PhotoCard({ photos, name, isFree }: Props) {
 /** All of them in a row. On a phone, people push them to the side. */
 export function PhotoRow({ photos, name, isFree }: Props) {
   return (
-    <ul
-      aria-label={`Photos of ${name}`}
-      className="-mx-4 flex snap-x gap-4 overflow-x-auto px-4 pb-2 sm:-mx-8 sm:px-8"
-    >
-      {photos.map((photo, index) => (
-        <li key={photo.id} className="shrink-0 snap-center">
-          {/* biome-ignore lint/performance/noImgElement: as above. */}
-          <img
-            src={photo.large_url}
-            alt={photos.length > 1 ? `${name}, photo ${index + 1}` : name}
-            width={photo.width ?? undefined}
-            height={photo.height ?? undefined}
-            loading={index === 0 ? "eager" : "lazy"}
-            className={cx("h-64 w-auto max-w-[85vw] sm:h-88", print(isFree))}
-          />
-        </li>
-      ))}
-    </ul>
+    <Sideways label={`Photos of ${name}`} className="-mx-4 snap-x px-4 pb-2 sm:-mx-8 sm:px-8">
+      <ul className="flex w-max gap-4">
+        {photos.map((photo, index) => (
+          <li key={photo.id} className="shrink-0 snap-center">
+            {/* biome-ignore lint/performance/noImgElement: as above. */}
+            <img
+              src={photo.large_url}
+              alt={photos.length > 1 ? `${name}, photo ${index + 1}` : name}
+              width={photo.width ?? undefined}
+              height={photo.height ?? undefined}
+              loading={index === 0 ? "eager" : "lazy"}
+              className={cx("h-64 w-auto max-w-[85vw] sm:h-88", print(isFree))}
+            />
+          </li>
+        ))}
+      </ul>
+    </Sideways>
   );
 }

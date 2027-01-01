@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Sideways } from "@/components/ui/sideways";
 import { type BusyHour, hourName, openingHours, WEEKDAYS } from "@/lib/chart";
 import { cx } from "@/lib/cx";
 
@@ -37,7 +38,7 @@ export function HoursBoard({ hours }: Props) {
           )}
         </p>
       </figcaption>
-      <div className="mt-3 overflow-x-auto rounded-md bg-wall px-3 py-3">
+      <Sideways label="Hours of the week" className="mt-3 rounded-md bg-wall px-3 py-3">
         <table className="w-full border-collapse">
           <thead>
             <tr>
@@ -102,7 +103,7 @@ export function HoursBoard({ hours }: Props) {
             ))}
           </tbody>
         </table>
-      </div>
+      </Sideways>
     </figure>
   );
 }

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { type Item, stateText } from "@/components/board/board";
+import { Sideways } from "@/components/ui/sideways";
 import type { Rack } from "@/lib/storeroom";
 
 type Props = { racks: Rack[]; items: Map<number, Item>; now: number };
@@ -14,7 +15,7 @@ export function AsAList({ racks, items, now }: Props) {
         const columns = Array.from({ length: rack.columns }, (_, index) => index + 1);
         const rows = Array.from({ length: rack.rows }, (_, index) => index + 1);
         return (
-          <div key={rack.id} className="mt-6 overflow-x-auto">
+          <Sideways key={rack.id} label={rack.name} className="mt-6">
             <table className="w-full min-w-max border-collapse text-xs">
               <caption className="title pb-2 text-left text-lg">{rack.name}</caption>
               <thead>
@@ -57,7 +58,7 @@ export function AsAList({ racks, items, now }: Props) {
                 ))}
               </tbody>
             </table>
-          </div>
+          </Sideways>
         );
       })}
     </details>

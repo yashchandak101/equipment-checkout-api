@@ -8,6 +8,7 @@ import type { Item } from "@/components/board/board";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/field";
 import { QrCode } from "@/components/ui/qr-code";
+import { Sideways } from "@/components/ui/sideways";
 import { layOut, SHEETS, type Sheet } from "@/lib/label-sheets";
 
 type Props = { company: string; address: string; only?: number | undefined };
@@ -90,17 +91,15 @@ export function LabelsScreen({ company, address, only }: Props) {
         </div>
       </div>
       {/* The paper is wider than a phone. The keyboard has to be able to scroll it too. */}
-      <section
-        aria-label="Preview"
-        // biome-ignore lint/a11y/noNoninteractiveTabindex: that's what makes it scroll.
-        tabIndex={0}
-        className="flex flex-col gap-6 overflow-x-auto p-6 min-[230mm]:items-center print:block print:p-0"
+      <Sideways
+        label="Preview"
+        className="flex flex-col gap-6 p-6 min-[230mm]:items-center print:block print:p-0"
       >
         {sheets.map((places, index) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: a sheet is only its position.
           <SheetOfLabels key={index} {...{ sheet, places, company, address }} />
         ))}
-      </section>
+      </Sideways>
     </main>
   );
 }
