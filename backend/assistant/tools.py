@@ -110,6 +110,10 @@ class Tool[I: Input]:
     needs: Can | None = None
     # Only for tools that change something: what will happen, in words.
     plan: Callable[[Work, I], str] | None = None
+    # What to know if it can't be done, such as who has the item, and until when.
+    facts: Callable[[Work, I], str] | None = None
+    # Models forget what they were told at the start. So this stands right below what they read.
+    reminder: str = ""
     # Some parts are only there if a company has switched them on.
     is_there: Callable[[Company], bool] = lambda company: True
 
@@ -138,6 +142,8 @@ def _without_titles(schema: Any) -> Any:
 
 
 TOOLS: dict[str, Tool[Any]] = {}
+# Between the reason why something can't be done, and what may help.
+FACTS = " This is what we know about it: "
 
 
 def register(tool: Tool[Any]) -> None:
@@ -197,7 +203,7 @@ def use(work: Work, tool: Tool[Any], values: Any) -> Outcome:
             found = tool.run(work, values)
         except DomainError as refusal:
             TOOLS_USED.labels(tool.name, "refused").inc()
-            return Outcome(str(refusal), is_error=True)
+            return refused(work, tool, values, refusal)
         except Exception:
             # One broken tool shouldn't end the conversation.
             logger.exception("a tool of the assistant failed", extra={"tool": tool.name})
@@ -205,6 +211,11 @@ def use(work: Work, tool: Tool[Any], values: Any) -> Outcome:
             return Outcome("This doesn't work at the moment.", is_error=True)
     TOOLS_USED.labels(tool.name, "worked").inc()
     return Outcome(found) if isinstance(found, str) else Outcome(as_json(found), data=found)
+
+
+def refused(work: Work, tool: Tool[Any], values: Any, refusal: DomainError) -> Outcome:
+    facts = tool.facts(work, values) if tool.facts else ""
+    return Outcome(f"{refusal}{facts}", is_error=True)
 
 
 def as_json(found: Any) -> str:

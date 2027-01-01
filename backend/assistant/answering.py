@@ -18,13 +18,16 @@ from .metrics import ANSWER_SECONDS, ANSWERS, FIRST_WORD_SECONDS
 from .models import Proposal, Turn
 from .prompt import asked_at, system_prompt
 from .providers import Call, Message, NobodyAnswers, Question, Reply, Request, Results, ask
-from .tools import CannotUse, Outcome, Tool, Work, prepare, rehearse, tools_for, use
+from .tools import CannotUse, Outcome, Tool, Work, prepare, refused, rehearse, tools_for, use
 
 logger = logging.getLogger(__name__)
 
-# Most questions need two rounds: one to look something up, and one to answer.
-MOST_ROUNDS = 6
+# Most questions need two rounds: one to look something up, and one to answer. In the last two, it
+# may only answer. Small models don't always listen, so there's a second chance.
+MOST_ROUNDS = 7
 MOST_CALLS = 12
+NO_MORE = Outcome("You can't use tools any more. Answer with what you know by now.", is_error=True)
+AGAIN = Outcome("You've just done that. Answer with what you know by now.", is_error=True)
 # If a worker died in the middle, another one starts again after this long.
 STUCK_AFTER = timedelta(seconds=2 * settings.ASSISTANT_SECONDS)
 SAVE_EVERY = 0.4
@@ -116,6 +119,7 @@ class Answering:
         self.work = Work(access_for(turn.conversation.person))
         self.tools = tools_for(self.work.access)
         self.calls = 0
+        self.done: set[str] = set()
 
     def run(self) -> str:
         messages = what_was_said(self.turn, self.work)
@@ -123,18 +127,19 @@ class Answering:
         system = system_prompt(self.work)
         text = ""
         for left in reversed(range(MOST_ROUNDS)):
-            may_call = left > 0 and self.calls < MOST_CALLS
+            may_call = left > 1 and self.calls < MOST_CALLS
             request = Request(system, messages, self.tools, may_call, deadline)
             let_go_of_the_database()
             reply, self.turn.model = ask(request, self.writer.write)
             self.turn.tokens_in += reply.tokens_in
             self.turn.tokens_out += reply.tokens_out
             text = reply.text
-            if not reply.calls or not may_call:
+            if not reply.calls:
                 break
             # What it says before it has looked isn't the answer yet.
             self.turn.answer = ""
-            messages += [reply, Results([(call, self.use(call)) for call in reply.calls])]
+            found = [(call, self.use(call) if may_call else NO_MORE) for call in reply.calls]
+            messages += [reply, Results(found)]
         if not text and self.turn.proposals.exists():
             # Some models think that the button says it all.
             text = "It's ready. Press the button if that's what you want."
@@ -149,10 +154,16 @@ class Answering:
             tool, values = prepare(self.work.access, call.name, call.arguments)
         except CannotUse as problem:
             return Outcome(str(problem), is_error=True)
+        # A small model that doesn't like an answer asks again, and again.
+        if (same := f"{tool.name} {values.model_dump_json()}") in self.done:
+            return AGAIN
+        self.done.add(same)
         outcome = self.propose(tool, values) if tool.changes else use(self.work, tool, values)
         step = {"tool": tool.name, "says": tool.says(values), "ok": not outcome.is_error}
         self.turn.steps = [*self.turn.steps, step]
         self.writer.save()
+        if tool.reminder and not outcome.is_error:
+            return Outcome(f"{outcome.text}\n{tool.reminder}", data=outcome.data)
         return outcome
 
     def propose(self, tool: Tool[Any], values: Any) -> Outcome:
@@ -162,7 +173,7 @@ class Answering:
             rehearse(self.work, tool, values)
             summary = tool.plan(self.work, values)
         except DomainError as refusal:
-            return Outcome(str(refusal), is_error=True)
+            return refused(self.work, tool, values, refusal)
         Proposal.objects.get_or_create(
             company_id=self.turn.company_id,
             turn=self.turn,

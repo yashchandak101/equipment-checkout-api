@@ -5,7 +5,6 @@ anywhere. It uses the same tools in the same way, so tests can rely on it too. I
 such as "Who has the FX3?", "What's late?", "Book a drone for Friday" and "How do I charge it?".
 """
 
-import json
 import re
 from collections.abc import Callable, Sequence
 from datetime import date, datetime, timedelta
@@ -13,6 +12,7 @@ from typing import Any
 
 from common.breaker import CircuitBreaker
 
+from ..tools import FACTS
 from . import Call, Message, Question, Reply, Request, Results
 
 breaker = CircuitBreaker("practice", pause_seconds=0)
@@ -71,17 +71,11 @@ def this_turn(messages: Sequence[Message]) -> tuple[str, dict[str, Any]]:
                 question, found = text, {}
             case Results(of):
                 for call, outcome in of:
-                    found[call.name] = (
-                        {"error": outcome.text} if outcome.is_error else read(outcome.text)
-                    )
+                    if outcome.is_error:
+                        found[call.name] = {"error": outcome.text.partition(FACTS)[0]}
+                    else:
+                        found[call.name] = outcome.data or {"text": outcome.text}
     return question, found
-
-
-def read(text: str) -> Any:
-    try:
-        return json.loads(text)
-    except ValueError:
-        return {"text": text}
 
 
 def time_and_question(asked: str) -> tuple[datetime, str]:

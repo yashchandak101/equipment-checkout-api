@@ -20,7 +20,7 @@ from reports.services import month_report, use_report
 from search.models import Kind
 from search.sources import find_rows
 
-from .tools import End, Input, Start, Tool, Work, register
+from .tools import FACTS, End, Input, Start, Tool, Work, as_json, register
 
 MOST_ITEMS = 12
 MOST_ROWS = 20
@@ -142,30 +142,55 @@ def find_items(work: Work, wanted: FindItems) -> dict[str, Any]:
         items = find_rows(company_id, wanted.words, Kind.ITEM, limit=50)
     else:
         items = list(Asset.objects.filter(company_id=company_id)[:200])
-    if wanted.only_free:
-        items = [item for item in items if item.status == Asset.Status.AVAILABLE]
-    return {"items": describe(work, items[:MOST_ITEMS]), "found": len(items)}
+    if not wanted.only_free:
+        return {"items": describe(work, items[:MOST_ITEMS]), "found": len(items)}
+    free = [item for item in items if item.status == Asset.Status.AVAILABLE]
+    answer = {"items": describe(work, free[:MOST_ITEMS]), "found": len(free)}
+    # "Can I take the GoPro?" deserves more than a no.
+    return answer if free else answer | {"not_free": describe(work, items[:MOST_ITEMS])}
 
 
-class LookAtItem(Input):
+class HasTag(Input):
     tag: str = TAG
 
 
+class LookAtItem(HasTag):
+    pass
+
+
 def look_at_item(work: Work, wanted: LookAtItem) -> dict[str, Any]:
-    item = item_with(work, wanted.tag)
+    return everything_about(work, item_with(work, wanted.tag))
+
+
+def everything_about(work: Work, item: Asset) -> dict[str, Any]:
     [row] = describe(work, [item])
-    knows_who = work.access.can(Can.ACT_FOR_OTHERS)
     bookings = Reservation.objects.active().filter(asset=item, ends_at__gt=work.now)
     row["bookings"] = [
         {
             "from": work.text(booking.starts_at),
             "until": work.text(booking.ends_at),
-            # The app doesn't tell members who booked something either.
-            **({"for": holder_for(work, booking)} if knows_who else {}),
+            "for": booker_for(work, booking),
         }
         for booking in bookings.select_related("employee", "rental__customer")[:5]
     ]
     return row
+
+
+def booker_for(work: Work, booking: Reservation) -> str:
+    """The app doesn't tell members who booked something either. But a model that isn't told that
+    it can't know this keeps looking for it."""
+    if work.access.can(Can.ACT_FOR_OTHERS) or booking.employee_id == work.access.person.pk:
+        return holder_for(work, booking)
+    return "someone else, and only managers can see who"
+
+
+def facts_about(work: Work, wanted: HasTag) -> str:
+    """For a change that doesn't work: who has it, until when, and who comes next."""
+    try:
+        item = item_with(work, wanted.tag)
+    except NotFound:
+        return ""
+    return f"{FACTS}{as_json(everything_about(work, item))}"
 
 
 class ListCheckOuts(Input):
@@ -448,6 +473,8 @@ register(
         input=SearchManuals,
         run=search_manuals,
         says=lambda i: f'Looked for "{i.question}" in the manuals',
+        reminder="Answer with what these passages say. After each sentence, write the number of the"
+        " passage that it comes from, like this: [1]. If none of them has the answer, say so.",
     )
 )
 register(

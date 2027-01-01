@@ -125,6 +125,13 @@ class TestWithoutARealModel:
         assert answer["status"] == "FAILED"
         assert answer["result"] == "This item isn't available right now."
 
+    def test_a_no_in_one_sentence(self, camera):
+        """What the tool adds to it is for models, and not for people."""
+        make_checkout(camera, make_member(), due_at=in_days(4))
+        turn = ask(make_member(), "Book CAM-001 for tomorrow")
+        assert turn["answer"] == "Someone else has this item for part of that time."
+        assert turn["proposals"] == []
+
     def test_an_old_button_does_nothing(self, camera):
         """It could return an item that someone else has by now."""
         manager = make_manager()
@@ -195,10 +202,14 @@ class TestTheTools:
             starts_at=in_days(2),
             ends_at=in_days(3),
         )
-        assert "for" not in run(make_member(), "look_at_item", tag="cam-001")["bookings"][0]
-        assert (
-            run(make_manager(), "look_at_item", tag="CAM-001")["bookings"][0]["for"] == "Zoya Khan"
-        )
+
+        def booked_for(person):
+            return run(person, "look_at_item", tag="cam-001")["bookings"][0]["for"]
+
+        # A model that isn't told that it can't know this would keep looking.
+        assert booked_for(make_member()) == "someone else, and only managers can see who"
+        assert booked_for(booker) == "you"
+        assert booked_for(make_manager()) == "Zoya Khan"
 
     def test_nothing_of_another_company(self):
         rival = make_company("rival")
@@ -238,13 +249,24 @@ class TestTheTools:
     def test_who_is_meant(self, camera):
         manager = make_manager()
         make_member(full_name="Asha Mehta"), make_member(full_name="Asha Rao")
-        make_member(full_name="Priya Nair", employee_code="EMP-77")
+        make_member(full_name="Priya Nair", employee_code="PRI-1")
         several = run(manager, "list_check_outs", person="Asha")
         assert "Asha Mehta" in several and "Asha Rao" in several and "Ask which one" in several
         assert "Nobody here is called Bob" in run(manager, "list_check_outs", person="Bob")
         until = in_days(1).isoformat()
-        done = run(manager, "check_out_item", tag="CAM-001", until=until, person="emp-77")
+        done = run(manager, "check_out_item", tag="CAM-001", until=until, person="pri-1")
         assert "for Priya Nair" in done
+
+    def test_a_no_comes_with_its_reason(self, camera):
+        """Or the model tries the same thing again, with another day."""
+        make_checkout(camera, make_member(full_name="Zoya Khan"), due_at=in_days(3))
+        member, day = make_member(), in_days(1).date().isoformat()
+        refusal = run(member, "book_item", tag="FX3", start=day, end=day)
+        assert "This is what we know about it" in refusal
+        assert '"who_has_it":"Zoya Khan"' in refusal
+        nothing_free = run(member, "find_items", words="fx3", only_free=True)
+        assert nothing_free["items"] == []
+        assert nothing_free["not_free"][0]["who_has_it"] == "Zoya Khan"
 
     def test_which_item_is_meant(self, camera):
         """Small models like to give a name where a tag should be."""
@@ -261,7 +283,7 @@ class TestTheTools:
 
     def test_a_button_keeps_its_meaning(self, camera):
         """Even if there are more of the same name by the time someone presses it."""
-        zoya = make_member(full_name="Zoya Khan", employee_code="EMP-50")
+        zoya = make_member(full_name="Zoya Khan", employee_code="ZOY-1")
         manager = access_for(make_manager())
         until = in_days(1).isoformat()
         given = {"tag": "FX3", "person": "Zoya", "until": until}
@@ -354,12 +376,31 @@ class TestWithAModel:
         assert turn["proposals"] == []
 
     def test_it_has_to_come_to_an_end(self, local, camera):
-        endless = [calls("find_items", words="FX3")] * (answering.MOST_ROUNDS - 1)
+        """Some models ignore that they can't use tools any more, and get a second chance."""
+        endless = [calls("find_items", words=f"FX{number}") for number in range(6)]
         with model_server(*endless, says("That's all I know.")) as (url, asked):
             local(url)
             turn = ask(make_member(), "Is the FX3 free?")
-        assert turn["answer"] == "That's all I know."
-        assert [one["body"]["tool_choice"] for one in asked] == ["auto"] * 5 + ["none"]
+        assert [one["body"]["tool_choice"] for one in asked] == ["auto"] * 5 + ["none"] * 2
+        heard = asked[-1]["body"]["messages"][-1]["content"]
+        assert heard.startswith("You can't use tools any more.")
+        assert (turn["answer"], len(turn["steps"])) == ("That's all I know.", 5)
+
+    def test_it_does_not_go_in_circles(self, local, camera):
+        same = calls("find_items", words="FX3")
+        with model_server(same, same, says("It's free.")) as (url, asked):
+            local(url)
+            turn = ask(make_member(), "Is the FX3 free?")
+        assert asked[-1]["body"]["messages"][-1]["content"].startswith("You've just done that.")
+        assert (turn["answer"], len(turn["steps"])) == ("It's free.", 1)
+
+    def test_it_is_reminded_to_name_the_passage(self, local):
+        answers = [calls("search_manuals", question="wind"), says("10 [1].")]
+        with model_server(*answers) as (url, asked):
+            local(url)
+            ask(make_member(), "How strong may the wind be?")
+        heard = asked[-1]["body"]["messages"][-1]["content"]
+        assert heard.endswith("If none of them has the answer, say so.")
 
     def test_the_next_one_takes_over_when_the_first_is_away(self, local, settings, monkeypatch):
         with (

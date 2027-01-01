@@ -8,12 +8,11 @@ from core.access import employee_code_for, visible_to
 from core.exceptions import NotAllowed, NotFound
 from core.models import Asset, CheckOut, Employee, Reservation
 
-from .looking import PERSON, TAG, holder_for, item_with, person_called
+from .looking import PERSON, HasTag, facts_about, holder_for, item_with, person_called
 from .tools import End, Input, Start, Tool, Work, register
 
 
-class CheckOutItem(Input):
-    tag: str = TAG
+class CheckOutItem(HasTag):
     until: End = Field(
         description="When it has to be back, in local time, as YYYY-MM-DDTHH:MM. Take 18:00 if"
         " they only say a day."
@@ -52,8 +51,7 @@ def check_out(work: Work, wanted: CheckOutItem) -> str:
     return f"Checked out {work.name_of(item)}{for_whom(work, person)} until {until}."
 
 
-class ReturnItem(Input):
-    tag: str = TAG
+class ReturnItem(HasTag):
     note: str = Field(
         default="", max_length=500, description="What's wrong with it, in the person's words."
     )
@@ -100,8 +98,7 @@ def return_item(work: Work, wanted: ReturnItem) -> str:
     return f"Returned {work.name_of(checkout.asset)}.{repair}"
 
 
-class BookItem(Input):
-    tag: str = TAG
+class BookItem(HasTag):
     start: Start = Field(
         description="When it starts, in local time, as YYYY-MM-DDTHH:MM. Take 09:00 if they only"
         " say a day."
@@ -171,6 +168,7 @@ register(
         input=CheckOutItem,
         run=check_out,
         plan=plan_check_out,
+        facts=facts_about,
         says=lambda i: f"Prepared to check out {i.tag}",
     )
 )
@@ -183,6 +181,7 @@ register(
         input=ReturnItem,
         run=return_item,
         plan=plan_return,
+        facts=facts_about,
         says=lambda i: f"Prepared to return {i.tag}",
     )
 )
@@ -195,6 +194,7 @@ register(
         input=BookItem,
         run=book,
         plan=plan_booking,
+        facts=facts_about,
         says=lambda i: f"Prepared to book {i.tag}",
     )
 )
