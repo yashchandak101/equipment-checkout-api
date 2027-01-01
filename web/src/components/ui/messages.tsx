@@ -23,7 +23,8 @@ export function Messages({ children }: { children: ReactNode }) {
     <Toast.Provider toastManager={manager}>
       {children}
       <Toast.Portal>
-        <Toast.Viewport className="fixed inset-x-4 bottom-20 z-60 flex flex-col gap-2 sm:right-6 sm:bottom-6 sm:left-auto sm:w-88">
+        {/* On a phone, dialogs rise from the bottom, and a message would cover their buttons. */}
+        <Toast.Viewport className="fixed inset-x-4 top-4 z-60 flex flex-col gap-2 sm:top-auto sm:right-6 sm:bottom-6 sm:left-auto sm:w-88">
           <List />
         </Toast.Viewport>
       </Toast.Portal>
@@ -39,7 +40,8 @@ function List() {
       toast={toast}
       className={cx(
         "rounded-md px-4 py-3 text-white shadow-[0_6px_24px_-6px_rgb(9_38_35/60%)] transition-[translate,opacity]",
-        "data-ending-style:translate-y-3 data-ending-style:opacity-0 data-starting-style:translate-y-3 data-starting-style:opacity-0",
+        "data-ending-style:-translate-y-3 data-ending-style:opacity-0 data-starting-style:-translate-y-3 data-starting-style:opacity-0",
+        "sm:data-ending-style:translate-y-3 sm:data-starting-style:translate-y-3",
         toast.type === "problem" ? "bg-late-ink" : "bg-ink",
       )}
     >
