@@ -45,6 +45,8 @@ function CompanySection() {
   const [days, setDays] = useState(me.company.longest_loan_days);
   const [monthlyReport, setMonthlyReport] = useState(me.company.monthly_report);
   const [predictsLate, setPredictsLate] = useState(me.company.predicts_late);
+  const [usesAssistant, setUsesAssistant] = useState(me.company.uses_assistant);
+  const { data: assistant } = useQuery(queries.assistant());
   const save = useChange({
     run: (body: Schemas["PatchedCompanyRequest"]) =>
       unwrap(api.PATCH("/api/v1/company/", { body })),
@@ -61,6 +63,7 @@ function CompanySection() {
       longest_loan_days: days,
       monthly_report: monthlyReport,
       predicts_late: predictsLate,
+      uses_assistant: usesAssistant,
     });
   }
   return (
@@ -132,6 +135,18 @@ function CompanySection() {
           label="Tell managers what will probably come back late. It learns from your own check-outs, and nobody else's."
           checked={predictsLate}
           onChange={(event) => setPredictsLate(event.target.checked)}
+        />
+        <Checkbox
+          label={
+            <>
+              Let people ask the assistant.{" "}
+              {assistant && assistant.goes_to.length > 0
+                ? `Their questions, and what it looks up for them, are sent to ${assistant.goes_to.join(" and ")}.`
+                : "Questions stay on this server."}
+            </>
+          }
+          checked={usesAssistant}
+          onChange={(event) => setUsesAssistant(event.target.checked)}
         />
         <FormError>{save.isError && messageOf(save.error)}</FormError>
         <div>

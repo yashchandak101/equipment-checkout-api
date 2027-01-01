@@ -209,6 +209,7 @@ def create_demo_company(
         slug="-".join(filter(None, [slugify(name), unique])),
         erase_after=timezone.now() + KEEP_FOR if temporary else None,
         predicts_late=True,
+        uses_assistant=True,
     )
     with for_company(company.pk):
         owner = fill(company, password)

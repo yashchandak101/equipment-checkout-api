@@ -24,6 +24,12 @@ scrape_configs:
   - job_name: worker
     static_configs:
       - targets: [worker:9100]
+  # On a server, questions have a worker of their own. Elsewhere there's no such name.
+  - job_name: answers
+    dns_sd_configs:
+      - names: [answers]
+        type: A
+        port: 9100
   - job_name: positions-map
     static_configs:
       - targets: [positions-map:9100]

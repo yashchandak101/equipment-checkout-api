@@ -610,6 +610,250 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: A rule refused this. `code` says which one.
+  /api/v1/assistant/:
+    get:
+      operationId: assistant_about
+      description: Who answers, and where questions are sent for that.
+      tags:
+      - assistant
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Assistant'
+          description: ''
+  /api/v1/assistant/conversations/:
+    get:
+      operationId: assistant_conversations_list
+      description: What you have asked the assistant. It forgets that after 30 days.
+      parameters:
+      - name: cursor
+        required: false
+        in: query
+        description: The pagination cursor value.
+        schema:
+          type: string
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      tags:
+      - assistant
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedConversationList'
+          description: ''
+  /api/v1/assistant/conversations/{id}/:
+    get:
+      operationId: assistant_conversations_retrieve
+      description: What you have asked the assistant. It forgets that after 30 days.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this conversation.
+        required: true
+      tags:
+      - assistant
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WholeConversation'
+          description: ''
+    delete:
+      operationId: assistant_conversations_destroy
+      description: What you have asked the assistant. It forgets that after 30 days.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this conversation.
+        required: true
+      tags:
+      - assistant
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '204':
+          description: No response body
+  /api/v1/assistant/proposals/{id}/accept/:
+    post:
+      operationId: assistant_proposals_accept_create
+      description: Does it. If it isn't possible any more, `status` is FAILED and
+        `result` says why.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this proposal.
+        required: true
+      tags:
+      - assistant
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Proposal'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A rule refused this. `code` says which one.
+  /api/v1/assistant/proposals/{id}/refuse/:
+    post:
+      operationId: assistant_proposals_refuse_create
+      description: Changes that the assistant has prepared. You decide.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this proposal.
+        required: true
+      tags:
+      - assistant
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Proposal'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A rule refused this. `code` says which one.
+  /api/v1/assistant/questions/:
+    post:
+      operationId: assistant_ask
+      description: Asks a question. A worker answers it, so look at the turn again
+        until it's done.
+      tags:
+      - assistant
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QuestionInputRequest'
+        required: true
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Turn'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A rule refused this. `code` says which one.
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A rule refused this. `code` says which one.
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A rule refused this. `code` says which one.
+  /api/v1/assistant/turns/{id}/:
+    get:
+      operationId: assistant_turns_retrieve
+      description: One question and its answer, as far as it's written.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this turn.
+        required: true
+      tags:
+      - assistant
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Turn'
+          description: ''
+  /api/v1/assistant/turns/{id}/stop/:
+    post:
+      operationId: assistant_turns_stop_create
+      description: Stops writing the answer.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this turn.
+        required: true
+      tags:
+      - assistant
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Turn'
+          description: ''
   /api/v1/auth/switch/:
     post:
       operationId: auth_switch_create
@@ -4044,6 +4288,24 @@ components:
         * `AVAILABLE` - Available
         * `CHECKED_OUT` - Checked out
         * `MAINTENANCE` - Maintenance
+    Assistant:
+      type: object
+      properties:
+        model:
+          type: string
+          description: Which language model answers.
+        is_practice:
+          type: boolean
+          description: It's not a real one. It only knows a few kinds of questions.
+        goes_to:
+          type: array
+          items:
+            type: string
+          description: Where questions, and what was looked up for them, are sent.
+      required:
+      - goes_to
+      - is_practice
+      - model
     Balance:
       type: object
       properties:
@@ -4374,6 +4636,9 @@ components:
           type: boolean
           description: Managers see who will probably bring something back late, and
             why.
+        uses_assistant:
+          type: boolean
+          description: People can ask questions, and a language model answers them.
         demo_ends_at:
           type: string
           format: date-time
@@ -4389,6 +4654,26 @@ components:
       - predicts_late
       - slug
       - timezone
+      - uses_assistant
+    Conversation:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        title:
+          type: string
+          description: The start of the first question.
+          maxLength: 120
+        last_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - id
+      - last_at
+      - title
     CurrentHolder:
       type: object
       properties:
@@ -5788,6 +6073,27 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/CheckOut'
+    PaginatedConversationList:
+      type: object
+      required:
+      - next
+      - previous
+      - results
+      properties:
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?cursor=cD00ODY%3D"
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?cursor=cj0xJnA9NDg3
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Conversation'
     PaginatedDocumentList:
       type: object
       required:
@@ -6172,6 +6478,9 @@ components:
           type: boolean
           description: Managers see who will probably bring something back late, and
             why.
+        uses_assistant:
+          type: boolean
+          description: People can ask questions, and a language model answers them.
     PatchedDocumentRequest:
       type: object
       properties:
@@ -6980,6 +7289,56 @@ components:
       - order_number
       - payment_number
       - signature
+    Proposal:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        summary:
+          type: string
+          readOnly: true
+          description: What will happen, in words.
+        status:
+          allOf:
+          - $ref: '#/components/schemas/ProposalStatusEnum'
+          readOnly: true
+        result:
+          type: string
+          readOnly: true
+          description: What happened, in words.
+      required:
+      - id
+      - result
+      - status
+      - summary
+    ProposalStatusEnum:
+      enum:
+      - OPEN
+      - DONE
+      - REFUSED
+      - FAILED
+      type: string
+      description: |-
+        * `OPEN` - Waiting for an answer
+        * `DONE` - Done
+        * `REFUSED` - Not wanted
+        * `FAILED` - It wasn't possible any more
+    QuestionInputRequest:
+      type: object
+      properties:
+        question:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        conversation:
+          type: string
+          format: uuid
+          nullable: true
+          description: Leave this out to start a new one.
+      required:
+      - question
     Quote:
       type: object
       properties:
@@ -7939,6 +8298,30 @@ components:
       - access
       - company
       - refresh
+    Source:
+      type: object
+      properties:
+        number:
+          type: integer
+          description: The answer says [1] and means this one.
+        title:
+          type: string
+        heading:
+          type: string
+        page:
+          type: integer
+          nullable: true
+        url:
+          type: string
+          format: uri
+          readOnly: true
+          description: The manual. Works for an hour.
+      required:
+      - heading
+      - number
+      - page
+      - title
+      - url
     Spot:
       type: object
       properties:
@@ -8060,6 +8443,17 @@ components:
       - AVAILABLE
       - CHECKED_OUT
       - MAINTENANCE
+    Step:
+      type: object
+      properties:
+        says:
+          type: string
+          description: What it did, in words.
+        ok:
+          type: boolean
+      required:
+      - ok
+      - says
     SwitchInputRequest:
       type: object
       properties:
@@ -8157,6 +8551,73 @@ components:
           description: The item it's on.
       required:
       - asset_tag
+    Turn:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        conversation:
+          type: string
+          format: uuid
+        question:
+          type: string
+          readOnly: true
+        answer:
+          type: string
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/TurnStatusEnum'
+          readOnly: true
+        steps:
+          type: array
+          items:
+            $ref: '#/components/schemas/Step'
+        sources:
+          type: array
+          items:
+            $ref: '#/components/schemas/Source'
+          readOnly: true
+        links:
+          type: object
+          additionalProperties:
+            type: string
+          description: Tags of items in the answer, and their pages.
+        proposals:
+          type: array
+          items:
+            $ref: '#/components/schemas/Proposal'
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - answer
+      - conversation
+      - created_at
+      - id
+      - links
+      - proposals
+      - question
+      - sources
+      - status
+      - steps
+    TurnStatusEnum:
+      enum:
+      - WAITING
+      - WORKING
+      - DONE
+      - STOPPED
+      - FAILED
+      type: string
+      description: |-
+        * `WAITING` - Nobody has started yet
+        * `WORKING` - Being answered
+        * `DONE` - Answered
+        * `STOPPED` - Stopped by the person who asked
+        * `FAILED` - There's no answer
     UnusedItem:
       type: object
       properties:
@@ -8330,6 +8791,30 @@ components:
           type: boolean
       required:
       - url
+    WholeConversation:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        title:
+          type: string
+          description: The start of the first question.
+          maxLength: 120
+        last_at:
+          type: string
+          format: date-time
+          readOnly: true
+        turns:
+          type: array
+          items:
+            $ref: '#/components/schemas/Turn'
+      required:
+      - id
+      - last_at
+      - title
+      - turns
     Workbook:
       type: object
       properties:

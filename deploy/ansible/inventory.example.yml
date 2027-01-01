@@ -16,6 +16,10 @@ kitroom:
       user: you
       password: "{{ lookup('env', 'SMTP_PASSWORD') }}"
 
+    # Who answers when people ask the assistant. Without this, it's a practice model.
+    # kitroom_ai:
+    #   anthropic_key: "{{ lookup('env', 'ANTHROPIC_API_KEY') }}"
+
     # Another place, because a backup on the same server burns with it. Anything that restic can
     # use: https://restic.readthedocs.io/en/stable/030_preparing_a_new_repo.html
     # backups_repository: s3:https://s3.eu-central-003.backblazeb2.com/your-bucket

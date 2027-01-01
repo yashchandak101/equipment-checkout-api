@@ -44,6 +44,16 @@ test("the pages behind the sign-in have no barriers @phone", async ({ demo: page
   }
 });
 
+test("an answer has no barriers @phone", async ({ demo: page }) => {
+  await page.goto("/ask");
+  await expectNoBarriers(page);
+  await page.getByRole("button", { name: "Book a drone for Friday" }).click();
+  // The workers may still be busy with the new demo.
+  await expect(page.getByRole("button", { name: "Do it" })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("Press the button")).toBeVisible();
+  await expectNoBarriers(page);
+});
+
 test("a shop has no barriers for its customers @phone", async ({ demo: page }) => {
   await page.goto("/rentals");
   await page.locator("tbody a").first().click();

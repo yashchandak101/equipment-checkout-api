@@ -41,6 +41,7 @@ class CompanySerializer(serializers.ModelSerializer):
             "longest_loan_days",
             "monthly_report",
             "predicts_late",
+            "uses_assistant",
             "demo_ends_at",
         ]
         read_only_fields = ["slug"]

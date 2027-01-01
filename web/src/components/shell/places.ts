@@ -14,6 +14,7 @@ type Place = {
 
 const PLACES: Place[] = [
   { href: "/board", name: "Board" },
+  { href: "/ask", name: "Ask", isThere: (me) => me.company.uses_assistant },
   { href: "/equipment", name: "Equipment" },
   { href: "/check-outs", name: "Check-outs" },
   { href: "/bookings", name: "Bookings" },

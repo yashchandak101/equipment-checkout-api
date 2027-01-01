@@ -11,6 +11,7 @@ from django.db.models import ForeignKey
 from django.urls import get_resolver, resolve
 from rest_framework.test import APIClient
 
+from assistant.models import Conversation, Proposal, Turn
 from companies import tenancy
 from companies.checks import database_role_obeys_row_level_security
 from companies.demo import create_demo_company
@@ -132,7 +133,14 @@ def rival():
         company=company, title="Secret rules", kind="TEXT", size=1, status="READY"
     )
     Passage.objects.create(company=company, document=document, number=1, text="The secret is 42.")
+    conversation = Conversation.objects.create(company=company, person=owner, title="Secret?")
+    turn = Turn.objects.create(company=company, conversation=conversation, question="Secret?")
+    proposal = Proposal.objects.create(
+        company=company, turn=turn, tool="return_item", arguments={"tag": "SECRET-1"}, summary="?"
+    )
     return {
+        "turn": turn,
+        "proposal": proposal,
         "document": document,
         "workbook": workbook,
         "rack": rack,
@@ -178,6 +186,7 @@ LISTS = [
     "alerts/",
     "racks/",
     "documents/",
+    "assistant/conversations/",
 ]
 
 
@@ -230,6 +239,12 @@ RECORDS = [
     ("patch", "documents/{document}/"),
     ("delete", "documents/{document}/"),
     ("post", "documents/{document}/uploaded/"),
+    ("get", "assistant/conversations/{conversation}/"),
+    ("delete", "assistant/conversations/{conversation}/"),
+    ("get", "assistant/turns/{turn}/"),
+    ("post", "assistant/turns/{turn}/stop/"),
+    ("post", "assistant/proposals/{proposal}/accept/"),
+    ("post", "assistant/proposals/{proposal}/refuse/"),
 ]
 NO_UUID = "00000000-0000-0000-0000-000000000000"
 
@@ -291,6 +306,9 @@ class TestTheApi:
             rack=rival["rack"].pk,
             workbook=rival["workbook"].pk,
             document=rival["document"].pk,
+            conversation=rival["turn"].conversation_id,
+            turn=rival["turn"].pk,
+            proposal=rival["proposal"].pk,
         )
         url = f"/api/v1/{path}"
 
@@ -329,6 +347,7 @@ class TestTheApi:
             "money",
             "payment-account",
             "rack-set-up",
+            "assistant-ask",
         }
         no_company_yet = {
             "sign-up",
@@ -353,7 +372,7 @@ class TestTheApi:
             "payment-webhook",
             "practice-bank",
         }
-        not_about_data = {"health-live", "health-ready", "schema", "docs"}
+        not_about_data = {"health-live", "health-ready", "schema", "docs", "assistant"}
         listed = [path.partition("?")[0] for path in LISTS]
         records = [
             re.sub(r"\{\w+\}", NO_UUID if "webhooks" in path else "1", path) for _, path in RECORDS

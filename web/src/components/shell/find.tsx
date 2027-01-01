@@ -2,11 +2,15 @@
 
 import { Autocomplete } from "@base-ui/react/autocomplete";
 import { Dialog } from "@base-ui/react/dialog";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useDeferredValue, useEffect, useState, useSyncExternalStore } from "react";
+import { api } from "@/api/browser";
+import { unwrap } from "@/api/problem";
 import { queries, type Schemas } from "@/api/queries";
 import { Cross, Magnifier } from "@/components/ui/icons";
+import { sayProblem } from "@/components/ui/messages";
+import { useHere } from "./context";
 import { usePlaces } from "./places";
 
 type Hit = Schemas["Hit"];
@@ -75,6 +79,7 @@ export function Find({ short }: { short?: boolean }) {
 function FindBox({ onDone }: { onDone: () => void }) {
   const router = useRouter();
   const places = usePlaces();
+  const { me } = useHere();
   const [text, setText] = useState("");
   const words = useDeferredValue(text.trim());
   const found = useQuery({
@@ -93,17 +98,30 @@ function FindBox({ onDone }: { onDone: () => void }) {
   }));
   // Someone who writes a question wants an answer, and not something with that name.
   const isQuestion = words.split(/\s+/).length > 2;
-  const manuals: Goal = {
+  const answer: Goal = {
     code: "",
-    title: `Look for "${words}" in the manuals`,
+    title: me.company.uses_assistant ? `Ask "${words}"` : `Look for "${words}" in the manuals`,
     details: "",
-    kind: "Manuals",
-    href: `/manuals?q=${encodeURIComponent(words)}`,
+    kind: me.company.uses_assistant ? "Assistant" : "Manuals",
+    href: me.company.uses_assistant ? "/ask" : `/manuals?q=${encodeURIComponent(words)}`,
   };
   const isGuess = !isQuestion && pages.length === 0 && found.data?.is_guess;
   const things = isQuestion && found.data?.is_guess ? pages : [...pages, ...hits];
-  const goals = isQuestion ? [...things, manuals] : things;
-  const go = ({ href }: Goal) => {
+  const goals = isQuestion ? [...things, answer] : things;
+  const ask = useMutation({
+    mutationFn: (question: string) =>
+      unwrap(api.POST("/api/v1/assistant/questions/", { body: { question } })),
+    onSuccess: ({ conversation }) => {
+      onDone();
+      router.push(`/ask/${conversation}`);
+    },
+    onError: sayProblem,
+  });
+  const go = ({ href, kind }: Goal) => {
+    if (kind === "Assistant") {
+      ask.mutate(words);
+      return;
+    }
     onDone();
     router.push(href);
   };

@@ -38,6 +38,14 @@ x-api: &api
     GATEWAY_URL: http://${KITROOM_HOST:-localhost}:8080
     OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
     LOG_FORMAT: ${LOG_FORMAT:-text}
+    # A language model for the assistant, and one for searching manuals, see ai.env.
+    LLM_URL: ${LLM_URL:-}
+    LLM_MODEL: ${LLM_MODEL:-}
+    LLM_KEY: ${LLM_KEY:-}
+    LLM_OPTIONS: ${LLM_OPTIONS:-}
+    ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    EMBEDDINGS_URL: ${EMBEDDINGS_URL:-}
+    EMBEDDINGS_MODEL: ${EMBEDDINGS_MODEL:-embeddinggemma}
     # The API reaches the storage by its name in here, and browsers and phones by an address.
     S3_ENDPOINT_URL: http://storage:8333
     S3_PUBLIC_URL: http://${KITROOM_HOST:-localhost}:8333
@@ -82,7 +90,7 @@ services:
 
   worker:
     <<: *background
-    command: celery -A config worker --queues quick,slow --concurrency 4
+    command: celery -A config worker --queues quick,slow,assistant --concurrency 4
     environment:
       <<: *api-settings
       WORKER_METRICS_PORT: "9100"

@@ -244,6 +244,21 @@ export function queriesFor(client: Client<paths>) {
         queryFn: () =>
           unwrap(client.GET("/api/v1/documents/search/", { params: { query: { q } } })),
       }),
+    assistant: () =>
+      queryOptions({
+        queryKey: ["assistant", "about"],
+        queryFn: () => unwrap(client.GET("/api/v1/assistant/")),
+      }),
+    conversations: () =>
+      pages(["assistant", "conversations"], (cursor) =>
+        unwrap(client.GET("/api/v1/assistant/conversations/", { params: { query: { cursor } } })),
+      ),
+    conversation: (id: string) =>
+      queryOptions({
+        queryKey: ["assistant", "conversation", id],
+        queryFn: () =>
+          unwrap(client.GET("/api/v1/assistant/conversations/{id}/", { params: { path: { id } } })),
+      }),
     paymentAccount: () =>
       queryOptions({
         queryKey: ["payment-account"],

@@ -4,7 +4,7 @@ from django.conf import settings
 from django.contrib.postgres.constraints import ExclusionConstraint
 from django.contrib.postgres.fields import DateTimeRangeField, RangeBoundary, RangeOperators
 from django.db import models
-from django.db.models import F, Func, Q
+from django.db.models import Exists, F, Func, OuterRef, Q
 from django.utils import timezone
 
 from companies.models import CompanyOwned
@@ -49,6 +49,19 @@ class Location(CompanyOwned):
         return self.name
 
 
+class AssetQuerySet(models.QuerySet["Asset"]):
+    def free_between(self, start: datetime, end: datetime) -> AssetQuerySet:
+        """What nobody has or has booked in that time. Something that's late doesn't count,
+        because nobody knows when it comes back."""
+        mine = {"asset": OuterRef("pk")}
+        booked = Reservation.objects.active().filter(**mine, starts_at__lt=end, ends_at__gt=start)
+        out = CheckOut.objects.filter(
+            Q(due_at__gt=start) | Q(due_at__lt=timezone.now()), **mine, returned_at=None
+        )
+        here = self.exclude(status=Asset.Status.MAINTENANCE)
+        return here.filter(~Exists(booked), ~Exists(out))
+
+
 class Asset(CompanyOwned):
     class Status(models.TextChoices):
         AVAILABLE = "AVAILABLE", "Available"
@@ -86,6 +99,8 @@ class Asset(CompanyOwned):
     purchase_date = models.DateField()
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+    objects = AssetQuerySet.as_manager()
 
     class Meta:
         ordering = ["asset_tag"]

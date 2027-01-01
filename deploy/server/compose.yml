@@ -51,6 +51,14 @@ x-api: &api
     AWS_SECRET_ACCESS_KEY: ${STORAGE_PASSWORD}
     OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT}
     LOG_FORMAT: json
+    LLM_URL: ${LLM_URL}
+    LLM_MODEL: ${LLM_MODEL}
+    LLM_KEY: ${LLM_KEY}
+    LLM_OPTIONS: ${LLM_OPTIONS}
+    ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+    EMBEDDINGS_URL: ${EMBEDDINGS_URL}
+    EMBEDDINGS_MODEL: ${EMBEDDINGS_MODEL}
+    EMBEDDINGS_KEY: ${EMBEDDINGS_KEY}
   depends_on: &data
     db:
       condition: service_healthy
@@ -125,6 +133,17 @@ services:
     healthcheck: *is-working
     stop_grace_period: 120s
     mem_limit: 1g
+
+  # Answers questions. That's mostly waiting for a language model, so one process can do many at
+  # once, and nobody's webhook has to wait behind them.
+  answers:
+    <<: *background
+    command: celery -A config worker --queues assistant --pool threads --concurrency 8
+    environment:
+      <<: *api-settings
+      WORKER_METRICS_PORT: "9100"
+    healthcheck: *is-working
+    stop_grace_period: 120s
 
   scheduler:
     <<: *background

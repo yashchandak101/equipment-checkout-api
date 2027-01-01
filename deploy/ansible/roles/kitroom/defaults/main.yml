@@ -15,5 +15,11 @@ kitroom_demos_per_hour: 5
 # Emails. With an empty user, it doesn't sign in.
 kitroom_smtp: {}
 
+# Language models for the assistant and for searching manuals. Without one, a practice model
+# answers a few kinds of questions, and manuals are found by their words.
+# anthropic_key, or url, model and key of a service that speaks OpenAI's language. And
+# embeddings_url, embeddings_model and embeddings_key.
+kitroom_ai: {}
+
 # Only for tests: more lines for the top of the Caddyfile, such as local_certs.
 kitroom_caddy_options: ""

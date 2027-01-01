@@ -19,12 +19,15 @@
   "command" (list "uvicorn" "config.asgi:application" "--host" "0.0.0.0" "--port" "8001" "--timeout-keep-alive" "75" "--timeout-graceful-shutdown" "20")
   "port" 8001 "ready" "/api/v1/health/ready/" "alive" "/api/v1/health/live/") }}
 
+{{- $worker := printf "%s\n- { name: WORKER_METRICS_PORT, value: \"9100\" }" $backend }}
 {{- range $queue := list "quick" "slow" }}
-{{- $settings := printf "%s\n- { name: WORKER_METRICS_PORT, value: \"9100\" }" $backend }}
-{{- include "kitroom.program" (dict "root" $ "name" (printf "worker-%s" $queue) "image" "api" "settings" $settings
+{{- include "kitroom.program" (dict "root" $ "name" (printf "worker-%s" $queue) "image" "api" "settings" $worker
   "command" (list "celery" "-A" "config" "worker" "--queues" $queue "--concurrency" "4")
   "metrics" 9100 "goodbye" 120) }}
 {{- end }}
+{{- include "kitroom.program" (dict "root" . "name" "worker-assistant" "image" "api" "settings" $worker
+  "command" (list "celery" "-A" "config" "worker" "--queues" "assistant" "--pool" "threads" "--concurrency" "16")
+  "metrics" 9100 "goodbye" 120) }}
 
 {{- /* Two schedulers would start every job twice. */}}
 {{- include "kitroom.program" (dict "root" . "name" "scheduler" "image" "api" "settings" $backend

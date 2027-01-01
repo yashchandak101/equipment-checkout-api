@@ -20,6 +20,7 @@ urlpatterns = [
     path("api/v1/", include("reports.urls")),
     path("api/v1/", include("predictions.urls")),
     path("api/v1/", include("documents.urls")),
+    path("api/v1/", include("assistant.urls")),
 ]
 
 handler404 = "common.errors.not_found"

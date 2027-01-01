@@ -1,0 +1,224 @@
+"""From a question to an answer: the model and the tools take turns until it knows enough."""
+
+import logging
+import re
+import time
+from datetime import timedelta
+from typing import Any
+
+from django.db import connection
+from django.db.models import Q
+from django.utils import timezone
+
+from common.errors import DomainError
+from companies.access import access_for
+
+from .metrics import ANSWER_SECONDS, ANSWERS, FIRST_WORD_SECONDS
+from .models import Proposal, Turn
+from .prompt import system_prompt
+from .providers import Call, Message, NobodyAnswers, Question, Reply, Request, Results, ask
+from .tools import CannotUse, Outcome, Tool, Work, prepare, rehearse, tools_for, use
+
+logger = logging.getLogger(__name__)
+
+# Most questions need two rounds: one to look something up, and one to answer.
+MOST_ROUNDS = 6
+MOST_CALLS = 12
+SECONDS = 120
+# If a worker died in the middle, another one starts again after this long.
+STUCK_AFTER = timedelta(seconds=2 * SECONDS)
+SAVE_EVERY = 0.4
+# How many earlier questions it still knows about. More of them cost more for every new one.
+REMEMBERED = 6
+
+
+class Stopped(Exception):
+    """The person doesn't want the answer any more."""
+
+
+def claim(turn_id: str) -> Turn | None:
+    """Only one worker answers a question, even if several hear about it."""
+    now = timezone.now()
+    is_stuck = Q(status=Turn.Status.WORKING, started_at__lt=now - STUCK_AFTER)
+    claimed = Turn.objects.filter(Q(status=Turn.Status.WAITING) | is_stuck, pk=turn_id).update(
+        status=Turn.Status.WORKING, started_at=now, answer="", steps=[]
+    )
+    if not claimed:
+        return None
+    Proposal.objects.filter(turn_id=turn_id, status=Proposal.Status.OPEN).delete()
+    return Turn.objects.select_related("conversation__person__company").get(pk=turn_id)
+
+
+def answer(turn: Turn) -> None:
+    writer = Writer(turn)
+    try:
+        text = Answering(turn, writer).run()
+        status = Turn.Status.DONE if text else Turn.Status.FAILED
+    except Stopped:
+        status = Turn.Status.STOPPED
+    except NobodyAnswers:
+        status = Turn.Status.FAILED
+    except Exception:
+        writer.finish(Turn.Status.FAILED)
+        raise
+    writer.finish(status)
+
+
+class Writer:
+    """Saves the answer while it's growing, a few times a second. The page looks there."""
+
+    def __init__(self, turn: Turn) -> None:
+        self.turn = turn
+        self.saved_at = 0.0
+        self.has_begun = False
+
+    def write(self, text: str) -> None:
+        self.turn.answer = text
+        if not self.has_begun:
+            self.has_begun = True
+            waited = (timezone.now() - self.turn.created_at).total_seconds()
+            FIRST_WORD_SECONDS.labels(self.turn.model or "unknown").observe(waited)
+        if time.monotonic() - self.saved_at > SAVE_EVERY:
+            self.save()
+            let_go_of_the_database()
+
+    def save(self, **more: Any) -> None:
+        """Nobody changes the turn meanwhile, except someone who stops it."""
+        turn = self.turn
+        is_mine = Turn.objects.filter(pk=turn.pk, status=Turn.Status.WORKING).update(
+            answer=turn.answer,
+            steps=turn.steps,
+            model=turn.model,
+            tokens_in=turn.tokens_in,
+            tokens_out=turn.tokens_out,
+            **more,
+        )
+        self.saved_at = time.monotonic()
+        if not is_mine:
+            raise Stopped
+
+    def finish(self, status: Turn.Status) -> None:
+        turn = self.turn
+        now = timezone.now()
+        try:
+            self.save(status=status, finished_at=now, sources=turn.sources, links=turn.links)
+        except Stopped:
+            status = Turn.Status.STOPPED
+        model = turn.model or "none"
+        ANSWERS.labels(model, status.value).inc()
+        if status == Turn.Status.DONE:
+            ANSWER_SECONDS.labels(model).observe((now - turn.created_at).total_seconds())
+
+
+class Answering:
+    def __init__(self, turn: Turn, writer: Writer) -> None:
+        self.turn, self.writer = turn, writer
+        self.work = Work(access_for(turn.conversation.person))
+        self.tools = tools_for(self.work.access)
+        self.calls = 0
+
+    def run(self) -> str:
+        messages = [*what_was_said(self.turn), Question(self.turn.question)]
+        deadline = time.monotonic() + SECONDS
+        system = system_prompt(self.work)
+        text = ""
+        for left in reversed(range(MOST_ROUNDS)):
+            may_call = left > 0 and self.calls < MOST_CALLS
+            request = Request(system, messages, self.tools, may_call, deadline)
+            let_go_of_the_database()
+            reply, self.turn.model = ask(request, self.writer.write)
+            self.turn.tokens_in += reply.tokens_in
+            self.turn.tokens_out += reply.tokens_out
+            text = reply.text
+            if not reply.calls or not may_call:
+                break
+            # What it says before it has looked isn't the answer yet.
+            self.turn.answer = ""
+            messages += [reply, Results([(call, self.use(call)) for call in reply.calls])]
+        if not text and self.turn.proposals.exists():
+            # Some models think that the button says it all.
+            text = "It's ready. Press the button if that's what you want."
+        self.turn.answer = text
+        self.turn.sources = sources_of(text, self.work)
+        self.turn.links = {tag: path for tag, path in self.work.links.items() if tag in text}
+        return text
+
+    def use(self, call: Call) -> Outcome:
+        self.calls += 1
+        try:
+            tool, values = prepare(self.work.access, call.name, call.arguments)
+        except CannotUse as problem:
+            return Outcome(str(problem), is_error=True)
+        outcome = self.propose(tool, values) if tool.changes else use(self.work, tool, values)
+        self.turn.steps = [
+            *self.turn.steps,
+            {"says": tool.says(values), "ok": not outcome.is_error},
+        ]
+        self.writer.save()
+        return outcome
+
+    def propose(self, tool: Tool[Any], values: Any) -> Outcome:
+        """Checks whether it would work, and makes a button for it."""
+        assert tool.plan  # noqa: S101  (only tools that change something come here)
+        try:
+            rehearse(self.work, tool, values)
+            summary = tool.plan(self.work, values)
+        except DomainError as refusal:
+            return Outcome(str(refusal), is_error=True)
+        Proposal.objects.get_or_create(
+            company_id=self.turn.company_id,
+            turn=self.turn,
+            tool=tool.name,
+            arguments=values.model_dump(mode="json"),
+            defaults={"summary": summary},
+        )
+        name = self.work.access.person.full_name
+        return Outcome(f"Ready: {summary}. {name} sees a button for it. It isn't done yet.")
+
+
+def let_go_of_the_database() -> None:
+    """Models take seconds to answer. Until then, other threads can use this connection."""
+    if not connection.in_atomic_block:  # Tests run in one.
+        connection.close()
+
+
+def what_was_said(turn: Turn) -> list[Message]:
+    """The last few questions and answers, and what became of the buttons."""
+    earlier = turn.conversation.turns.filter(pk__lt=turn.pk, status=Turn.Status.DONE)
+    messages: list[Message] = []
+    news = ""
+    for before in reversed(earlier.prefetch_related("proposals").order_by("-pk")[:REMEMBERED]):
+        messages += [Question(news + before.question), Reply(before.answer)]
+        news = "".join(f"[{decision(proposal)}]\n" for proposal in before.proposals.all())
+    if news and messages:
+        # It belongs in front of the new question, which comes after these.
+        messages.append(Question(news.strip()))
+    return messages
+
+
+def decision(proposal: Proposal) -> str:
+    match proposal.status:
+        case Proposal.Status.DONE:
+            return f"They pressed the button. {proposal.result}"
+        case Proposal.Status.FAILED:
+            return f"They pressed the button, but it didn't work. {proposal.result}"
+        case Proposal.Status.REFUSED:
+            return f"They didn't want this: {proposal.summary}"
+    return f"They haven't pressed the button yet: {proposal.summary}"
+
+
+def sources_of(text: str, work: Work) -> list[dict[str, Any]]:
+    """The passages that the answer names. If it forgot to, all that it has read."""
+    named = {int(number) for number in re.findall(r"\[(\d{1,2})\]", text)}
+    numbered = list(enumerate(work.passages, start=1))
+    wanted = [(number, p) for number, p in numbered if number in named] or numbered
+    return [
+        {
+            "number": number,
+            "document_id": str(passage.document_id),
+            "title": passage.document.title,
+            "heading": passage.heading,
+            "page": passage.page,
+        }
+        for number, passage in wanted
+    ]

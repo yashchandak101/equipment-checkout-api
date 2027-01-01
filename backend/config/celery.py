@@ -11,6 +11,7 @@ from celery.signals import (
     setup_logging,
     task_postrun,
     task_prerun,
+    worker_init,
     worker_process_init,
     worker_process_shutdown,
     worker_ready,
@@ -63,6 +64,13 @@ def task_is_over(task: Any, state: str | None = None, **kwargs: Any) -> None:
 @worker_process_init.connect
 def trace_the_worker(**kwargs: Any) -> None:
     start_tracing("worker")
+
+
+@worker_init.connect
+def trace_a_worker_with_threads(sender: Any, **kwargs: Any) -> None:
+    """It never forks, so the signal above never comes."""
+    if sender.pool_cls.__module__.endswith(".thread"):
+        start_tracing("worker")
 
 
 @beat_init.connect

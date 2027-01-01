@@ -37,10 +37,8 @@ test("a manager adds a manual, and everyone finds what's in it", async ({ demo: 
   const row = page.getByRole("listitem").filter({ hasText: "Fog machine" });
   await expect(row).toContainText("Text, 1 KB");
 
-  // From anywhere, with the search that opens with Ctrl+K.
-  await page.keyboard.press("Control+k");
-  await page.getByRole("combobox").fill("which purple fluid");
-  await page.getByRole("option", { name: /^Look for "which purple fluid"/ }).click();
+  await page.getByRole("searchbox").fill("purple");
+  await page.getByRole("button", { name: "Find", exact: true }).click();
   await expect(page.getByRole("article").first()).toContainText("Fog machine, Fluid");
 
   await page.getByRole("button", { name: "Edit Fog machine" }).click();

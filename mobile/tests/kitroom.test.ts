@@ -20,6 +20,7 @@ const session: Session = {
     longest_loan_days: 30,
     monthly_report: false,
     predicts_late: false,
+    uses_assistant: false,
     demo_ends_at: null,
   },
 };

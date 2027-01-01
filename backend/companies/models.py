@@ -36,6 +36,11 @@ class Company(models.Model):
         db_default=False,
         help_text="Managers see who will probably bring something back late, and why.",
     )
+    uses_assistant = models.BooleanField(
+        default=False,
+        db_default=False,
+        help_text="People can ask questions, and a language model answers them.",
+    )
     # Only demo companies have this.
     erase_after = models.DateTimeField(null=True, blank=True, db_index=True, editable=False)
     created_at = models.DateTimeField(default=now, editable=False)

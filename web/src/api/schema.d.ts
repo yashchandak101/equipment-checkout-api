@@ -246,6 +246,143 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/assistant/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Who answers, and where questions are sent for that. */
+        get: operations["assistant_about"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assistant/conversations/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description What you have asked the assistant. It forgets that after 30 days. */
+        get: operations["assistant_conversations_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assistant/conversations/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description What you have asked the assistant. It forgets that after 30 days. */
+        get: operations["assistant_conversations_retrieve"];
+        put?: never;
+        post?: never;
+        /** @description What you have asked the assistant. It forgets that after 30 days. */
+        delete: operations["assistant_conversations_destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assistant/proposals/{id}/accept/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Does it. If it isn't possible any more, `status` is FAILED and `result` says why. */
+        post: operations["assistant_proposals_accept_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assistant/proposals/{id}/refuse/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Changes that the assistant has prepared. You decide. */
+        post: operations["assistant_proposals_refuse_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assistant/questions/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Asks a question. A worker answers it, so look at the turn again until it's done. */
+        post: operations["assistant_ask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assistant/turns/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description One question and its answer, as far as it's written. */
+        get: operations["assistant_turns_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assistant/turns/{id}/stop/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Stops writing the answer. */
+        post: operations["assistant_turns_stop_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/switch/": {
         parameters: {
             query?: never;
@@ -1891,6 +2028,14 @@ export interface components {
          * @enum {string}
          */
         AssetStatus: "AVAILABLE" | "CHECKED_OUT" | "MAINTENANCE";
+        Assistant: {
+            /** @description Where questions, and what was looked up for them, are sent. */
+            goes_to: string[];
+            /** @description It's not a real one. It only knows a few kinds of questions. */
+            is_practice: boolean;
+            /** @description Which language model answers. */
+            model: string;
+        };
         Balance: {
             account: components["schemas"]["Account"];
             /** @description More than zero is a debit, less is a credit. */
@@ -2036,6 +2181,16 @@ export interface components {
             predicts_late: boolean;
             readonly slug: string;
             timezone: string;
+            /** @description People can ask questions, and a language model answers them. */
+            uses_assistant: boolean;
+        };
+        Conversation: {
+            /** Format: uuid */
+            readonly id: string;
+            /** Format: date-time */
+            readonly last_at: string;
+            /** @description The start of the first question. */
+            title: string;
         };
         CurrentHolder: {
             checkout_id: number;
@@ -2642,6 +2797,19 @@ export interface components {
             previous: string | null;
             results: components["schemas"]["CheckOut"][];
         };
+        PaginatedConversationList: {
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?cursor=cD00ODY%3D"
+             */
+            next: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?cursor=cj0xJnA9NDg3
+             */
+            previous: string | null;
+            results: components["schemas"]["Conversation"][];
+        };
         PaginatedDocumentList: {
             /**
              * Format: uri
@@ -2855,6 +3023,8 @@ export interface components {
             /** @description Managers see who will probably bring something back late, and why. */
             predicts_late?: boolean;
             timezone?: string;
+            /** @description People can ask questions, and a language model answers them. */
+            uses_assistant?: boolean;
         };
         PatchedDocumentRequest: {
             title?: string;
@@ -3219,6 +3389,31 @@ export interface components {
             order_number: string;
             payment_number: string;
             signature: string;
+        };
+        Proposal: {
+            /** Format: uuid */
+            readonly id: string;
+            /** @description What happened, in words. */
+            readonly result: string;
+            readonly status: components["schemas"]["ProposalStatusEnum"];
+            /** @description What will happen, in words. */
+            readonly summary: string;
+        };
+        /**
+         * @description * `OPEN` - Waiting for an answer
+         *     * `DONE` - Done
+         *     * `REFUSED` - Not wanted
+         *     * `FAILED` - It wasn't possible any more
+         * @enum {string}
+         */
+        ProposalStatusEnum: "OPEN" | "DONE" | "REFUSED" | "FAILED";
+        QuestionInputRequest: {
+            /**
+             * Format: uuid
+             * @description Leave this out to start a new one.
+             */
+            conversation?: string | null;
+            question: string;
         };
         Quote: {
             cgst: number;
@@ -3654,6 +3849,18 @@ export interface components {
             full_name: string;
             password: string;
         };
+        Source: {
+            heading: string;
+            /** @description The answer says [1] and means this one. */
+            number: number;
+            page: number | null;
+            title: string;
+            /**
+             * Format: uri
+             * @description The manual. Works for an hour.
+             */
+            readonly url: string;
+        };
         Spot: {
             readonly asset_id: number;
             column: number;
@@ -3708,6 +3915,11 @@ export interface components {
             CHECKED_OUT: number;
             MAINTENANCE: number;
         };
+        Step: {
+            ok: boolean;
+            /** @description What it did, in words. */
+            says: string;
+        };
         SwitchInputRequest: {
             company: string;
         };
@@ -3747,6 +3959,33 @@ export interface components {
             /** @description The item it's on. */
             asset_tag: string;
         };
+        Turn: {
+            readonly answer: string;
+            /** Format: uuid */
+            conversation: string;
+            /** Format: date-time */
+            readonly created_at: string;
+            /** Format: uuid */
+            readonly id: string;
+            /** @description Tags of items in the answer, and their pages. */
+            links: {
+                [key: string]: string;
+            };
+            proposals: components["schemas"]["Proposal"][];
+            readonly question: string;
+            readonly sources: components["schemas"]["Source"][];
+            readonly status: components["schemas"]["TurnStatusEnum"];
+            steps: components["schemas"]["Step"][];
+        };
+        /**
+         * @description * `WAITING` - Nobody has started yet
+         *     * `WORKING` - Being answered
+         *     * `DONE` - Answered
+         *     * `STOPPED` - Stopped by the person who asked
+         *     * `FAILED` - There's no answer
+         * @enum {string}
+         */
+        TurnStatusEnum: "WAITING" | "WORKING" | "DONE" | "STOPPED" | "FAILED";
         UnusedItem: {
             asset_tag: string;
             category: string;
@@ -3817,6 +4056,15 @@ export interface components {
             event_types?: components["schemas"]["EventType"][];
             is_active?: boolean;
             url: string;
+        };
+        WholeConversation: {
+            /** Format: uuid */
+            readonly id: string;
+            /** Format: date-time */
+            readonly last_at: string;
+            /** @description The start of the first question. */
+            title: string;
+            turns: components["schemas"]["Turn"][];
         };
         Workbook: {
             /** Format: date-time */
@@ -4392,6 +4640,250 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    assistant_about: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Assistant"];
+                };
+            };
+        };
+    };
+    assistant_conversations_list: {
+        parameters: {
+            query?: {
+                /** @description The pagination cursor value. */
+                cursor?: string;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+                /** @description A search term. */
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedConversationList"];
+                };
+            };
+        };
+    };
+    assistant_conversations_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A UUID string identifying this conversation. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WholeConversation"];
+                };
+            };
+        };
+    };
+    assistant_conversations_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A UUID string identifying this conversation. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    assistant_proposals_accept_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A UUID string identifying this proposal. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Proposal"];
+                };
+            };
+            /** @description A rule refused this. `code` says which one. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    assistant_proposals_refuse_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A UUID string identifying this proposal. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Proposal"];
+                };
+            };
+            /** @description A rule refused this. `code` says which one. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    assistant_ask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuestionInputRequest"];
+            };
+        };
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Turn"];
+                };
+            };
+            /** @description A rule refused this. `code` says which one. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A rule refused this. `code` says which one. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A rule refused this. `code` says which one. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    assistant_turns_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A UUID string identifying this turn. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Turn"];
+                };
+            };
+        };
+    };
+    assistant_turns_stop_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A UUID string identifying this turn. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Turn"];
                 };
             };
         };

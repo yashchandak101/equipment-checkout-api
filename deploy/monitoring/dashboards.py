@@ -1,4 +1,4 @@
-"""Writes grafana/dashboards/*.json. Four pages, from "is everything fine?" to "what exactly?"
+"""Writes grafana/dashboards/*.json. Five pages, from "is everything fine?" to "what exactly?"
 
     python deploy/monitoring/dashboards.py
 
@@ -496,6 +496,69 @@ def background() -> list[Json]:
     ]
 
 
+def assistant() -> list[Json]:
+    answers = "assistant_answers_total"
+    finished = f'sum(increase({answers}{{status!="STOPPED"}}[1h]))'
+    return [
+        number("Questions in the last hour", f"round(sum(increase({answers}[1h])))"),
+        number(
+            "Without an answer",
+            f'sum(increase({answers}{{status="FAILED"}}[1h])) / ({finished} > 0) or vector(0)',
+            unit="percentunit",
+            steps=[(None, "text"), (0.05, WARNING), (0.2, WRONG)],
+        ),
+        number(
+            "Until the first word",
+            "histogram_quantile(0.5, sum by (le) (rate(assistant_first_word_seconds_bucket[1h])))",
+            unit="s",
+            about="For half of the questions, in the last hour.",
+        ),
+        number(
+            "Until the whole answer",
+            "histogram_quantile(0.5, sum by (le) (rate(assistant_answer_seconds_bucket[1h])))",
+            unit="s",
+        ),
+        lines(
+            "What the models read and write",
+            [
+                (
+                    name,
+                    color,
+                    f'sum(rate(assistant_tokens_total{{kind="{name}"}}[5m])) * 60 or vector(0)',
+                )
+                for name, color in (("read", BLUE), ("wrote", ORANGE))
+            ],
+            unit="none",
+            about="In tokens a minute. This is what costs money.",
+        ),
+        ranking(
+            "Tools that they use",
+            "round(sum by (tool) (increase(assistant_tools_total[1h])))",
+            "tool",
+            unit="none",
+            about="In the last hour.",
+        ),
+        ranking(
+            "What people do with the buttons",
+            "round(sum by (decision) (increase(assistant_proposals_total[1h])))",
+            "decision",
+            unit="none",
+            about="In the last hour. If many are refused, the assistant misunderstands people.",
+        ),
+        lines(
+            "Questions that wait for a worker",
+            [
+                (
+                    "waiting",
+                    BLUE,
+                    'sum(rabbitmq_detailed_queue_messages_ready{queue="assistant"}) or vector(0)',
+                )
+            ],
+            unit="none",
+        ),
+    ]
+
+
 def dashboard(uid: str, title: str, about: str, panels: list[Json]) -> Json:
     rows: list[list[Json]] = [[]]
     for panel in panels:
@@ -540,6 +603,7 @@ ALL = [
     dashboard("api", "2. The API", "What people notice", the_api()),
     dashboard("tracking", "3. Tracking", "From a tracker to the map", tracking()),
     dashboard("background", "4. In the background", "Jobs, queues and webhooks", background()),
+    dashboard("assistant", "5. The assistant", "Questions, and what answers cost", assistant()),
 ]
 
 

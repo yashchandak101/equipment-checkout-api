@@ -95,6 +95,8 @@ the tracker keeps it and sends it again, for up to seven days.
 | `redis` | Everything | Screens stop updating by themselves, and rate limits don't count |
 | `queue` | Everything | Jobs start with the schedule, up to a minute later |
 | `search` | Everything | PostgreSQL searches. It doesn't forgive typing mistakes |
+| `embeddings` | Everything | Manuals are found by their words, and not by what they mean |
+| `anthropic`, `openai-compatible` | Everything else | The other one answers, if there are two. If not, the assistant says that it can't |
 
 **What helps:** repair it, but nobody has to get up for it. After ten seconds of silence, each
 server stops asking and only tries again now and then. So this doesn't slow anyone down.

@@ -1,5 +1,6 @@
 """Settings come from environment variables. `.env.example` lists all of them."""
 
+import json
 import os
 from datetime import timedelta
 from pathlib import Path
@@ -56,6 +57,7 @@ INSTALLED_APPS = [
     "reports",
     "predictions",
     "documents",
+    "assistant",
 ]
 
 MIDDLEWARE = [
@@ -194,6 +196,8 @@ CELERY_TASK_ROUTES = {
     "reports.*": {"queue": "slow"},
     "predictions.*": {"queue": "slow"},
     "documents.*": {"queue": "slow"},
+    # Answers mostly wait for a language model, and nothing else should have to wait for that.
+    "assistant.*": {"queue": "assistant"},
     "money.tasks.check_payouts": {"queue": "slow"},
     "tracking.tasks.prepare_history": {"queue": "slow"},
 }
@@ -260,6 +264,14 @@ CELERY_BEAT_SCHEDULE = {
         "task": "money.tasks.check_payouts",
         "schedule": crontab(hour=4, minute=10),
     },
+    "look-after-questions": {
+        "task": "assistant.tasks.look_after_turns",
+        "schedule": timedelta(minutes=1),
+    },
+    "forget-old-conversations": {
+        "task": "assistant.tasks.forget_old_conversations",
+        "schedule": timedelta(hours=1),
+    },
     "look-after-documents": {
         "task": "documents.tasks.look_after_documents",
         "schedule": timedelta(minutes=1),
@@ -305,6 +317,18 @@ SEARCH_URL = os.environ.get("SEARCH_URL", "").rstrip("/")
 EMBEDDINGS_URL = os.environ.get("EMBEDDINGS_URL", "").rstrip("/")
 EMBEDDINGS_MODEL = os.environ.get("EMBEDDINGS_MODEL", "embeddinggemma")
 EMBEDDINGS_KEY = os.environ.get("EMBEDDINGS_KEY", "")
+# The assistant asks Claude first, if there's a key, and then any server that speaks OpenAI's
+# language, such as http://ollama:11434/v1. With neither, a practice model answers a few kinds of
+# questions. The options go into every request, such as {"reasoning_effort": "none"}.
+ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
+ANTHROPIC_MODEL = os.environ.get("ANTHROPIC_MODEL", "claude-haiku-5-5")
+ANTHROPIC_OPTIONS = json.loads(os.environ.get("ANTHROPIC_OPTIONS") or "{}")
+LLM_URL = os.environ.get("LLM_URL", "").rstrip("/")
+LLM_MODEL = os.environ.get("LLM_MODEL", "")
+LLM_KEY = os.environ.get("LLM_KEY", "")
+LLM_OPTIONS = json.loads(os.environ.get("LLM_OPTIONS") or "{}")
+# What all questions of one company may use in a month, as the models count it.
+ASSISTANT_TOKENS_PER_MONTH = int(os.environ.get("ASSISTANT_TOKENS_PER_MONTH", "2000000"))
 SEARCH_INDEX = os.environ.get("SEARCH_INDEX", "kitroom")
 
 # --- Tracking -------------------------------------------------------------------
@@ -405,6 +429,7 @@ REST_FRAMEWORK = {
         "shop": "600/minute",
         "rent": f"{os.environ.get('RENTALS_PER_HOUR', '20')}/hour",
         "demo": f"{os.environ.get('DEMOS_PER_HOUR', '5')}/hour",
+        "ask": f"{os.environ.get('QUESTIONS_PER_HOUR', '60')}/hour",
     },
 }
 
