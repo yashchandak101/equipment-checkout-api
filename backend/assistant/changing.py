@@ -14,8 +14,9 @@ from .tools import FACTS, End, Input, Start, Tool, Work, register
 
 class CheckOutItem(HasTag):
     until: End = Field(
-        description="When it has to be back. Copy the day that they said:"
-        ' "friday", "tomorrow 14:00" or "2027-01-31 14:00". Without a time, it\'s 18:00.'
+        description='When it has to be back. Copy the day in their words, such as "friday" or'
+        ' "tomorrow 14:00". Only if they gave a date, write "2027-01-31". Without a time, it\'s'
+        " 18:00."
     )
     person: str = PERSON
 
@@ -100,8 +101,9 @@ def return_item(work: Work, wanted: ReturnItem) -> str:
 
 class BookItem(HasTag):
     start: Start = Field(
-        description="When it starts. Copy the day that they said:"
-        ' "friday", "tomorrow 14:00" or "2027-01-31 14:00". Without a time, it\'s 9:00.'
+        description='When it starts. Copy the day in their words, such as "friday" or'
+        ' "tomorrow 14:00". Only if they gave a date, write "2027-01-31". Without a time, it\'s'
+        " 9:00."
     )
     end: End = Field(
         description="When it ends, in the same way. Without a time, it's 18:00. For one day, it's"

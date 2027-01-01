@@ -27,9 +27,9 @@ def evaluate(**options):
 def test_it_measures_each_group_and_leaves_nothing_behind():
     said = evaluate(only="managers")
 
-    assert "practice, 8 questions" in said
+    assert "practice, 11 questions" in said
     assert "What's late?" in said
-    assert re.search(r"managers +\d of 4 +\d of 4", said)
+    assert re.search(r"managers +\d of 8 +\d of 3", said)
     with for_all_companies():
         assert not Company.objects.filter(slug="evaluation").exists()
 

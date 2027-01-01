@@ -3,7 +3,6 @@
 import json
 import re
 from datetime import date, timedelta
-from zoneinfo import ZoneInfo
 
 import pytest
 from django.utils import timezone
@@ -461,6 +460,20 @@ class TestWithAModel:
         heard = asked[-1]["body"]["messages"][-1]["content"]
         assert heard.endswith("If none of them has the answer, say so.")
 
+    def test_it_cannot_name_a_passage_that_it_has_not_read(self, local):
+        """ "I searched the manuals. [1]" And it hadn't. It's sent back, but only once."""
+        invented = says("It may be 10 meters per second. [1]")
+        with model_server(invented, calls("search_manuals", question="wind"), says("10.")) as (
+            url,
+            asked,
+        ):
+            local(url)
+            assert ask(make_member(), "How strong may the wind be?")["answer"] == "10."
+        assert asked[1]["body"]["messages"][-1]["content"].startswith("[You haven't read any")
+        with model_server(invented, invented) as (url, _):
+            local(url)
+            assert ask(make_member(), "Really?")["answer"].startswith("It may be 10 meters")
+
     def test_the_next_one_takes_over_when_the_first_is_away(self, local, settings, monkeypatch):
         with (
             model_server(529, claude({"type": "text", "text": "Hi"})) as (claudes, first),
@@ -495,11 +508,7 @@ class TestWithAModel:
             press(person, turn)
             ask(person, "Thanks!", turn["conversation"])
         first, second, third = (m["content"] for m in asked[-1]["body"]["messages"][1:])
-        # With the date of tomorrow, because models are bad at calendars.
-        tomorrow = f"{in_days(1).astimezone(ZoneInfo('Asia/Kolkata')):%a %Y-%m-%d}"
-        time, question = first.split("\n")
-        assert re.fullmatch(rf"\[\w{{3}} .*\d\d:\d\d\. Next days: {tomorrow}, .*\]", time)
-        assert question == "Take the FX3 until tomorrow"
+        assert re.fullmatch(r"\[\w{3} .*\d\d:\d\d\]\nTake the FX3 until tomorrow", first)
         assert second == "It's ready."
         assert third.startswith("[They pressed the button. Checked out Sony FX3 (CAM-001)")
         assert third.endswith("]\nThanks!")

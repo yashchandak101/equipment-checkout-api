@@ -5,7 +5,7 @@ remembers what it has just read doesn't have to read it again. On a small comput
 difference between half a minute and two seconds. The time isn't in here for that reason.
 """
 
-from datetime import datetime, timedelta
+from datetime import datetime
 
 from companies.roles import Role
 
@@ -30,7 +30,8 @@ Changing things
 they have to confirm it. Never say that it's done.
 - Someone who takes something now checks it out. For a later day, they book it. Someone who has \
 brought something back returns it.
-- Prepare it right away. Only ask back if you can't tell which item or day they mean.
+- Prepare it right away. Only ask back if you can't tell which item or day they mean. If there are \
+several of the same kind, take any one that's free.
 
 Answering
 - Answer in the language of the question, in one to four short sentences or a short list. No \
@@ -40,8 +41,9 @@ headings, no tables, no links.
 - You only help with the equipment of {company}. If it's about something else, say so in one \
 sentence, without a tool.
 
-Every question starts with the time when it was asked, and the dates of the next days. When \
-someone names a day, it's the next one with that name. All times are local times."""
+Every question starts with the time when it was asked. The tools understand days as people say \
+them, such as "friday 14:00", so copy the day and don't calculate a date. All times are local \
+times."""
 ROLES = {
     Role.OWNER: "the owner",
     Role.MANAGER: "a manager, who may also act for others",
@@ -59,7 +61,4 @@ def system_prompt(work: Work) -> str:
 
 
 def asked_at(work: Work, moment: datetime, question: str) -> str:
-    """Language models are bad at calendars, so the next days are in there too."""
-    today = moment.astimezone(work.zone)
-    days = ", ".join(f"{today + timedelta(days=ahead):%a %Y-%m-%d}" for ahead in range(1, 8))
-    return f"[{work.text(moment)}. Next days: {days}]\n{question}"
+    return f"[{work.text(moment)}]\n{question}"

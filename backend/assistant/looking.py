@@ -11,7 +11,7 @@ from pydantic import Field
 from companies.roles import Can
 from core.access import visible_to
 from core.exceptions import NotFound
-from core.models import Asset, CheckOut, Employee, Reservation
+from core.models import Asset, Category, CheckOut, Employee, Reservation
 from documents.models import Document
 from documents.search import find_passages
 from predictions.services import late_warnings
@@ -148,6 +148,10 @@ def find_items(work: Work, wanted: FindItems) -> dict[str, Any]:
         items = find_rows(company_id, wanted.words, Kind.ITEM, limit=50)
     else:
         items = list(Asset.objects.filter(company_id=company_id)[:200])
+    if not items:
+        # Someone who asks for "caméras" in French finds them under "Cameras".
+        names = Category.objects.filter(company_id=company_id).values_list("name", flat=True)
+        return {"items": [], "found": 0, "categories_that_exist": list(names)}
     if not wanted.only_free:
         return {"items": describe(work, items[:MOST_ITEMS]), "found": len(items)}
     free = [item for item in items if item.status == Asset.Status.AVAILABLE]
@@ -258,8 +262,8 @@ def list_bookings(work: Work, wanted: ListBookings) -> dict[str, Any]:
 class FindFreeItems(Input):
     words: str = WORDS
     start: Start = Field(
-        description="Copy the day that they said:"
-        ' "friday", "tomorrow 14:00" or "2027-01-31 14:00". Without a time, it\'s 9:00.'
+        description='Copy the day in their words, such as "friday" or "tomorrow 14:00". Only if'
+        ' they gave a date, write "2027-01-31". Without a time, it\'s 9:00.'
     )
     end: End = Field(description="In the same way. Without a time, it's 18:00.")
 

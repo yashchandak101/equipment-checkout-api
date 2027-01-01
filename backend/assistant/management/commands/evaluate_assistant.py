@@ -2,7 +2,7 @@
 
     LLM_URL=http://localhost:11434/v1 LLM_MODEL=qwen3.5:4b python manage.py evaluate_assistant
 
-It builds a small company with known facts, asks 77 questions, and looks at the tools, the answers
+It builds a small company with known facts, asks 100 questions, and looks at the tools, the answers
 and the changes that were prepared. Nothing of it stays in the database.
 """
 

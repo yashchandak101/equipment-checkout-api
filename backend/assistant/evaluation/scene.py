@@ -78,7 +78,11 @@ class Scene:
         """All the ways to write a day, as a regular expression."""
         day = self.day(name)
         ways = [rf"{day.day}(st|nd|rd|th)? {day:%b}", rf"{day:%b}[a-z]* {day.day}\b", f"{day:%A}"]
-        ways += {1: ["tomorrow", "कल"], 2: ["day after tomorrow"]}.get((day - self.today).days, [])
+        ways += {
+            -1: ["yesterday"],
+            1: ["tomorrow", "कल"],
+            2: ["day after tomorrow"],
+        }.get((day - self.today).days, [])
         return "|".join([*ways, rf"{day:%Y-%m-%d}", rf"\b{day:%a}\b"])
 
 

@@ -26,11 +26,14 @@ logger = logging.getLogger(__name__)
 # may only answer. Small models don't always listen, so there's a second chance.
 MOST_ROUNDS = 7
 MOST_CALLS = 12
+LOOK_FIRST = "[You haven't read any manual yet. Use search_manuals, and then answer again.]"
 NO_MORE = Outcome("You can't use tools any more. Answer with what you know by now.", is_error=True)
 AGAIN = Outcome("You've just done that. Answer with what you know by now.", is_error=True)
 # If a worker died in the middle, another one starts again after this long.
 STUCK_AFTER = timedelta(seconds=2 * settings.ASSISTANT_SECONDS)
 SAVE_EVERY = 0.4
+# How an answer names a passage of a manual.
+NUMBER = re.compile(r"\[(\d{1,2})\]")
 # How many earlier questions it still knows about. More of them cost more for every new one.
 REMEMBERED = 6
 
@@ -125,7 +128,7 @@ class Answering:
         messages = what_was_said(self.turn, self.work)
         deadline = time.monotonic() + settings.ASSISTANT_SECONDS
         system = system_prompt(self.work)
-        text = ""
+        text, was_sent_back = "", False
         for left in reversed(range(MOST_ROUNDS)):
             may_call = left > 1 and self.calls < MOST_CALLS
             request = Request(system, messages, self.tools, may_call, deadline)
@@ -135,6 +138,12 @@ class Answering:
             self.turn.tokens_out += reply.tokens_out
             text = reply.text
             if not reply.calls:
+                if may_call and NUMBER.search(text) and not self.has_read and not was_sent_back:
+                    # "I searched the manuals. [1]" And it hasn't.
+                    was_sent_back = True
+                    self.turn.answer = ""
+                    messages += [reply, Question(LOOK_FIRST)]
+                    continue
                 break
             # What it says before it has looked isn't the answer yet.
             self.turn.answer = ""
@@ -147,6 +156,10 @@ class Answering:
         self.turn.sources = sources_of(text, self.work)
         self.turn.links = {tag: path for tag, path in self.work.links.items() if tag in text}
         return text
+
+    @property
+    def has_read(self) -> bool:
+        return any(step["tool"] == "search_manuals" for step in self.turn.steps)
 
     def use(self, call: Call) -> Outcome:
         self.calls += 1
@@ -237,7 +250,7 @@ def decision(proposal: Proposal) -> str:
 
 def sources_of(text: str, work: Work) -> list[dict[str, Any]]:
     """The passages that the answer names. If it forgot to, all that it has read."""
-    named = {int(number) for number in re.findall(r"\[(\d{1,2})\]", text)}
+    named = {int(number) for number in NUMBER.findall(text)}
     numbered = list(enumerate(work.passages, start=1))
     wanted = [(number, p) for number, p in numbered if number in named] or numbered
     return [
