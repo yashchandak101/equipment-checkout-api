@@ -36,6 +36,9 @@ settings:
   # keys go into the secret: ANTHROPIC_API_KEY, LLM_KEY and EMBEDDINGS_KEY.
   LLM_URL: ""
   LLM_MODEL: ""
+  LLM_OPTIONS: ""
+  # How long an answer may take. A model without a graphics card needs more.
+  ASSISTANT_SECONDS: "120"
   EMBEDDINGS_URL: ""
   EMBEDDINGS_MODEL: embeddinggemma
   DEMO_COMPANIES: "0"

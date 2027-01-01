@@ -16,7 +16,8 @@ kitroom:
       user: you
       password: "{{ lookup('env', 'SMTP_PASSWORD') }}"
 
-    # Who answers when people ask the assistant. Without this, it's a practice model.
+    # Who answers when people ask the assistant. Without this, it's a practice model. There are
+    # other ways in docs/operations/deploy.md.
     # kitroom_ai:
     #   anthropic_key: "{{ lookup('env', 'ANTHROPIC_API_KEY') }}"
 
