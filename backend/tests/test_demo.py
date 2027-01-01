@@ -1,8 +1,12 @@
+from datetime import timedelta
+from threading import Thread
+
 import pytest
 from django.contrib.auth.models import User
 from django.db import IntegrityError, connection, transaction
 from django.utils import timezone
 
+from common import clock
 from common.ids import uuid7_at
 from companies.demo import create_demo_company
 from companies.erase import erase_company
@@ -10,6 +14,9 @@ from companies.models import Company, CompanyOwned
 from companies.tasks import erase_old_demos
 from core.models import Asset, CheckOut, Employee
 from events.models import Event
+from money.books import balances
+from money.models import Invoice, Mismatch, Refund
+from money.tasks import check_payouts
 
 from .factories import (
     api,
@@ -95,6 +102,33 @@ def test_demo_data_follows_the_rules():
         assert still_out == (1 if asset.status == Asset.Status.CHECKED_OUT else 0)
     ids = list(Event.objects.filter(company=company).order_by("id").values_list("id", "created_at"))
     assert [created for _, created in ids] == sorted(created for _, created in ids)
+
+
+def test_the_rentals_of_a_demo_are_as_old_as_they_look():
+    """Nobody can change the books afterwards, so every date was right from the start."""
+    company = create_demo_company().company
+    invoices = Invoice.objects.filter(company=company).order_by("number")
+    days = list(invoices.values_list("created_at", flat=True))
+    assert days == sorted(days)
+    assert days[0] < in_days(-80)
+    # Everything that they paid has arrived at the bank, and the bank sees it the same way.
+    assert balances(company.pk)["provider"] == 0
+    check_payouts()
+    assert not Mismatch.objects.filter(company=company).exists()
+    assert set(Refund.objects.values_list("status", flat=True)) == {"DONE"}
+
+
+def test_only_the_demo_thinks_that_it_is_another_day():
+    elsewhere = []
+    with clock.pretending(in_days(-20)):
+        assert in_days(-20) - clock.now() < timedelta(seconds=1)
+        old = clock.new_id()
+        someone_else = Thread(target=lambda: elsewhere.append(clock.now()))
+        someone_else.start()
+        someone_else.join()
+    assert in_days(0) - elsewhere[0] < timedelta(seconds=1)
+    assert in_days(0) - clock.now() < timedelta(seconds=1)
+    assert old < uuid7_at(in_days(-19))
 
 
 def test_ids_from_the_past_sort_before_new_ones():

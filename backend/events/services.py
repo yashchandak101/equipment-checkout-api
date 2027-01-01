@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Any
 
 from django.db import connection, transaction
 
+from common import clock
 from common.queue import wake
 from common.request_context import current_request_id
 from live.announce import announce
@@ -27,6 +28,8 @@ def new_event(
     asset_id: int | None = None,
 ) -> Event:
     return Event(
+        id=clock.new_id(),
+        created_at=clock.now(),
         company_id=company_id,
         type=event_type,
         asset_id=asset_id,

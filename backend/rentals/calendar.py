@@ -3,8 +3,7 @@
 from collections.abc import Iterable, Sequence
 from datetime import date, timedelta
 
-from django.utils import timezone
-
+from common import clock
 from core.models import Asset, CheckOut, Reservation
 
 from .allocation import Busy, Period
@@ -24,7 +23,7 @@ def items_of(product_ids: Iterable[int]) -> dict[int, list[int]]:
 
 def busy_times(items: Sequence[int], *, except_for: Rental | None = None) -> list[Busy]:
     """Everything from now on that keeps these items busy."""
-    now = timezone.now()
+    now = clock.now()
     bookings = Reservation.objects.active().filter(asset__in=items, ends_at__gt=now)
     if except_for:
         bookings = bookings.exclude(rental=except_for)

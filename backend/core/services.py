@@ -23,6 +23,7 @@ from django.dispatch import Signal
 from django.utils import timezone
 from psycopg.errors import ExclusionViolation
 
+from common import clock
 from companies.models import Company
 from events.models import Event
 from events.services import new_event, record
@@ -140,7 +141,7 @@ def lock_employee(company_id: int, employee_code: str) -> Employee:
 
 def real_time(happened_at: datetime | None) -> datetime:
     """When something happened. A phone that was offline tells us afterwards."""
-    now = timezone.now()
+    now = clock.now()
     if happened_at is None or happened_at >= now - CLOCKS_DIFFER_BY:
         return now
     if happened_at < now - OFFLINE_FOR:

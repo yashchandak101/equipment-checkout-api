@@ -17,8 +17,8 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from django.db import IntegrityError, transaction
-from django.utils import timezone
 
+from common import clock
 from core.models import Asset, CheckOut, Employee, Reservation
 from core.services import checkout_event
 from events.models import Event
@@ -102,14 +102,14 @@ def gst_for(shop: Shop, amount: int, customer_state: str) -> Gst:
 
 
 def today_at(shop: Shop) -> date:
-    return timezone.localdate(timezone=ZoneInfo(shop.company.timezone))
+    return clock.now().astimezone(ZoneInfo(shop.company.timezone)).date()
 
 
 def check_days(shop: Shop, first: date, last: date) -> None:
     today = today_at(shop)
     if last < first:
         raise exceptions.InvalidDays("The last day can't be before the first one.")
-    if first < today or timezone.now() >= shop.hours_from(first, first)[1]:
+    if first < today or clock.now() >= shop.hours_from(first, first)[1]:
         raise exceptions.InvalidDays("The first day is over already. Pick a later one.")
     if (last - first).days >= shop.company.longest_loan_days:
         raise exceptions.InvalidDays(
@@ -167,7 +167,8 @@ def hold(
         igst=price.gst.igst,
         deposit=price.deposit,
         request_key=request_key,
-        held_until=timezone.now() + HOLD_FOR,
+        held_until=clock.now() + HOLD_FOR,
+        created_at=clock.now(),
     )
     RentalLine.objects.bulk_create(
         RentalLine(
@@ -339,10 +340,10 @@ def pay_back(payment: Payment, amount: int, reason: Refund.Reason, account: Acco
 def give_up_waiting(rental_id: int) -> bool:
     """Nobody paid, so others can have the items."""
     rental = lock(rental_id)
-    if rental.status != Status.HELD or rental.held_until > timezone.now():
+    if rental.status != Status.HELD or rental.held_until > clock.now():
         return False
     rental.status = Status.EXPIRED
-    rental.ended_at = timezone.now()
+    rental.ended_at = clock.now()
     rental.save(update_fields=["status", "ended_at"])
     release_items(rental, Reservation.Status.EXPIRED)
     return True
@@ -358,7 +359,7 @@ def release_items(rental: Rental, status: Reservation.Status) -> None:
 def cancellation_fee(rental: Rental, shop: Shop) -> int:
     """Nothing if it's early enough, then the price of one day. And all of the rent for someone
     who never came: nobody else could have those items."""
-    now = timezone.now()
+    now = clock.now()
     free_until = rental.starts_at - timedelta(hours=shop.free_cancellation_hours)
     if rental.status != Status.CONFIRMED or now <= free_until:
         return 0
@@ -397,7 +398,7 @@ def cancel(rental_id: int, *, actor: Employee | None = None) -> Rental:
         pay_back(rental.paid_with(), back, Refund.Reason.CANCELLED, Account.ADVANCES)
         transaction.on_commit(lambda: mail.cancelled(rental, back))
     rental.status = Status.CANCELLED
-    rental.ended_at = timezone.now()
+    rental.ended_at = clock.now()
     rental.save(update_fields=["status", "ended_at"])
     release_items(rental, Reservation.Status.CANCELLED)
     record([rental_event(Event.Type.RENTAL_CANCELLED, rental, actor)])
@@ -408,16 +409,11 @@ def cancel(rental_id: int, *, actor: Employee | None = None) -> Rental:
 
 
 @transaction.atomic
-def hand_over(
-    rental_id: int, tags: Sequence[str], *, actor: Employee, at: datetime | None = None
-) -> Rental:
+def hand_over(rental_id: int, tags: Sequence[str], *, actor: Employee) -> Rental:
     """The customer takes the items along. These are the ones that were really handed over,
-    which don't have to be the ones that were booked, as long as they're the same.
-
-    `at` is for demo companies, where some rentals are older than the company.
-    """
+    which don't have to be the ones that were booked, as long as they're the same."""
     rental = lock(rental_id)
-    now = at or timezone.now()
+    now = clock.now()
     if rental.status != Status.CONFIRMED:
         raise exceptions.WrongStatus(f"This rental is {rental.get_status_display().lower()}.")
     if now >= rental.ends_at:
@@ -567,7 +563,7 @@ def item_came_back(checkout: CheckOut) -> None:
     if rental.checkouts.filter(returned_at=None).exists():
         return
     rental.status = Status.BACK
-    rental.returned_at = timezone.now()
+    rental.returned_at = clock.now()
     rental.late_fee = late_fee_for(rental)
     rental.save(update_fields=["status", "returned_at", "late_fee"])
     record([rental_event(Event.Type.RENTAL_RETURNED, rental, None)])
@@ -600,7 +596,7 @@ def close(rental_id: int, *, damage_fee: int, actor: Employee) -> Rental:
     rental.damage_fee = damage_fee
     rental.fee_gst = gst.total
     rental.status = Status.CLOSED
-    rental.ended_at = timezone.now()
+    rental.ended_at = clock.now()
     rental.save(update_fields=["status", "damage_fee", "fee_gst", "ended_at"])
 
     from_deposit = min(rental.fees, rental.deposit)

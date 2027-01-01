@@ -14,8 +14,8 @@ from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
 from django.conf import settings
-from django.utils import timezone
 
+from common import clock
 from money.models import Payment, PracticeOrder, PracticeRefund, Refund
 
 from .base import InvalidSignature, Paid, ProviderError, ReportedPayout, ReportLine
@@ -74,6 +74,7 @@ class PracticeBank:
                 "order": order,
                 "refund_number": f"rfnd_{uuid.uuid4().hex[:14]}",
                 "amount": refund.amount,
+                "created_at": clock.now(),
             },
         )[0].refund_number
 
@@ -100,7 +101,7 @@ def pay(order: PracticeOrder) -> dict[str, str]:
     if order.status != PracticeOrder.Status.PAID:
         order.status = PracticeOrder.Status.PAID
         order.payment_number = f"pay_{uuid.uuid4().hex[:14]}"
-        order.paid_at = timezone.now()
+        order.paid_at = clock.now()
         order.save(update_fields=["status", "payment_number", "paid_at"])
     return {
         "payment_number": order.payment_number,

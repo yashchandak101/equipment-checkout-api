@@ -3,6 +3,8 @@ from typing import Any
 
 from django.db.models import F
 
+from common import clock
+
 from .models import Invoice, InvoiceCounter
 
 
@@ -28,4 +30,5 @@ def issue(company_id: int, rental_id: int, day: date, content: dict[str, Any]) -
         year=year,
         number=counter.get().last,
         content=content,
+        created_at=clock.now(),
     )

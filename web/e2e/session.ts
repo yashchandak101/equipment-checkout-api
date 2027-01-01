@@ -4,7 +4,8 @@ import { type Browser, test as base, expect, type Page } from "@playwright/test"
 async function openDemo(page: Page): Promise<void> {
   await page.goto("/");
   await page.getByRole("button", { name: "Open a demo company" }).click();
-  await expect(page).toHaveURL(/\/board$/);
+  // It gets three months of history first, and the computers of CI are busy.
+  await expect(page).toHaveURL(/\/board$/, { timeout: 15_000 });
 }
 
 export const test = base.extend<{ demo: Page }>({

@@ -11,8 +11,8 @@ from uuid import UUID
 
 from django.db import transaction
 from django.db.models import F
-from django.utils import timezone
 
+from common import clock
 from common.queue import wake
 from companies.models import Company
 
@@ -45,6 +45,7 @@ def start_payment(
         provider=provider,
         order_number=number,
         amount=amount,
+        created_at=clock.now(),
     )
 
 
@@ -66,7 +67,7 @@ def mark_paid(payment: Payment, payment_number: str) -> bool:
         raise RuntimeError("A payment and what it pays for change together.")
     waiting = Payment.objects.filter(pk=payment.pk).exclude(status=Payment.Status.PAID)
     changed = waiting.update(
-        status=Payment.Status.PAID, payment_number=payment_number, paid_at=timezone.now()
+        status=Payment.Status.PAID, payment_number=payment_number, paid_at=clock.now()
     )
     payment.refresh_from_db()
     return bool(changed)
@@ -79,7 +80,12 @@ def refund(payment: Payment, amount: int, reason: Refund.Reason) -> Refund:
     """
     Payment.objects.filter(pk=payment.pk).update(refunded=F("refunded") + amount)
     promised = Refund.objects.create(
-        company_id=payment.company_id, payment=payment, amount=amount, reason=reason
+        company_id=payment.company_id,
+        payment=payment,
+        amount=amount,
+        reason=reason,
+        created_at=clock.now(),
+        next_attempt_at=clock.now(),
     )
     transaction.on_commit(lambda: wake("money.tasks.send_refund", str(promised.pk)))
     return promised
@@ -87,7 +93,7 @@ def refund(payment: Payment, amount: int, reason: Refund.Reason) -> Refund:
 
 def claim(refund_id: UUID) -> Refund | None:
     """Takes a refund for a few minutes. If this worker dies, another one gets it."""
-    now = timezone.now()
+    now = clock.now()
     mine = Refund.objects.filter(
         pk=refund_id, status=Refund.Status.PENDING, next_attempt_at__lte=now
     ).update(next_attempt_at=now + CLAIM_FOR, attempts=F("attempts") + 1)
@@ -122,7 +128,7 @@ def send_refund(refund_id: UUID) -> None:
 def postpone(refund: Refund, error: providers.ProviderError) -> None:
     waits = RETRY_AFTER[refund.attempts - 1 : refund.attempts]
     if error.can_retry and waits:
-        refund.next_attempt_at = timezone.now() + waits[0]
+        refund.next_attempt_at = clock.now() + waits[0]
     else:
         refund.status = Refund.Status.FAILED
         logger.error("a refund needs someone to look at it", extra={"refund_id": str(refund.pk)})

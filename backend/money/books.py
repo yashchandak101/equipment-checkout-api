@@ -5,6 +5,8 @@ from collections.abc import Mapping
 from django.db import transaction
 from django.db.models import Sum
 
+from common import clock
+
 from .models import Account, Entry, Posting
 
 
@@ -23,7 +25,11 @@ def record(
     the code around this can't count a payment two times.
     """
     entry = Entry.objects.create(
-        company_id=company_id, kind=kind, source=source, rental_id=rental_id
+        company_id=company_id,
+        kind=kind,
+        source=source,
+        rental_id=rental_id,
+        created_at=clock.now(),
     )
     Posting.objects.bulk_create(
         Posting(company_id=company_id, entry=entry, account=account, amount=amount)

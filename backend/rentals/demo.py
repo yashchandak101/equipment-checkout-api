@@ -1,15 +1,23 @@
 """A shop with something going on in it: paid, picked up, late, and back.
 
-The rentals go through the same rules as real ones, and through the practice bank. Then some of
-them move a few days into the past.
+The rentals go through the same rules as real ones, and through the practice bank. They only
+think that it's another day.
 """
 
-from datetime import date, timedelta
+from collections.abc import Callable, Iterator
+from datetime import datetime, time, timedelta
+from typing import NamedTuple
+from zoneinfo import ZoneInfo
 
+from django.utils import timezone
+
+from common import clock
 from companies.models import Company
 from core.models import Asset, CheckOut, Employee
 from core.services import return_checkout
-from money.models import PracticeOrder, Provider
+from money import payouts
+from money import services as money
+from money.models import PracticeOrder, Provider, Refund
 from money.providers import name_of, practice
 
 from . import services
@@ -78,61 +86,122 @@ def open_shop(company: Company, assets: list[Asset], manager: Employee) -> None:
         asset.product = product_of.get(asset.name)
     Asset.objects.bulk_update(assets, ["product"])
     if name_of(company) == Provider.PRACTICE:
-        play(shop, {asset.asset_tag: asset for asset in assets}, manager)
+        Play(shop, {asset.asset_tag: asset for asset in assets}, manager).run()
 
 
-def play(shop: Shop, assets: dict[str, Asset], manager: Employee) -> None:
-    today = services.today_at(shop)
+class Visit(NamedTuple):
+    """One rental. "-3" is three days ago."""
 
-    def rent(tag: str, name: str, days: int, starts_in: int = 1) -> Rental:
-        product = assets[tag].product
+    tag: str
+    customer: str
+    first: int
+    days: int
+    # When it came back. None means that it's still with them, or that they haven't come yet.
+    back: int | None = None
+    damage: int = 0
+    is_closed: bool = True
+
+
+VISITS = [
+    Visit("DRO-004", "Meher Shah", first=-83, days=2, back=-82),
+    Visit("CAM-008", "Dev Malhotra", first=-71, days=7, back=-65),
+    Visit("LIG-007", "Zoya Khan", first=-58, days=3, back=-56),
+    Visit("DRO-004", "Kavya Menon", first=-45, days=3, back=-42),
+    Visit("CAM-008", "Rahul Verma", first=-38, days=3, back=-36, damage=1200),
+    Visit("AUD-007", "Ira Joshi", first=-29, days=4, back=-26),
+    Visit("LEN-007", "Dev Malhotra", first=-17, days=7, back=-11),
+    Visit("DRO-004", "Meher Shah", first=-12, days=2, back=-11),
+    # What's going on right now: a late one, one that came back late, and a few without problems.
+    Visit("LIG-007", "Zoya Khan", first=-4, days=2),
+    Visit("AUD-007", "Neel Kapoor", first=-4, days=3, back=0, is_closed=False),
+    Visit("LEN-007", "Rahul Verma", first=-1, days=4),
+    Visit("DRO-004", "Ananya Bose", first=-2, days=2, back=-1),
+    Visit("CAM-008", "Kavya Menon", first=1, days=2),
+]
+
+
+class Play:
+    """Lets customers rent, one step after the other, on the days when it happened.
+
+    The order matters. Invoices have numbers without a gap, and nobody can write into the past.
+    """
+
+    def __init__(self, shop: Shop, assets: dict[str, Asset], manager: Employee) -> None:
+        self.shop, self.assets, self.manager = shop, assets, manager
+        self.now = timezone.now()
+        self.today = services.today_at(shop)
+
+    def run(self) -> None:
+        steps: list[tuple[datetime, Callable[[], object]]] = []
+        for number, visit in enumerate(VISITS):
+            steps += self.steps_of(visit, minute=number * 4)
+        for moment, step in sorted(steps, key=lambda one: one[0]):
+            with clock.pretending(moment):
+                step()
+
+    def steps_of(
+        self, visit: Visit, minute: int
+    ) -> Iterator[tuple[datetime, Callable[[], object]]]:
+        rentals: list[Rental] = []
+        yield self.at(visit.first - 2, 11, minute), lambda: rentals.append(self.rent(visit))
+        if visit.first <= 0:
+            yield (
+                self.at(visit.first, 10, minute),
+                lambda: services.hand_over(rentals[0].pk, [visit.tag], actor=self.manager),
+            )
+        if visit.back is not None:
+            yield self.at(visit.back, 16, minute), lambda: self.bring_back(rentals[0])
+            if visit.is_closed:
+                yield (
+                    self.at(visit.back, 17, minute),
+                    lambda: self.close(rentals[0], visit.damage),
+                )
+                # The bank sends everything from one day on the next one.
+                yield self.at(visit.back + 1, 6), self.get_paid
+        yield self.at(visit.first - 1, 6), self.get_paid
+
+    def at(self, day: int, hour: int, minute: int = 0) -> datetime:
+        """Nothing has happened in the future yet, such as at 4 pm today."""
+        zone = ZoneInfo(self.shop.company.timezone)
+        moment = datetime.combine(self.today + timedelta(days=day), time(hour, minute), zone)
+        return min(moment, self.now)
+
+    def rent(self, visit: Visit) -> Rental:
+        product = self.assets[visit.tag].product
         assert product is not None  # noqa: S101
-        first = today + timedelta(days=starts_in)
-        email = f"{name.split()[0].lower()}@{shop.company.slug}.example"
+        first = self.today + timedelta(days=visit.first)
+        email = f"{visit.customer.split()[0].lower()}@{self.shop.company.slug}.example"
         rental = services.hold(
-            shop,
+            self.shop,
             wanted={product.slug: 1},
             first_day=first,
-            last_day=first + timedelta(days=days - 1),
+            last_day=first + timedelta(days=visit.days - 1),
             customer={
-                "full_name": name,
+                "full_name": visit.customer,
                 "email": email,
                 "phone": "+91 98260 55501",
                 "address": "22 Palasia Square, Indore",
                 "gstin": "",
-                "state": shop.state,
+                "state": self.shop.state,
             },
-            request_key=f"demo-{tag}",
+            request_key=f"demo-{visit.tag}-{first}",
         )
         payment = services.next_payment(rental)
         practice.pay(PracticeOrder.objects.get(order_number=payment.order_number))
         ask_provider(payment)
         return rental
 
-    def pick_up(rental: Rental, tag: str, began: date) -> None:
-        """They came some days ago. The invoice has those days too, because it's made after this."""
-        last = began + timedelta(days=rental.days - 1)
-        starts_at, ends_at = shop.hours_from(began, last)
-        Rental.objects.filter(pk=rental.pk).update(
-            first_day=began,
-            last_day=last,
-            starts_at=starts_at,
-            ends_at=ends_at,
-            created_at=starts_at - timedelta(days=2),
-        )
-        services.hand_over(rental.pk, [tag], actor=manager, at=starts_at)
-
-    def bring_back(rental: Rental) -> None:
+    def bring_back(self, rental: Rental) -> None:
         for checkout in CheckOut.objects.filter(rental=rental):
-            return_checkout(checkout.pk, actor=manager)
+            return_checkout(checkout.pk, actor=self.manager)
 
-    rent("CAM-008", "Kavya Menon", days=2)
-    pick_up(rent("LEN-007", "Rahul Verma", days=4), "LEN-007", today - timedelta(days=1))
-    pick_up(rent("LIG-007", "Zoya Khan", days=2), "LIG-007", today - timedelta(days=4))
-    late = rent("AUD-007", "Neel Kapoor", days=3)
-    pick_up(late, "AUD-007", today - timedelta(days=4))
-    bring_back(late)
-    done = rent("DRO-004", "Ananya Bose", days=2)
-    pick_up(done, "DRO-004", today - timedelta(days=1))
-    bring_back(done)
-    services.close(done.pk, damage_fee=0, actor=manager)
+    def close(self, rental: Rental, damage: int) -> None:
+        services.close(rental.pk, damage_fee=damage * 100, actor=self.manager)
+        # Usually, a worker does this. But then the deposit would come back today.
+        for refund in Refund.objects.filter(payment__rental=rental, status="PENDING"):
+            money.send_refund(refund.pk)
+
+    def get_paid(self) -> None:
+        bank = practice.PracticeBank(self.shop.company_id)
+        for payout in bank.payouts_on(clock.now().date()):
+            payouts.accept(self.shop.company_id, Provider.PRACTICE, payout)
