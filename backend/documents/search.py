@@ -24,10 +24,9 @@ from .models import Document, Passage
 
 FROM_EACH = 20
 MOST_WORDS = 20
-# From 0 (the same) to 2 (the opposite). Above this, it's about something else.
-TOO_FAR = 0.75
-# How much nearer a passage comes if it has all the words of the question.
-WORDS_COUNT = 0.1
+# How much nearer a passage comes if it has all the words of the question. It was the best number
+# for three different models.
+WORDS_COUNT = 0.15
 
 
 class Found(NamedTuple):
@@ -51,7 +50,16 @@ def find_passages(company_id: int, question: str, most: int = 5) -> Found:
     if not numbers:
         return Found(by_words(passages, question)[:most], by_meaning=False)
     found = nearest_first(candidates(passages, question, numbers), WORDS_COUNT)
-    return Found([candidate.passage for candidate in found[:most]], by_meaning=True)
+    close = [candidate.passage for candidate in found if is_close(candidate)]
+    return Found(close[:most], by_meaning=True)
+
+
+def is_close(candidate: Candidate) -> bool:
+    """Better no answer than one about something else.
+
+    A passage with all the words stays. A name such as "Ni-MH" doesn't mean much to a model.
+    """
+    return candidate.distance < meaning.model().too_far or candidate.share == 1
 
 
 def nearest_first(found: list[Candidate], words_count: float) -> list[Candidate]:
@@ -62,10 +70,10 @@ def candidates(passages: QuerySet[Passage], question: str, numbers: list[float])
     """The best ones of both searches. Each one knows how good it is for the other search, too."""
     both = passages.annotate(
         share=share_of(words_of(question)),
-        # A passage that no model has read yet can still be found by its words.
+        # Nobody knows what a new passage means yet. Until then, it's just near enough.
         distance=Case(
             When(read_by=settings.EMBEDDINGS_MODEL, then=CosineDistance("meaning", numbers)),
-            default=Value(TOO_FAR),
+            default=Value(meaning.model().too_far - 0.01),
             output_field=FloatField(),
         ),
     )
@@ -120,7 +128,5 @@ def share_of(words: list[str]) -> Any:
 
 
 def by_meaning(passages: QuerySet[Passage], numbers: list[float]) -> list[Passage]:
-    near = passages.filter(read_by=settings.EMBEDDINGS_MODEL).annotate(
-        how_far=CosineDistance("meaning", numbers)
-    )
-    return list(near.filter(how_far__lt=TOO_FAR).order_by("how_far")[:FROM_EACH])
+    near = passages.filter(read_by=settings.EMBEDDINGS_MODEL)
+    return list(near.order_by(CosineDistance("meaning", numbers))[:FROM_EACH])

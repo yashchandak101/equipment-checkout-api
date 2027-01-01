@@ -334,6 +334,29 @@ class TestMeaning:
         tasks.find_meanings()
         assert find_passages(home().pk, "charger").passages
 
+    def test_a_name_is_found_even_if_it_means_nothing(self, server):
+        make_document(
+            "# Chargers\n\nThe CG-A20 is for the large camera.\n\n# Cards\n\nThey're red."
+        )
+        tasks.find_meanings()
+        found = find_passages(home().pk, "CG-A20")
+        assert [passage.heading for passage in found.passages] == ["Chargers"]
+
+    def test_says_nothing_about_something_else(self, server):
+        """One word in common isn't enough."""
+        make_document("# Color\n\nBoth lights have to match.")
+        assert find_passages(home().pk, "Who won the cricket match?").passages
+        tasks.find_meanings()
+        assert find_passages(home().pk, "Who won the cricket match?").passages == []
+
+    def test_a_new_passage_has_its_words_until_someone_reads_it(self, server):
+        make_document(DRONE)
+        tasks.find_meanings()
+        make_document("# Cleaning\n\nUse a dry cloth.", title="Lamp")
+        found = find_passages(home().pk, "Which cloth do I use?")
+        assert found.by_meaning
+        assert [passage.heading for passage in found.passages] == ["Cleaning"]
+
     def test_what_both_searches_like_comes_first(self, server):
         make_document("# A\n\nThe charger.\n\n# B\n\nThe battery.\n\n# C\n\nCharger and battery.")
         tasks.find_meanings()

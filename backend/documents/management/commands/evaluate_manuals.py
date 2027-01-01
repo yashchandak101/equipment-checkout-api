@@ -92,8 +92,14 @@ class Command(BaseCommand):
             ranked = search.nearest_first(found[question], words_count)
             return [candidate.passage for candidate in ranked]
 
+        def as_used(question: str) -> list[Passage]:
+            ranked = search.nearest_first(found[question], search.WORDS_COUNT)
+            return [candidate.passage for candidate in ranked if search.is_close(candidate)]
+
         self.measure("meaning", lambda q: best(q, 0), questions, misses)
-        self.measure("both", lambda q: best(q, search.WORDS_COUNT), questions, misses)
+        self.measure("both", as_used, questions, misses)
+        quiet = sum(not as_used(question) for question in without)
+        self.stdout.write(f"           none   {quiet} of {len(without)} find nothing")
         self.stdout.write("\nhow much the words count")
         for weight in OTHER_WEIGHTS:
             places = [place_of(e, best(e.question, weight)) for e in questions]
@@ -114,11 +120,14 @@ class Command(BaseCommand):
     ) -> None:
         self.stdout.write("\nhow far is too far: right ones that stay, questions without an answer")
         for limit in OTHER_LIMITS:
+
+            def stays(candidate: Candidate, limit: float = limit) -> bool:
+                return candidate.distance < limit or candidate.share == 1
+
             stay = sum(
-                any(c.distance < limit and e.is_it(c.passage) for c in found[e.question])
-                for e in questions
+                any(stays(c) and e.is_it(c.passage) for c in found[e.question]) for e in questions
             )
-            quiet = sum(not any(c.distance < limit for c in rows) for rows in without)
+            quiet = sum(not any(stays(c) for c in rows) for rows in without)
             self.stdout.write(
                 f"  {limit:4}  {stay} of {len(questions)}, {quiet} of {len(without)} find nothing"
             )

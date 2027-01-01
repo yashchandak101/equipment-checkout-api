@@ -6,6 +6,7 @@ the same machine. Without one, documents are found by their words only.
 
 import logging
 from collections.abc import Sequence
+from typing import NamedTuple
 
 import urllib3
 from django.conf import settings
@@ -20,21 +21,35 @@ breaker = CircuitBreaker("embeddings", pause_seconds=30)
 http = urllib3.PoolManager(maxsize=4)
 AT_ONCE = 32
 
-# Some models want to know what a text is for. This is how their makers wrote it, for questions and
-# for passages.
-PROMPTS = {
-    "embeddinggemma": (
-        "task: search result | query: {question}",
-        "title: {title} | text: {text}",
+
+class Model(NamedTuple):
+    # Some models want to know what a text is for. This is how their makers wrote it.
+    question: str
+    passage: str
+    # A distance goes from 0 (the same) to 2 (the opposite). Farther away than this, a passage is
+    # about something else. We measured it, see docs/assistant.md.
+    too_far: float
+
+
+MODELS = {
+    "embeddinggemma": Model(
+        question="task: search result | query: {question}",
+        passage="title: {title} | text: {text}",
+        too_far=0.6,
     ),
-    "qwen3-embedding": (
-        "Instruct: Given a question, find the passage of a manual that answers it\n"
+    "qwen3-embedding": Model(
+        question="Instruct: Given a question, find the passage of a manual that answers it\n"
         "Query: {question}",
-        "{title}\n{text}",
+        passage="{title}\n{text}",
+        too_far=0.6,
     ),
-    "nomic-embed-text": ("search_query: {question}", "search_document: {title}\n{text}"),
+    "nomic-embed-text": Model(
+        question="search_query: {question}",
+        passage="search_document: {title}\n{text}",
+        too_far=0.45,
+    ),
 }
-OTHERS = ("{question}", "{title}\n{text}")
+OTHERS = Model(question="{question}", passage="{title}\n{text}", too_far=0.75)
 
 
 class NoMeaning(Exception):
@@ -47,7 +62,7 @@ def is_configured() -> bool:
 
 def of_passages(passages: Sequence[Passage]) -> list[list[float]]:
     """For a worker, which has time. The title tells what "it" is."""
-    _, template = prompts()
+    template = model().passage
     texts = [
         template.format(title=p.document.title, text=f"{p.heading}\n{p.text}".strip())
         for p in passages
@@ -63,17 +78,17 @@ def of_question(text: str) -> list[float] | None:
     if not is_configured() or breaker.is_paused:
         return None
     try:
-        return ask([prompts()[0].format(question=text)], timeout=4)[0]
+        return ask([model().question.format(question=text)], timeout=4)[0]
     except NoMeaning as error:
         breaker.failed()
         logger.warning("no embeddings, so only words count for now", extra={"error": str(error)})
         return None
 
 
-def prompts() -> tuple[str, str]:
-    for name, templates in PROMPTS.items():
+def model() -> Model:
+    for name, known in MODELS.items():
         if settings.EMBEDDINGS_MODEL.startswith(name):
-            return templates
+            return known
     return OTHERS
 
 

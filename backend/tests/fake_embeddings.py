@@ -23,10 +23,14 @@ SIZE = 768
 
 
 def numbers_for(text: str) -> list[float]:
-    """The same words give the same numbers, and so do words that mean the same."""
+    """The same words give the same numbers, and so do words that mean the same.
+
+    Like a real model, it has no idea what "CG-A20" means.
+    """
     numbers = [0.0] * SIZE
-    for word in set(re.findall(r"\w{4,}", text.lower())) - PROMPT:
-        numbers[zlib.crc32(SAME.get(word, word).encode()) % 256] += 1.0
+    numbers[255] = 0.3
+    for word in set(re.findall(r"[a-z]{4,}", text.lower())) - PROMPT:
+        numbers[zlib.crc32(SAME.get(word, word).encode()) % 255] += 1.0
     return numbers
 
 
