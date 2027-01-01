@@ -47,8 +47,11 @@ def read_soon(document: Document) -> None:
 def read(document: Document) -> None:
     """Turns the file into passages. Safe to run twice: the second time replaces the first."""
     content = storage.read(document.key)
-    if content is None:
-        return  # It isn't there yet.
+    if content is not None:  # Or it isn't there yet.
+        cut_up(document, content)
+
+
+def cut_up(document: Document, content: bytes) -> None:
     try:
         drafts, pages = reading.read(content, document.kind)
     except reading.CannotRead as problem:

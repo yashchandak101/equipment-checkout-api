@@ -29,7 +29,7 @@ class Document(CompanyOwned):
     id = models.UUIDField(primary_key=True, default=uuid.uuid7, editable=False)
     title = models.CharField(max_length=200)
     title_words = models.GeneratedField(
-        expression=SearchVector("title", config="english", weight="C"),
+        expression=SearchVector("title", config="english", weight="B"),
         output_field=SearchVectorField(),
         db_persist=True,
     )
@@ -84,9 +84,9 @@ class Passage(CompanyOwned):
     page = models.PositiveSmallIntegerField(null=True)
     heading = models.CharField(max_length=200, blank=True)
     text = models.TextField()
-    # A word in the heading counts four times as much as one in the text.
+    # A word in the title counts four times as much as one in the text, and in the heading twice.
     words = models.GeneratedField(
-        expression=SearchVector("heading", config="english", weight="B")
+        expression=SearchVector("heading", config="english", weight="C")
         + SearchVector("text", config="english"),
         output_field=SearchVectorField(),
         db_persist=True,

@@ -40,7 +40,7 @@ class Migration(migrations.Migration):
                     models.GeneratedField(
                         db_persist=True,
                         expression=django.contrib.postgres.search.SearchVector(
-                            "title", config="english", weight="C"
+                            "title", config="english", weight="B"
                         ),
                         output_field=django.contrib.postgres.search.SearchVectorField(),
                     ),
@@ -134,7 +134,7 @@ class Migration(migrations.Migration):
                         db_persist=True,
                         expression=django.contrib.postgres.search.CombinedSearchVector(
                             django.contrib.postgres.search.SearchVector(
-                                "heading", config="english", weight="B"
+                                "heading", config="english", weight="C"
                             ),
                             "||",
                             django.contrib.postgres.search.SearchVector(

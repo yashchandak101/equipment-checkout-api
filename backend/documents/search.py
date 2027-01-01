@@ -5,19 +5,22 @@ names, such as "FX3" or "E-42". Meaning is good at questions that use other word
 A passage that's near the top in both is probably the right one.
 """
 
-import re
 from collections import defaultdict
-from typing import NamedTuple
+from functools import reduce
+from operator import or_
+from typing import Any, NamedTuple
 
 from django.conf import settings
 from django.contrib.postgres.search import SearchQuery, SearchRank
-from django.db.models import F, Q, QuerySet
+from django.db import connection
+from django.db.models import Case, F, Q, QuerySet, When
 from pgvector.django import CosineDistance
 
 from . import meaning
 from .models import Document, Passage
 
 FROM_EACH = 20
+MOST_WORDS = 20
 # From 0 (the same) to 2 (the opposite). Above this, it's about something else.
 TOO_FAR = 0.75
 # How much the first place counts more than the second. 60 is what most people use, since the
@@ -50,17 +53,36 @@ def find_passages(company_id: int, question: str, most: int = 5) -> Found:
 
 
 def by_words(passages: QuerySet[Passage], question: str) -> list[Passage]:
-    """Any of the words, and the more of them the better. PostgreSQL leaves out "the" and "is"."""
-    words = re.findall(r"\w+", question)[:40]
-    if not words:
+    """Any of the words, and the more different ones the better.
+
+    PostgreSQL's own ranking only adds up. So a passage that says "battery" four times came before
+    one with a battery and a drone. Now, it also counts how many of the words a passage has. That
+    helped the most of everything we tried, see docs/assistant.md.
+    """
+    queries = [
+        SearchQuery(f"'{word}'", config="simple", search_type="raw") for word in words_of(question)
+    ]
+    if not queries:
         return []
-    query = SearchQuery(" | ".join(words), config="english", search_type="raw")
-    # "How long can the drone fly?" is in the manual of the drone, which may not say "drone" at all.
-    ranked = passages.filter(Q(words=query) | Q(document__title_words=query)).annotate(
+    # "How long can it fly?" is in the manual of the drone, which may not say "drone" there.
+    has_it = [Q(words=query) | Q(document__title_words=query) for query in queries]
+    share: Any = sum(Case(When(has, then=1.0), default=0.0) for has in has_it) / len(queries)
+    anything = reduce(or_, queries)
+    ranked = passages.filter(reduce(or_, has_it)).annotate(
         # Without F(), Django would turn the words back into text and take them apart again.
-        rank=SearchRank(F("words"), query) + SearchRank(F("document__title_words"), query)
+        rank=share
+        * (SearchRank(F("words"), anything) + SearchRank(F("document__title_words"), anything))
     )
     return list(ranked.order_by("-rank", "pk")[:FROM_EACH])
+
+
+def words_of(question: str) -> list[str]:
+    """As PostgreSQL knows them: "charging" is "charg", and it leaves out "the" and "is"."""
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT tsvector_to_array(to_tsvector('english', %s))", [question])
+        words: list[str] = cursor.fetchone()[0]
+    # Only letters and digits, because these become part of a query.
+    return [word for word in words if word.isalnum()][:MOST_WORDS]
 
 
 def by_meaning(passages: QuerySet[Passage], numbers: list[float]) -> list[Passage]:
