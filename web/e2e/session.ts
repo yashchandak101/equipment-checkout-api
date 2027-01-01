@@ -27,6 +27,19 @@ export async function seeAs(page: Page, name: RegExp): Promise<void> {
   await expect(page.getByLabel("Demo")).toHaveText(name);
 }
 
+/** A slow phone: pages are there, but their programs are still on their way, until this is called. */
+export async function holdPrograms(page: Page): Promise<() => void> {
+  let arrive = () => {};
+  const arrived = new Promise<void>((resolve) => {
+    arrive = resolve;
+  });
+  await page.route("**/*.js", async (route) => {
+    await arrived;
+    await route.continue();
+  });
+  return arrive;
+}
+
 /** A new item, because the ones in the demo may be out or booked already. */
 export async function addItem(page: Page): Promise<string> {
   const tag = `NEW-${Math.floor(Math.random() * 1_000_000)}`;

@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { addItem, expect, secondScreen, test } from "./session";
+import { addItem, expect, holdPrograms, secondScreen, test } from "./session";
 
 /** Shops think in days of their own time zone, and demo companies are in India. */
 function day(daysAhead: number): string {
@@ -86,6 +86,47 @@ test("a customer rents, pays, picks up and gets the deposit back @phone", async 
   }).toPass({ timeout: 20_000 });
   await customer.getByRole("link", { name: /^Invoice/ }).click();
   await expect(customer.getByText("Tax invoice")).toBeVisible();
+});
+
+test("a slow phone doesn't lose the days that someone picks early", async ({
+  demo: page,
+  browser,
+}) => {
+  await page.goto("/shop");
+  const shop = await page.getByRole("link", { name: "Visit the shop" }).getAttribute("href");
+  const customer = await (await browser.newContext()).newPage();
+  const arrive = await holdPrograms(customer);
+  const open = () => customer.goto(shop ?? "", { waitUntil: "commit" });
+  const pick = (label: string, text: string) => customer.getByLabel(label).fill(text);
+  const show = () => customer.getByRole("button", { name: "Show what's free" }).click();
+  const chosen = new RegExp(`from=${day(20)}&until=${day(21)}&q=drone`);
+
+  // Someone who's done before they arrive gets a whole new page.
+  await open();
+  await pick("Pick up", day(20));
+  await pick("Bring back", day(21));
+  await pick("Looking for", "drone");
+  await show();
+  await expect(customer).toHaveURL(chosen);
+
+  await open();
+  await pick("Pick up", day(20));
+  await pick("Looking for", "drone");
+  arrive();
+  await customer.waitForLoadState("networkidle");
+  await pick("Bring back", day(21));
+  await show();
+  await expect(customer).toHaveURL(chosen);
+
+  // Going back shows the earlier days, in the fields too.
+  await pick("Pick up", day(30));
+  await expect(customer.getByLabel("Bring back")).toHaveValue(day(31));
+  await show();
+  await expect(customer).toHaveURL(new RegExp(`from=${day(30)}&until=${day(31)}`));
+  await customer.goBack();
+  await expect(customer).toHaveURL(chosen);
+  await expect(customer.getByLabel("Pick up")).toHaveValue(day(20));
+  await expect(customer.getByLabel("Bring back")).toHaveValue(day(21));
 });
 
 test("the last one can only be rented once", async ({ demo: page, browser }) => {

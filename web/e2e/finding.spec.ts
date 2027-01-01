@@ -1,4 +1,4 @@
-import { addItem, expect, seeAs, test } from "./session";
+import { addItem, expect, holdPrograms, seeAs, test } from "./session";
 
 test("anything can be found without touching the mouse", async ({ demo: page }) => {
   await page.keyboard.press("Control+k");
@@ -34,6 +34,18 @@ test("something new can be found within seconds @phone", async ({ demo: page }) 
       timeout: 1500,
     });
   }).toPass({ timeout: 30_000 });
+});
+
+test("what someone types before the page is ready isn't lost", async ({ demo: page }) => {
+  const arrive = await holdPrograms(page);
+  await page.goto("/equipment", { waitUntil: "commit" });
+  await page.getByLabel("Search equipment").fill("sony");
+  await page.getByLabel("Category").selectOption("Cameras");
+  arrive();
+  await expect(page.getByRole("row", { name: /Canon/ })).toHaveCount(0);
+  await expect(page.getByRole("row", { name: /Sony/ }).first()).toBeVisible();
+  await expect(page.getByLabel("Search equipment")).toHaveValue("sony");
+  await expect(page.getByLabel("Category")).toHaveValue("cameras");
 });
 
 test("members don't find people or customers", async ({ demo: page }) => {

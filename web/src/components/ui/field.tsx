@@ -2,6 +2,7 @@
 
 import { type ComponentProps, type ReactNode, useId } from "react";
 import { cx } from "@/lib/cx";
+import { useEarlyChanges } from "./early";
 
 type ControlProps = {
   id: string;
@@ -52,16 +53,21 @@ export const controlClass = cx(
 );
 
 export function Input({ className, ...rest }: ComponentProps<"input">) {
-  return <input {...rest} className={cx(controlClass, className)} />;
+  const early = useEarlyChanges<HTMLInputElement>();
+  return <input ref={early} {...rest} className={cx(controlClass, className)} />;
 }
 
 export function TextArea({ className, ...rest }: ComponentProps<"textarea">) {
-  return <textarea rows={3} {...rest} className={cx(controlClass, "py-2", className)} />;
+  const early = useEarlyChanges<HTMLTextAreaElement>();
+  return (
+    <textarea ref={early} rows={3} {...rest} className={cx(controlClass, "py-2", className)} />
+  );
 }
 
 export function Select({ className, children, ...rest }: ComponentProps<"select">) {
+  const early = useEarlyChanges<HTMLSelectElement>();
   return (
-    <select {...rest} className={cx(controlClass, "cursor-pointer pr-8", className)}>
+    <select ref={early} {...rest} className={cx(controlClass, "cursor-pointer pr-8", className)}>
       {children}
     </select>
   );

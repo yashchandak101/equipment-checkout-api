@@ -2,6 +2,7 @@
 
 import { type FormEvent, type KeyboardEvent, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { useEarlyChanges } from "@/components/ui/early";
 import { controlClass } from "@/components/ui/field";
 import { cx } from "@/lib/cx";
 
@@ -15,6 +16,7 @@ type Props = {
 export function Composer({ onAsk, onStop, isBusy }: Props) {
   const [question, setQuestion] = useState("");
   const canAsk = question.trim() !== "" && !onStop && !isBusy;
+  const field = useEarlyChanges<HTMLTextAreaElement>();
 
   function submit(event?: FormEvent) {
     event?.preventDefault();
@@ -46,6 +48,7 @@ export function Composer({ onAsk, onStop, isBusy }: Props) {
           {question}{" "}
         </span>
         <textarea
+          ref={field}
           aria-label="Your question"
           placeholder="Ask about your equipment"
           rows={1}

@@ -1,76 +1,97 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { type FormEvent, useState, useTransition } from "react";
+import {
+  type ChangeEvent,
+  type FormEvent,
+  useEffect,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
 import type { Schemas } from "@/api/queries";
 import { Button } from "@/components/ui/button";
-import { controlClass } from "@/components/ui/field";
+import { Input } from "@/components/ui/field";
 import { addDays, today } from "@/lib/days";
 import { type Chosen, shopAddress } from "@/lib/shop-address";
 
 type Props = { shop: Schemas["ShopFront"]; chosen: Chosen; page?: string; hasSearch?: boolean };
 
+/**
+ * Its fields have the names that the address uses. So on a slow phone, it already works before this
+ * program has arrived: the browser goes to the same address by itself.
+ */
 export function DaysForm({ shop, chosen, page = "", hasSearch }: Props) {
   const router = useRouter();
   const [isLoading, start] = useTransition();
   const first = today(shop.timezone);
   const [from, setFrom] = useState(chosen.from ?? "");
-  const [until, setUntil] = useState(chosen.until ?? "");
+
+  const form = useRef<HTMLFormElement>(null);
+  const address = shopAddress(shop.slug, chosen, page);
+  const shown = useRef(address);
+  useEffect(() => {
+    // Someone went back, and the page shows other days. So the fields have to do that too.
+    if (shown.current !== address) {
+      shown.current = address;
+      form.current?.reset();
+      setFrom(chosen.from ?? "");
+    }
+  }, [address, chosen.from]);
 
   const show = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const q = String(new FormData(event.currentTarget).get("q") ?? chosen.q ?? "").trim();
-    start(() => router.push(shopAddress(shop.slug, { ...chosen, from, until, q }, page)));
+    const fields = new FormData(event.currentTarget);
+    const read = (name: keyof Chosen) => String(fields.get(name) ?? chosen[name] ?? "").trim();
+    const wanted = { ...chosen, from: read("from"), until: read("until"), q: read("q") };
+    start(() => router.push(shopAddress(shop.slug, wanted, page)));
   };
-  const setFirst = (day: string) => {
+  const setFirst = ({ target: field }: ChangeEvent<HTMLInputElement>) => {
+    const day = field.value;
     setFrom(day);
     // Whoever picks a later start wants a later end too.
-    if (day && (!until || until < day)) {
-      setUntil(addDays(day, 1));
+    const end = field.form?.elements.namedItem("until");
+    if (day && end instanceof HTMLInputElement && (!end.value || end.value < day)) {
+      end.value = addDays(day, 1);
     }
   };
 
   return (
     <form
+      ref={form}
       onSubmit={show}
       className="flex flex-wrap items-end gap-3 text-ink [&_label>span]:text-enamel"
     >
       <label className="flex flex-col gap-1.5">
         <span className="font-semibold">Pick up</span>
-        <input
+        <Input
+          name="from"
           type="date"
           required
           min={first}
           max={addDays(first, 180)}
-          value={from}
-          onChange={(event) => setFirst(event.target.value)}
-          className={controlClass}
+          defaultValue={chosen.from}
+          onChange={setFirst}
         />
       </label>
       <label className="flex flex-col gap-1.5">
         <span className="font-semibold">Bring back</span>
-        <input
+        <Input
+          name="until"
           type="date"
           required
           min={from || first}
           max={addDays(from || first, shop.longest_rental_days - 1)}
-          value={until}
-          onChange={(event) => setUntil(event.target.value)}
-          className={controlClass}
+          defaultValue={chosen.until}
         />
       </label>
       {hasSearch && (
         <label className="flex min-w-44 grow flex-col gap-1.5 sm:max-w-64">
           <span className="font-semibold">Looking for</span>
-          <input
-            name="q"
-            type="search"
-            defaultValue={chosen.q}
-            placeholder="Camera, lens, light"
-            className={controlClass}
-          />
+          <Input name="q" type="search" defaultValue={chosen.q} placeholder="Camera, lens, light" />
         </label>
       )}
+      {chosen.category && <input type="hidden" name="category" value={chosen.category} />}
       <Button type="submit" look="main" busy={isLoading}>
         {hasSearch ? "Show what's free" : "Check these days"}
       </Button>
