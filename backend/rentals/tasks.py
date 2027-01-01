@@ -70,6 +70,24 @@ def remind_customers() -> None:
 
 
 @shared_task
+def tell_who_is_late() -> None:
+    """Once, on the morning after. From then on, someone at the shop has to talk to them."""
+    now = timezone.now()
+    with for_all_companies():
+        late = Rental.objects.select_related("customer", "company").filter(
+            status=Rental.Status.OUT,
+            told_late_at=None,
+            ends_at__range=(now - timedelta(days=3), now),
+        )
+        for rental in late[:500]:
+            local = now.astimezone(ZoneInfo(rental.company.timezone))
+            if local.date() == rental.last_day or not 9 <= local.hour < 20:
+                continue
+            if Rental.objects.filter(pk=rental.pk, told_late_at=None).update(told_late_at=now):
+                mail.late(rental)
+
+
+@shared_task
 def practice_webhook(order_number: str) -> None:
     """The practice bank's message, which arrives a few seconds after someone paid."""
     with for_all_companies():

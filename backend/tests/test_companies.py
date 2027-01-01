@@ -24,7 +24,7 @@ from events.models import Event, WebhookDelivery, WebhookEndpoint
 from events.services import new_event, record
 from money import books
 from money.models import Account, Entry, Mismatch, Payment, Payout, Refund
-from rentals.models import Agreement, Customer, Product, Rental, RentalLine
+from rentals.models import Agreement, Contact, Customer, Product, Rental, RentalLine
 from reports.models import Workbook
 from search.models import Change
 from storeroom.models import Rack, Spot
@@ -103,6 +103,7 @@ def rival():
     )
     asset.product = product
     asset.save(update_fields=["product"])
+    Contact.objects.create(company=company, rental=rental, way="CALL", about="Secret call")
     Agreement.objects.create(
         company=company,
         rental=rental,
@@ -259,6 +260,8 @@ RECORDS = [
     ("get", "rentals/SECRET7/extension/"),
     ("post", "rentals/SECRET7/extend/"),
     ("post", "rentals/SECRET7/agreement/"),
+    ("get", "rentals/SECRET7/messages/"),
+    ("post", "rentals/SECRET7/contacts/"),
     ("get", "customers/{customer}/"),
     ("patch", "customers/{customer}/"),
     ("post", "customers/{customer}/id-check/"),

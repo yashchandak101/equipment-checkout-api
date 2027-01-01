@@ -11,7 +11,7 @@ from companies.accounts import may_send_emails
 from companies.tenancy import for_company
 from money.models import Refund
 
-from .models import Agreement, Rental, Shop
+from .models import Agreement, Contact, Rental, Shop
 
 
 def rupees(paise: int) -> str:
@@ -56,6 +56,10 @@ def send(rental: Rental, subject: str, *paragraphs: str) -> None:
         *paragraphs,
         f"Everything about your rental is here:\n{link_to(rental)}",
         rental.company.name,
+    )
+    # So that nobody at the shop wonders whether the customer knows.
+    Contact.objects.create(
+        company_id=rental.company_id, rental=rental, way=Contact.Way.EMAIL, about=subject
     )
 
 
@@ -190,6 +194,15 @@ def reminder(rental: Rental) -> None:
         rental,
         "Your rental ends tomorrow",
         "Please bring everything back tomorrow. Every day after that costs the price of a day.",
+    )
+
+
+def late(rental: Rental) -> None:
+    send(
+        rental,
+        "Your rental should be back by now",
+        f"It was until {rental.last_day:%-d %B}. Every day after that costs the price of a day.",
+        "Please bring everything back as soon as you can. And if something happened, call us.",
     )
 
 

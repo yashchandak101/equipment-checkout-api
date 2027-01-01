@@ -14,11 +14,12 @@ import { PayBackChoice, RefundDialog, usualWay } from "@/components/counter/pay-
 import { PaymentDialog } from "@/components/counter/payment-dialog";
 import { WAYS } from "@/components/counter/payment-fields";
 import { CloseRentalDialog } from "@/components/renting/close-dialog";
+import { ContactList, PhoneNumber, WhatsAppMenu } from "@/components/renting/contact";
 import { HandOverDialog } from "@/components/renting/hand-over-dialog";
 import { StatusTag } from "@/components/renting/status";
 import { useHere, useNow } from "@/components/shell/context";
 import { AmountRow, AmountRows } from "@/components/shop/amounts";
-import { Button, buttonClass } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Dialog, DialogButtons } from "@/components/ui/dialog";
 import { sayProblem } from "@/components/ui/messages";
 import { ItemLink, PageHeader } from "@/components/ui/page";
@@ -59,6 +60,9 @@ export function RentalDetailScreen({ reference }: { reference: string }) {
         <div className="flex flex-col gap-10">
           <Items rental={rental} />
           <Payments rental={rental} />
+          <Part title="Contact">
+            <ContactList rental={rental} />
+          </Part>
         </div>
         <div className="flex flex-col gap-10">
           <Part title="Customer">
@@ -69,9 +73,7 @@ export function RentalDetailScreen({ reference }: { reference: string }) {
               >
                 {rental.customer.full_name}
               </Link>
-              <a href={`tel:${rental.customer.phone}`} className="underline underline-offset-3">
-                {rental.customer.phone}
-              </a>
+              <PhoneNumber number={rental.customer.phone} />
               {rental.customer.email && (
                 <a
                   href={`mailto:${rental.customer.email}`}
@@ -268,37 +270,39 @@ function Payments({ rental }: { rental: Rental }) {
       <ul>
         {rental.payments.map((payment) => (
           <li key={payment.id} className="border-t border-rule py-3 last:border-b">
-            <AmountRow
-              name={
-                <>
-                  {payment.is_by_hand ? wayName(payment.provider) : PAYMENTS[payment.status]}{" "}
-                  <span className="figures">
-                    {dateTime(payment.paid_at ?? payment.created_at, timeZone, now)}
-                  </span>
-                  {payment.taken_by && `, taken by ${payment.taken_by}`}
-                  {payment.note && <span className="tag-text block">{payment.note}</span>}
-                </>
-              }
-            >
-              {rupees(payment.amount)}
-            </AmountRow>
-            {payment.refunds.map((refund) => (
+            <dl>
               <AmountRow
-                key={refund.id}
                 name={
                   <>
-                    {refund.reason === "MISTAKE" ? "That was a mistake" : REFUNDS[refund.status]}
-                    {(refund.status === "BY_HAND" || refund.status === "FAILED") && (
-                      <Button size="small" onClick={() => setGivingBack(refund)} className="ml-3">
-                        Give it back
-                      </Button>
-                    )}
+                    {payment.is_by_hand ? wayName(payment.provider) : PAYMENTS[payment.status]}{" "}
+                    <span className="figures">
+                      {dateTime(payment.paid_at ?? payment.created_at, timeZone, now)}
+                    </span>
+                    {payment.taken_by && `, taken by ${payment.taken_by}`}
+                    {payment.note && <span className="tag-text block">{payment.note}</span>}
                   </>
                 }
               >
-                −{rupees(refund.amount)}
+                {rupees(payment.amount)}
               </AmountRow>
-            ))}
+              {payment.refunds.map((refund) => (
+                <AmountRow
+                  key={refund.id}
+                  name={
+                    <>
+                      {refund.reason === "MISTAKE" ? "That was a mistake" : REFUNDS[refund.status]}
+                      {(refund.status === "BY_HAND" || refund.status === "FAILED") && (
+                        <Button size="small" onClick={() => setGivingBack(refund)} className="ml-3">
+                          Give it back
+                        </Button>
+                      )}
+                    </>
+                  }
+                >
+                  −{rupees(refund.amount)}
+                </AmountRow>
+              ))}
+            </dl>
             {payment.is_by_hand && payment.refunds.length === 0 && canUndo(rental) && (
               <Button
                 look="quiet"
@@ -358,11 +362,7 @@ function NextStep({ rental }: { rental: Rental }) {
       {(status === "HELD" || status === "CONFIRMED") && (
         <Button onClick={() => setOpen("cancel")}>{isWaiting ? "Say no" : "Cancel"}</Button>
       )}
-      {status === "OUT" && (
-        <a href={`tel:${rental.customer.phone}`} className={buttonClass()}>
-          Call {rental.customer_name.split(" ")[0]}
-        </a>
-      )}
+      {status !== "HELD" && status !== "EXPIRED" && <WhatsAppMenu rental={rental} />}
       {(status === "CONFIRMED" || status === "OUT") && (
         <Button onClick={() => setOpen("extend")}>Keep it longer</Button>
       )}

@@ -12,14 +12,16 @@ import { Input } from "@/components/ui/field";
 import { cell, headCell, More, Nothing, PageHeader, Waiting } from "@/components/ui/page";
 import { periodText, today } from "@/lib/days";
 import { rupees } from "@/lib/money";
+import { dateTime } from "@/lib/time";
 
 type Status = Schemas["RentalStatus"];
-type View = "all" | "pick-up" | "out" | "check" | "owes" | "over";
+type View = "all" | "pick-up" | "out" | "late" | "check" | "owes" | "over";
 
 const VIEWS: { value: View; name: string; status: Status[]; empty: string }[] = [
   { value: "all", name: "All", status: [], empty: "Nobody has rented anything yet." },
   { value: "pick-up", name: "To be picked up", status: ["CONFIRMED"], empty: "Nobody is coming." },
   { value: "out", name: "With customers", status: ["OUT"], empty: "Everything is here." },
+  { value: "late", name: "Late", status: [], empty: "Nobody is late." },
   { value: "check", name: "To be checked", status: ["BACK"], empty: "Everything is checked." },
   { value: "owes", name: "Not paid", status: [], empty: "Everyone has paid." },
   {
@@ -41,6 +43,7 @@ export function RentalsScreen() {
     ...queries.rentals({
       ...(status.length > 0 ? { status } : {}),
       ...(view === "owes" ? { owes: true } : {}),
+      ...(view === "late" ? { late: true } : {}),
       ...(words ? { search: words } : {}),
     }),
     select: rowsOf,
@@ -101,6 +104,13 @@ export function RentalsScreen() {
                 <td className={cell}>
                   <span className="block pb-1.5">{periodText(row.first_day, row.last_day)}</span>
                   <StatusTag status={row.status} isLate={isLate(row)} isRequest={row.is_request} />
+                  {isLate(row) && (
+                    <span className="mt-1.5 block text-xs text-soft">
+                      {row.last_contact
+                        ? `Last contact ${dateTime(row.last_contact, timeZone, now)}`
+                        : "Nobody has called them yet"}
+                    </span>
+                  )}
                 </td>
                 <td className={`${cell} figures text-right max-sm:hidden`}>
                   {row.paid > 0 && rupees(row.paid)}

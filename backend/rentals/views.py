@@ -5,8 +5,9 @@ from uuid import uuid4
 
 import django_filters
 from django.db import transaction
-from django.db.models import Prefetch, QuerySet
+from django.db.models import Prefetch, Q, QuerySet
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from drf_spectacular.utils import extend_schema
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
@@ -23,7 +24,7 @@ from companies.access import access_of, requires
 from companies.roles import Can
 from money.models import Refund
 
-from . import agreements, identity, services
+from . import agreements, identity, messages, services
 from .calendar import items_of
 from .models import Agreement, Customer, Product, Rental, shop_of
 from .quotes import check_days, offers_for, quote
@@ -31,12 +32,14 @@ from .search import find_products, scanned_item
 from .serializers import (
     AgreementDraftSerializer,
     CloseInput,
+    ContactInput,
     CounterOfferSerializer,
     CounterQuoteInput,
     CounterRentInput,
     ExtensionSerializer,
     HandOverInput,
     LastDayInput,
+    MessageSerializer,
     PaidBackInput,
     PayBackInput,
     PaymentByHandInput,
@@ -108,6 +111,9 @@ class RentalFilter(django_filters.FilterSet):
     owes = django_filters.BooleanFilter(
         method="with_open_bills", help_text="Only the ones that aren't paid completely."
     )
+    late = django_filters.BooleanFilter(
+        method="only_late", help_text="Only the ones that should have been back by now."
+    )
 
     class Meta:
         model = Rental
@@ -115,6 +121,10 @@ class RentalFilter(django_filters.FilterSet):
 
     def with_open_bills(self, rentals: Any, name: str, value: bool) -> Any:
         return rentals.with_open_bills() if value else rentals
+
+    def only_late(self, rentals: Any, name: str, value: bool) -> Any:
+        is_late = Q(status=Rental.Status.OUT, ends_at__lt=timezone.now())
+        return rentals.filter(is_late) if value else rentals
 
 
 class RentalViewSet(CompanyScoped, viewsets.ReadOnlyModelViewSet[Rental]):
@@ -132,7 +142,8 @@ class RentalViewSet(CompanyScoped, viewsets.ReadOnlyModelViewSet[Rental]):
     def get_queryset(self) -> QuerySet[Rental]:
         rentals: Any = super().get_queryset()
         if self.action == "list":
-            return rentals.with_paid()
+            return rentals.with_paid().with_last_contact()
+        rentals = rentals.with_last_contact()
         return rentals.select_related(
             "company", "made_by", "customer__id_seen_by"
         ).prefetch_related(
@@ -144,6 +155,7 @@ class RentalViewSet(CompanyScoped, viewsets.ReadOnlyModelViewSet[Rental]):
             "invoices",
             Prefetch("agreements", Agreement.objects.defer("content", "strokes")),
             "agreements__witness",
+            "contacts__by",
         )
 
     def answer(self, reference: str) -> Response:
@@ -285,6 +297,21 @@ class RentalViewSet(CompanyScoped, viewsets.ReadOnlyModelViewSet[Rental]):
         services.paid_back_by_hand(
             found, **valid(PaidBackInput, request), actor=access_of(request).person
         )
+        return self.answer(reference)
+
+    @extend_schema(filters=False, responses=MessageSerializer(many=True))
+    @action(detail=True, pagination_class=None)
+    def messages(self, request: Request, reference: str) -> Response:
+        """What you could write to them now. The one that fits best comes first."""
+        found = messages.messages_for(self.get_object())
+        return Response(MessageSerializer(found, many=True).data)
+
+    @extend_schema(request=ContactInput, responses=RentalDetailSerializer)
+    @action(detail=True, methods=["post"], pagination_class=None)
+    def contacts(self, request: Request, reference: str) -> Response:
+        """Tells your colleagues that you wrote to them, or what they said on the phone."""
+        by = access_of(request).person
+        messages.write_down(self.get_object(), by, **valid(ContactInput, request))
         return self.answer(reference)
 
     @extend_schema(request=None, responses={200: RentalDetailSerializer, 409: REFUSAL})

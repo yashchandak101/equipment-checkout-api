@@ -84,7 +84,7 @@ test("someone who came before is known by their phone number", async ({ demo: pa
   await page.getByRole("link", { name: "Rahul Verma" }).click();
   await expect(page.getByRole("heading", { name: "Rahul Verma" })).toBeVisible();
   await expect(page.getByText(/open$/)).toBeVisible();
-  const phone = await page.getByRole("link", { name: /^\+91/ }).innerText();
+  const phone = await page.getByText(/^\+91/).innerText();
   await page.getByRole("button", { name: "Change" }).click();
   const dialog = page.getByRole("dialog", { name: "Change Rahul Verma" });
   await dialog.getByLabel("Note").fill("Always wants the small lens cloth");

@@ -30,6 +30,16 @@ export default async function ShopLayout({ params, children }: Props) {
             <p className="max-w-sm">{shop.about}</p>
             <address className="whitespace-pre-line not-italic">
               {[shop.address, shop.phone].filter(Boolean).join("\n")}
+              {shop.whatsapp && (
+                <a
+                  href={shop.whatsapp}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-2 block font-semibold text-ink underline underline-offset-3"
+                >
+                  Write to us on WhatsApp
+                </a>
+              )}
             </address>
             <p>
               Pick up and bring back between {hourText(shop.opens_at)} and{" "}

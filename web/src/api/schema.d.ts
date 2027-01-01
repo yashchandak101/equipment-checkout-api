@@ -1723,6 +1723,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/rentals/{reference}/contacts/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Tells your colleagues that you wrote to them, or what they said on the phone. */
+        post: operations["rentals_contacts_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/rentals/{reference}/extend/": {
         parameters: {
             query?: never;
@@ -1768,6 +1785,23 @@ export interface paths {
         put?: never;
         /** @description The customer picks up exactly these items. */
         post: operations["rentals_hand_over_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rentals/{reference}/messages/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description What you could write to them now. The one that fits best comes first. */
+        get: operations["rentals_messages_list"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2726,6 +2760,40 @@ export interface components {
             /** @description People can ask questions, and a language model answers them. */
             uses_assistant: boolean;
         };
+        Contact: {
+            /** @description Such as 'Your rental ends tomorrow'. */
+            about: string;
+            /** Format: date-time */
+            at: string;
+            /** @description Empty if Kitroom wrote an email by itself. */
+            by: string | null;
+            readonly id: number;
+            /** @description What they said. */
+            note: string;
+            way: components["schemas"]["ContactWay"];
+        };
+        ContactInputRequest: {
+            about: string;
+            /**
+             * @description What they said.
+             * @default
+             */
+            note: string;
+            way: components["schemas"]["ContactInputWayEnum"];
+        };
+        /**
+         * @description * `WHATSAPP` - WHATSAPP
+         *     * `CALL` - CALL
+         * @enum {string}
+         */
+        ContactInputWayEnum: "WHATSAPP" | "CALL";
+        /**
+         * @description * `EMAIL` - Email
+         *     * `WHATSAPP` - WhatsApp
+         *     * `CALL` - Phone call
+         * @enum {string}
+         */
+        ContactWay: "EMAIL" | "WHATSAPP" | "CALL";
         Conversation: {
             /** Format: uuid */
             readonly id: string;
@@ -2951,6 +3019,8 @@ export interface components {
             readonly total: number;
             /** @description Opens a UPI app, if that's the only way to pay from home. */
             upi_link: string | null;
+            /** @description A chat with the shop about this. */
+            readonly whatsapp: string | null;
         };
         /** @description Someone who rented before. Their email may be empty, and the phone number never is. */
         CustomerRow: {
@@ -3433,6 +3503,13 @@ export interface components {
             has_tracking: boolean;
             permissions: components["schemas"]["Permission"][];
             role: components["schemas"]["Role"];
+        };
+        Message: {
+            /** @description For a button. */
+            about: string;
+            text: string;
+            /** @description Opens WhatsApp with this text. */
+            whatsapp: string;
         };
         Mismatch: {
             /** Format: date-time */
@@ -3983,6 +4060,7 @@ export interface components {
             terms?: string;
             /** @description Customers scan a code with it, which fills in the right amount. */
             upi_id?: string;
+            whatsapp?: string;
         };
         PatchedSwitchTrackerInputRequest: {
             is_active?: boolean;
@@ -4511,6 +4589,7 @@ export interface components {
             /** Format: int64 */
             cgst: number;
             checkouts: components["schemas"]["CheckOut"][];
+            contacts: components["schemas"]["Contact"][];
             /** Format: date-time */
             readonly created_at: string;
             customer: components["schemas"]["CustomerWithId"];
@@ -4542,6 +4621,11 @@ export interface components {
             invoices: components["schemas"]["Invoice"][];
             /** @description Nobody can pay online, so the shop says yes. */
             is_request: boolean;
+            /**
+             * Format: date-time
+             * @description When someone wrote to them or called them about this.
+             */
+            last_contact: string | null;
             /** Format: date */
             last_day: string;
             /** Format: int64 */
@@ -4589,6 +4673,11 @@ export interface components {
             first_day: string;
             /** @description Nobody can pay online, so the shop says yes. */
             is_request: boolean;
+            /**
+             * Format: date-time
+             * @description When someone wrote to them or called them about this.
+             */
+            last_contact: string | null;
             /** Format: date */
             last_day: string;
             /** Format: int64 */
@@ -4804,6 +4893,7 @@ export interface components {
             terms: string;
             /** @description Customers scan a code with it, which fills in the right amount. */
             upi_id: string;
+            whatsapp: string;
         };
         ShopCategory: {
             name: string;
@@ -4831,6 +4921,8 @@ export interface components {
             slug: string;
             state: components["schemas"]["State"];
             timezone: string;
+            /** @description Opens a chat with the shop. */
+            readonly whatsapp: string | null;
         };
         /** @description The name and the address are the ones from that day. */
         ShopThen: {
@@ -8229,6 +8321,8 @@ export interface operations {
                 cursor?: string;
                 customer?: number;
                 ends_on?: string;
+                /** @description Only the ones that should have been back by now. */
+                late?: boolean;
                 /** @description Only the ones that aren't paid completely. */
                 owes?: boolean;
                 /** @description Number of results to return per page. */
@@ -8451,6 +8545,31 @@ export interface operations {
             };
         };
     };
+    rentals_contacts_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reference: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContactInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RentalDetail"];
+                };
+            };
+        };
+    };
     rentals_extend_create: {
         parameters: {
             query?: never;
@@ -8547,6 +8666,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    rentals_messages_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reference: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Message"][];
                 };
             };
         };

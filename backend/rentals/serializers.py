@@ -18,7 +18,18 @@ from money.services import provider_for
 from photos.models import Photo
 from photos.serializers import PhotoIds
 
-from .models import GSTIN, Agreement, Customer, IdKind, Product, Rental, RentalLine, Shop
+from .messages import to_the_shop
+from .models import (
+    GSTIN,
+    Agreement,
+    Contact,
+    Customer,
+    IdKind,
+    Product,
+    Rental,
+    RentalLine,
+    Shop,
+)
 from .quotes import Offer
 from .states import GST_CODES, State
 
@@ -48,6 +59,7 @@ class ShopFrontSerializer(serializers.ModelSerializer):
         help_text="Otherwise people ask for things, and pay when they pick them up."
     )
     categories = serializers.SerializerMethodField()
+    whatsapp = serializers.SerializerMethodField(help_text="Opens a chat with the shop.")
 
     class Meta:
         model = Shop
@@ -57,6 +69,7 @@ class ShopFrontSerializer(serializers.ModelSerializer):
             "about",
             "address",
             "phone",
+            "whatsapp",
             "opens_at",
             "closes_at",
             "timezone",
@@ -67,6 +80,9 @@ class ShopFrontSerializer(serializers.ModelSerializer):
             "free_cancellation_hours",
             "categories",
         ]
+
+    def get_whatsapp(self, shop: Shop) -> str | None:
+        return to_the_shop(shop, f"Hi {shop.company.name}, I'd like to rent something.")
 
     def get_charges_gst(self, shop: Shop) -> bool:
         return bool(shop.gstin)
@@ -340,6 +356,7 @@ class CustomerRentalSerializer(serializers.ModelSerializer):
     )
     cancellation_fee = serializers.IntegerField(help_text="If they cancelled now, without tax.")
     can_sign = serializers.BooleanField(help_text="There's an agreement to sign before they come.")
+    whatsapp = serializers.SerializerMethodField(help_text="A chat with the shop about this.")
     agreements = SignedSerializer(many=True)
 
     class Meta:
@@ -364,10 +381,14 @@ class CustomerRentalSerializer(serializers.ModelSerializer):
             "upi_link",
             "cancellation_fee",
             "can_sign",
+            "whatsapp",
             "agreements",
             "refunds",
             "invoices",
         ]
+
+    def get_whatsapp(self, rental: Any) -> str | None:
+        return to_the_shop(rental.company_shop, f"Hi, it's about my rental {rental.reference}.")
 
 
 class PaymentStartSerializer(serializers.Serializer):
@@ -411,6 +432,7 @@ class PracticeProofSerializer(serializers.Serializer):
 class ShopSerializer(serializers.ModelSerializer):
     slug = serializers.CharField(source="company.slug", read_only=True)
     can_be_paid = serializers.SerializerMethodField(help_text="A payment provider is connected.")
+    whatsapp = PhoneField(required=False, allow_blank=True)
 
     class Meta:
         model = Shop
@@ -420,6 +442,7 @@ class ShopSerializer(serializers.ModelSerializer):
             "about",
             "address",
             "phone",
+            "whatsapp",
             "opens_at",
             "closes_at",
             "state",
@@ -593,6 +616,9 @@ class RentalRowSerializer(serializers.ModelSerializer):
     summary = serializers.SerializerMethodField(help_text="Such as '2 x Sony FX3, Tripod'.")
     paid = serializers.IntegerField(help_text="Without what went back.")
     owed = serializers.SerializerMethodField(help_text="What's still open.")
+    last_contact = serializers.DateTimeField(
+        allow_null=True, help_text="When someone wrote to them or called them about this."
+    )
 
     class Meta:
         model = Rental
@@ -608,6 +634,7 @@ class RentalRowSerializer(serializers.ModelSerializer):
             "paid",
             "owed",
             "late_fee",
+            "last_contact",
             "created_at",
         ]
 
@@ -619,6 +646,33 @@ class RentalRowSerializer(serializers.ModelSerializer):
             f"{line.quantity} x {line.product.name}" if line.quantity > 1 else line.product.name
             for line in rental.lines.all()
         )
+
+
+class ContactSerializer(serializers.ModelSerializer):
+    by = serializers.CharField(
+        source="by.full_name",
+        default=None,
+        allow_null=True,
+        help_text="Empty if Kitroom wrote an email by itself.",
+    )
+
+    class Meta:
+        model = Contact
+        fields = ["id", "way", "about", "note", "by", "at"]
+
+
+class ContactInput(serializers.Serializer):
+    way = serializers.ChoiceField(choices=[Contact.Way.WHATSAPP, Contact.Way.CALL])
+    about = serializers.CharField(max_length=120)
+    note = serializers.CharField(
+        max_length=500, allow_blank=True, default="", help_text="What they said."
+    )
+
+
+class MessageSerializer(serializers.Serializer):
+    about = serializers.CharField(help_text="For a button.")
+    text = serializers.CharField()
+    whatsapp = serializers.CharField(help_text="Opens WhatsApp with this text.")
 
 
 class BookedItemSerializer(serializers.Serializer):
@@ -635,6 +689,7 @@ class RentalDetailSerializer(RentalRowSerializer):
     payments = PaymentSerializer(many=True)
     invoices = InvoiceSerializer(many=True)
     agreements = SignedSerializer(many=True)
+    contacts = ContactSerializer(many=True)
     needs_id = serializers.BooleanField(
         help_text="Someone has to look at their ID before they get anything."
     )
@@ -670,6 +725,7 @@ class RentalDetailSerializer(RentalRowSerializer):
             "payments",
             "invoices",
             "agreements",
+            "contacts",
             "needs_id",
             "needs_signature",
             "link_token",

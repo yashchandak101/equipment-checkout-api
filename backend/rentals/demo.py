@@ -97,7 +97,7 @@ def open_shop(company: Company, assets: list[Asset], manager: Employee) -> None:
     shop.is_open = True
     shop.about = ABOUT
     shop.address = "14 Vijay Nagar, Indore 452010"
-    shop.phone = "+91 731 555 0100"
+    shop.phone = shop.whatsapp = "+91 731 555 0100"
     shop.legal_name = f"{company.name} LLP"
     shop.gstin = "23AAAAA0000A1Z5"
     shop.upi_id = "northlight@example"

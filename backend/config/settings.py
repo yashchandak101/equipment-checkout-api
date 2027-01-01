@@ -260,6 +260,10 @@ CELERY_BEAT_SCHEDULE = {
         "task": "rentals.tasks.forget_old_ids",
         "schedule": timedelta(hours=6),
     },
+    "tell-who-is-late": {
+        "task": "rentals.tasks.tell_who_is_late",
+        "schedule": timedelta(hours=1),
+    },
     "send-refunds": {
         "task": "money.tasks.send_due_refunds",
         "schedule": timedelta(minutes=1),
@@ -479,6 +483,7 @@ SPECTACULAR_SETTINGS = {
         "MismatchKind": "money.models.Mismatch.Kind",
         "State": "rentals.states.State",
         "IdKind": "rentals.models.IdKind",
+        "ContactWay": "rentals.models.Contact.Way",
         "SearchKind": "search.models.Kind",
         "ZoneKind": "tracking.models.Zone.Kind",
         "AlertKind": "tracking.models.Alert.Kind",

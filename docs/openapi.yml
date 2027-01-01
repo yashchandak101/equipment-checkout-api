@@ -3183,6 +3183,11 @@ paths:
           type: string
           format: date
       - in: query
+        name: late
+        schema:
+          type: boolean
+        description: Only the ones that should have been back by now.
+      - in: query
         name: owes
         schema:
           type: boolean
@@ -3430,6 +3435,35 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: A rule refused this. `code` says which one.
+  /api/v1/rentals/{reference}/contacts/:
+    post:
+      operationId: rentals_contacts_create
+      description: Tells your colleagues that you wrote to them, or what they said
+        on the phone.
+      parameters:
+      - in: path
+        name: reference
+        schema:
+          type: string
+        required: true
+      tags:
+      - rentals
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ContactInputRequest'
+        required: true
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RentalDetail'
+          description: ''
   /api/v1/rentals/{reference}/extend/:
     post:
       operationId: rentals_extend_create
@@ -3533,6 +3567,31 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: A rule refused this. `code` says which one.
+  /api/v1/rentals/{reference}/messages/:
+    get:
+      operationId: rentals_messages_list
+      description: What you could write to them now. The one that fits best comes
+        first.
+      parameters:
+      - in: path
+        name: reference
+        schema:
+          type: string
+        required: true
+      tags:
+      - rentals
+      security:
+      - apiKey: []
+      - token: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Message'
+          description: ''
   /api/v1/rentals/{reference}/payments/:
     post:
       operationId: rentals_payments_create
@@ -5746,6 +5805,71 @@ components:
       - slug
       - timezone
       - uses_assistant
+    Contact:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        way:
+          $ref: '#/components/schemas/ContactWay'
+        about:
+          type: string
+          description: Such as 'Your rental ends tomorrow'.
+          maxLength: 120
+        note:
+          type: string
+          description: What they said.
+          maxLength: 500
+        by:
+          type: string
+          nullable: true
+          description: Empty if Kitroom wrote an email by itself.
+        at:
+          type: string
+          format: date-time
+      required:
+      - about
+      - at
+      - by
+      - id
+      - note
+      - way
+    ContactInputRequest:
+      type: object
+      properties:
+        way:
+          $ref: '#/components/schemas/ContactInputWayEnum'
+        about:
+          type: string
+          minLength: 1
+          maxLength: 120
+        note:
+          type: string
+          default: ''
+          description: What they said.
+          maxLength: 500
+      required:
+      - about
+      - way
+    ContactInputWayEnum:
+      enum:
+      - WHATSAPP
+      - CALL
+      type: string
+      description: |-
+        * `WHATSAPP` - WHATSAPP
+        * `CALL` - CALL
+    ContactWay:
+      enum:
+      - EMAIL
+      - WHATSAPP
+      - CALL
+      type: string
+      description: |-
+        * `EMAIL` - Email
+        * `WHATSAPP` - WhatsApp
+        * `CALL` - Phone call
     Conversation:
       type: object
       properties:
@@ -6144,6 +6268,11 @@ components:
         can_sign:
           type: boolean
           description: There's an agreement to sign before they come.
+        whatsapp:
+          type: string
+          nullable: true
+          readOnly: true
+          description: A chat with the shop about this.
         agreements:
           type: array
           items:
@@ -6187,6 +6316,7 @@ components:
       - to_pay
       - total
       - upi_link
+      - whatsapp
     CustomerRow:
       type: object
       description: Someone who rented before. Their email may be empty, and the phone
@@ -7315,6 +7445,21 @@ components:
       - has_tracking
       - permissions
       - role
+    Message:
+      type: object
+      properties:
+        about:
+          type: string
+          description: For a button.
+        text:
+          type: string
+        whatsapp:
+          type: string
+          description: Opens WhatsApp with this text.
+      required:
+      - about
+      - text
+      - whatsapp
     Mismatch:
       type: object
       properties:
@@ -8407,6 +8552,13 @@ components:
         phone:
           type: string
           maxLength: 20
+        whatsapp:
+          oneOf:
+          - type: string
+            maxLength: 20
+            pattern: ^\+?[ -]*([0-9][ -]*){8,15}$
+          - type: string
+            maxLength: 0
         opens_at:
           type: string
           format: time
@@ -9682,6 +9834,11 @@ components:
           maximum: 9223372036854775807
           minimum: 0
           format: int64
+        last_contact:
+          type: string
+          format: date-time
+          nullable: true
+          description: When someone wrote to them or called them about this.
         created_at:
           type: string
           format: date-time
@@ -9782,6 +9939,10 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Signed'
+        contacts:
+          type: array
+          items:
+            $ref: '#/components/schemas/Contact'
         needs_id:
           type: boolean
           description: Someone has to look at their ID before they get anything.
@@ -9797,6 +9958,7 @@ components:
       - booked_items
       - cgst
       - checkouts
+      - contacts
       - created_at
       - customer
       - customer_name
@@ -9813,6 +9975,7 @@ components:
       - igst
       - invoices
       - is_request
+      - last_contact
       - last_day
       - late_fee
       - lines
@@ -9877,6 +10040,11 @@ components:
           maximum: 9223372036854775807
           minimum: 0
           format: int64
+        last_contact:
+          type: string
+          format: date-time
+          nullable: true
+          description: When someone wrote to them or called them about this.
         created_at:
           type: string
           format: date-time
@@ -9886,6 +10054,7 @@ components:
       - customer_name
       - first_day
       - is_request
+      - last_contact
       - last_day
       - late_fee
       - owed
@@ -10184,6 +10353,13 @@ components:
         phone:
           type: string
           maxLength: 20
+        whatsapp:
+          oneOf:
+          - type: string
+            maxLength: 20
+            pattern: ^\+?[ -]*([0-9][ -]*){8,15}$
+          - type: string
+            maxLength: 0
         opens_at:
           type: string
           format: time
@@ -10256,6 +10432,7 @@ components:
       - state
       - terms
       - upi_id
+      - whatsapp
     ShopCategory:
       type: object
       properties:
@@ -10290,6 +10467,11 @@ components:
         phone:
           type: string
           maxLength: 20
+        whatsapp:
+          type: string
+          nullable: true
+          readOnly: true
+          description: Opens a chat with the shop.
         opens_at:
           type: string
           format: time
@@ -10335,6 +10517,7 @@ components:
       - slug
       - state
       - timezone
+      - whatsapp
     ShopThen:
       type: object
       description: The name and the address are the ones from that day.

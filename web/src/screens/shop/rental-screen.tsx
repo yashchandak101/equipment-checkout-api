@@ -103,6 +103,16 @@ export function RentalScreen({ token, initial, startedAt }: Props) {
               {[shop.address, shop.phone].filter(Boolean).join("\n")}
             </dd>
           </dl>
+          {rental.whatsapp && (
+            <a
+              href={rental.whatsapp}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={cx(buttonClass(), "mt-6")}
+            >
+              Write to them on WhatsApp
+            </a>
+          )}
         </section>
         <section className="flex flex-col gap-6">
           <AmountRows {...rental} />

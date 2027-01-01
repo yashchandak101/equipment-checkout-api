@@ -7,6 +7,7 @@ import { queries, rowsOf } from "@/api/queries";
 import { CustomerDialog } from "@/components/counter/customer-dialog";
 import { IdSection } from "@/components/counter/id-section";
 import { historyOf } from "@/components/counter/who";
+import { PhoneNumber } from "@/components/renting/contact";
 import { StatusTag } from "@/components/renting/status";
 import { useHere, useNow } from "@/components/shell/context";
 import { Button } from "@/components/ui/button";
@@ -47,9 +48,7 @@ export function CustomerScreen({ id }: { id: number }) {
       <div className="grid gap-x-14 gap-y-10 lg:grid-cols-[1fr_1.8fr]">
         <section>
           <address className="flex flex-col gap-1 text-base not-italic">
-            <a href={`tel:${customer.phone}`} className="underline underline-offset-3">
-              {customer.phone}
-            </a>
+            <PhoneNumber number={customer.phone} />
             {customer.email && (
               <a href={`mailto:${customer.email}`} className="underline underline-offset-3">
                 {customer.email}

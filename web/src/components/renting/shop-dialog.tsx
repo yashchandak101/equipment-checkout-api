@@ -48,6 +48,7 @@ function ShopForm({ shop, onClose }: Omit<Props, "open">) {
       legal_name: read("legal_name"),
       gstin: read("gstin").toUpperCase(),
       upi_id: read("upi_id"),
+      whatsapp: read("whatsapp"),
       orders_email: read("orders_email"),
       free_cancellation_hours: Number(read("free_cancellation_hours")),
     });
@@ -136,6 +137,21 @@ function ShopForm({ shop, onClose }: Omit<Props, "open">) {
               maxLength={80}
               autoComplete="off"
               defaultValue={shop.upi_id}
+            />
+          )}
+        </Field>
+        <Field
+          label="WhatsApp number"
+          hint="Customers can write to you from their page."
+          error={problems.whatsapp}
+        >
+          {(control) => (
+            <Input
+              {...control}
+              name="whatsapp"
+              type="tel"
+              autoComplete="off"
+              defaultValue={shop.whatsapp}
             />
           )}
         </Field>

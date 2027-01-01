@@ -166,6 +166,16 @@ export function queriesFor(client: Client<paths>) {
             }),
           ),
       }),
+    messages: (reference: string) =>
+      queryOptions({
+        queryKey: ["rentals", "messages", reference],
+        queryFn: () =>
+          unwrap(
+            client.GET("/api/v1/rentals/{reference}/messages/", {
+              params: { path: { reference } },
+            }),
+          ),
+      }),
     customers: (query: Filters<"customers_list">) =>
       pages(["customers", "list", query], (cursor) =>
         unwrap(client.GET("/api/v1/customers/", { params: { query: { ...query, cursor } } })),

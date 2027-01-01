@@ -39,6 +39,12 @@ class Shop(CompanyOwned):
     about = models.TextField(blank=True, max_length=2000)
     address = models.TextField(blank=True, max_length=500, help_text="Where to pick items up.")
     phone = models.CharField(max_length=20, blank=True)
+    whatsapp = models.CharField(
+        max_length=20,
+        blank=True,
+        db_default="",
+        help_text="Customers can write to you there, from their page and from the shop.",
+    )
     opens_at = models.TimeField(default=time(10))
     closes_at = models.TimeField(default=time(19))
     state = models.CharField(max_length=2, choices=State.choices, default=State.MADHYA_PRADESH)
@@ -209,6 +215,10 @@ class RentalQuerySet(models.QuerySet["Rental"]):
         paid = paid.annotate(total=PAID_IN_TOTAL)
         return self.annotate(paid_so_far=Coalesce(Subquery(paid.values("total")), 0))
 
+    def with_last_contact(self) -> RentalQuerySet:
+        newest = Contact.objects.filter(rental=OuterRef("pk")).order_by("-id").values("at")
+        return self.annotate(last_contact=Subquery(newest[:1]))
+
     def with_open_bills(self) -> RentalQuerySet:
         """Who still has to pay something. It's the same sum as `Rental.owed`."""
         status = Rental.Status
@@ -280,6 +290,7 @@ class Rental(CompanyOwned):
         default=False, db_default=False, help_text="Nobody can pay online, so the shop says yes."
     )
     reminded_at = models.DateTimeField(null=True, editable=False)
+    told_late_at = models.DateTimeField(null=True, editable=False)
     created_at = models.DateTimeField(default=timezone.now, editable=False)
     # Empty if the customer did it online.
     made_by = models.ForeignKey(
@@ -395,6 +406,33 @@ class RentalLine(CompanyOwned):
 
     def __str__(self) -> str:
         return f"{self.quantity} x {self.product}"
+
+
+class Contact(CompanyOwned):
+    """Someone wrote to a customer or called them. So colleagues don't do it a second time."""
+
+    class Way(models.TextChoices):
+        EMAIL = "EMAIL", "Email"
+        WHATSAPP = "WHATSAPP", "WhatsApp"
+        CALL = "CALL", "Phone call"
+
+    rental = models.ForeignKey(
+        Rental, on_delete=models.CASCADE, related_name="contacts", db_constraint=False
+    )
+    way = models.CharField(max_length=10, choices=Way.choices)
+    about = models.CharField(max_length=120, help_text="Such as 'Your rental ends tomorrow'.")
+    note = models.CharField(max_length=500, blank=True, help_text="What they said.")
+    # Empty if Kitroom wrote an email by itself.
+    by = models.ForeignKey(
+        "core.Employee", on_delete=models.PROTECT, null=True, related_name="+", db_constraint=False
+    )
+    at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-id"]
+
+    def __str__(self) -> str:
+        return f"{self.get_way_display()} about {self.rental}"
 
 
 class Agreement(CompanyOwned):
