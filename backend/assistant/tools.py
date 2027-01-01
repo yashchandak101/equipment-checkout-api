@@ -9,16 +9,24 @@ something. The assistant can only prepare those, and a person decides.
 
 import json
 import logging
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime, time, timedelta
 from functools import cached_property
 from typing import Annotated, Any
 from zoneinfo import ZoneInfo
 
 from django.db import transaction
 from django.utils import timezone
-from pydantic import BaseModel, BeforeValidator, ConfigDict, ValidationError
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    ValidationError,
+    ValidationInfo,
+    WithJsonSchema,
+)
 
 from common.errors import DomainError
 from common.tracing import tracer
@@ -39,18 +47,46 @@ class Input(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
 
-def _on_a_day(hour: int) -> BeforeValidator:
-    """Someone who says "Friday" doesn't mean midnight."""
-
-    def add_hour(value: object) -> object:
-        is_a_day = isinstance(value, str) and len(value) == len("2027-01-31")
-        return f"{value}T{hour:02}:00" if is_a_day else value
-
-    return BeforeValidator(add_hour)
+WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
+AHEAD = {"today": 0, "tomorrow": 1, "day after tomorrow": 2}
+A_DAY = re.compile(
+    rf"(?:on |this |next )?(?P<day>{'|'.join([*WEEKDAYS, *AHEAD])}|\d{{4}}-\d\d-\d\d)"
+    r"(?:,? (?:at )?(?P<hour>\d{1,2})(?::(?P<minute>\d\d))? ?(?P<half>am|pm)?)?"
+)
 
 
-type Start = Annotated[datetime, _on_a_day(9)]
-type End = Annotated[datetime, _on_a_day(18)]
+def _in_words(hour: int) -> BeforeValidator:
+    """ "friday" or "tomorrow 14:00". Models are good at copying, and bad at calendars."""
+
+    def read(value: object, info: ValidationInfo) -> object:
+        found = A_DAY.fullmatch(value.strip().lower()) if isinstance(value, str) else None
+        if not found:
+            return value
+        today: date = (info.context or {}).get("today") or timezone.localdate()
+        start = info.data.get("start")
+        day = day_called(found["day"], today, start.date() if start else today)
+        hours = int(found["hour"] or hour)
+        if found["half"]:
+            hours = hours % 12 + (12 if found["half"] == "pm" else 0)
+        return datetime.combine(day, time(hours, int(found["minute"] or 0)))
+
+    return BeforeValidator(read)
+
+
+def day_called(name: str, today: date, start: date) -> date:
+    """The next one with that name. And "Wednesday to Thursday" never ends before it starts."""
+    if name in AHEAD:
+        return today + timedelta(days=AHEAD[name])
+    if name not in WEEKDAYS:
+        return date.fromisoformat(name)
+    day = today + timedelta(days=(WEEKDAYS.index(name) - today.weekday() - 1) % 7 + 1)
+    return day if day >= start else day + timedelta(days=7)
+
+
+# Someone who only says a day doesn't mean midnight.
+A_TEXT = WithJsonSchema({"type": "string"})
+Start = Annotated[datetime, _in_words(9), A_TEXT]
+End = Annotated[datetime, _in_words(18), A_TEXT]
 
 
 @dataclass
@@ -179,13 +215,16 @@ def prepare(access: Access, name: str, arguments: Any) -> tuple[Tool[Any], Any]:
     tool = next((tool for tool in tools_for(access) if tool.name == name), None)
     if tool is None:
         raise CannotUse(f"There's no tool called {name}.")
+    zone = ZoneInfo(access.person.company.timezone)
     try:
-        return tool, tool.input.model_validate(arguments)
+        return tool, tool.input.model_validate(
+            arguments, context={"today": timezone.localdate(timezone=zone)}
+        )
     except ValidationError as error:
-        raise CannotUse(_in_words(error)) from error
+        raise CannotUse(_explain(error)) from error
 
 
-def _in_words(error: ValidationError) -> str:
+def _explain(error: ValidationError) -> str:
     problems = [
         f"{'.'.join(str(part) for part in one['loc']) or 'input'}: {one['msg']}"
         for one in error.errors()[:5]

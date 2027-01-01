@@ -2,7 +2,7 @@
 
 import json
 import re
-from datetime import timedelta
+from datetime import date, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -11,7 +11,7 @@ from django.utils import timezone
 from assistant import answering, services, tasks
 from assistant.models import Conversation, Proposal, Turn
 from assistant.providers import anthropic, openai
-from assistant.tools import TOOLS, Work, prepare, rehearse, tools_for, use
+from assistant.tools import TOOLS, CannotUse, Work, prepare, rehearse, tools_for, use
 from common import storage
 from companies.access import access_for
 from companies.models import Company
@@ -70,7 +70,10 @@ def press(person, turn, button="accept"):
 def run(person, name, /, **arguments):
     """One tool, as the model would use it."""
     work = Work(access_for(person))
-    outcome = use(work, *prepare(work.access, name, arguments))
+    try:
+        outcome = use(work, *prepare(work.access, name, arguments))
+    except CannotUse as problem:
+        return str(problem)
     try:
         return json.loads(outcome.text)
     except ValueError:
@@ -240,6 +243,30 @@ class TestTheTools:
         assert free(3, 3) == {"CAM-001"}
         assert free(6, 7) == {"CAM-001", taken.asset_tag, booked.asset_tag}
 
+    @pytest.mark.parametrize(
+        ("start", "end", "expected"),
+        [
+            ("friday", "friday", ("2027-01-08T09:00", "2027-01-08T18:00")),
+            ("tomorrow 14:00", "tomorrow, 5 pm", ("2027-01-07T14:00", "2027-01-07T17:00")),
+            # It's a Wednesday, so this starts in a week, and doesn't end tomorrow.
+            ("Wednesday", "Thursday", ("2027-01-13T09:00", "2027-01-14T18:00")),
+            ("next monday at 12 am", "tuesday 8", ("2027-01-11T00:00", "2027-01-12T08:00")),
+            ("2027-02-01", "2027-02-02 12:30", ("2027-02-01T09:00", "2027-02-02T12:30")),
+            ("2027-02-01T10:15", "2027-02-01T11:00", ("2027-02-01T10:15", "2027-02-01T11:00")),
+        ],
+    )
+    def test_days_as_people_say_them(self, start, end, expected):
+        """Models are good at copying, and bad at calendars."""
+        wednesday = {"today": date(2027, 1, 6)}
+        given = {"tag": "CAM-001", "start": start, "end": end}
+        values = TOOLS["book_item"].input.model_validate(given, context=wednesday)
+        assert (f"{values.start:%FT%R}", f"{values.end:%FT%R}") == expected
+
+    def test_a_day_that_does_not_exist(self, camera):
+        refusal = run(make_member(), "book_item", tag="FX3", start="someday", end="2027-02-31")
+        assert "start: Input should be a valid datetime" in refusal
+        assert "end: " in refusal
+
     def test_a_day_without_a_time(self, camera):
         """Nobody means midnight."""
         day = in_days(3).date()
@@ -346,7 +373,9 @@ class TestWithAModel:
         assert json.loads(call["function"]["arguments"]) == {"words": "FX3"}
         result = second["messages"][-1]
         assert (result["role"], result["tool_call_id"]) == ("tool", "call_1")
-        assert json.loads(result["content"])["items"][0]["status"] == "free"
+        found, what_next = result["content"].split("\n")
+        assert json.loads(found)["items"][0]["status"] == "free"
+        assert what_next.startswith("If they want to take, return, book or cancel something")
         saved = Turn.objects.get()
         assert (saved.model, saved.tokens_in, saved.tokens_out) == ("small", 150, 15)
 

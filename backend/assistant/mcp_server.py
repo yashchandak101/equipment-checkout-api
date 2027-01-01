@@ -36,8 +36,9 @@ logger = logging.getLogger(__name__)
 PER_MINUTE = 120
 INSTRUCTIONS = """\
 Kitroom knows a company's equipment: what there is, who has it, when it's free, and how it works. \
-People use names for items, and the tools need tags, so start with find_items. Times without a \
-time zone are in the time zone of the company. You act as the person who made the API key."""
+Every item has a tag, and its name works too if there's only one. Days can be written as people \
+say them, such as "friday 14:00". Times are in the time zone of the company. You act as the person \
+who made the API key."""
 
 
 def in_a_thread[**P, R](work: Callable[P, R]) -> Callable[P, Awaitable[R]]:

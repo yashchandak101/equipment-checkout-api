@@ -1,7 +1,7 @@
 """Measuring the assistant. The questions themselves are in assistant/evaluation.py."""
 
 import re
-from datetime import timedelta
+from datetime import date, timedelta
 from io import StringIO
 
 import pytest
@@ -9,7 +9,7 @@ from django.core.management import CommandError, call_command
 from django.utils import timezone
 
 from assistant.evaluation.cases import read_cases
-from assistant.evaluation.scene import ZONE
+from assistant.evaluation.scene import ZONE, Scene
 from companies.models import Company
 from companies.tenancy import for_all_companies
 
@@ -77,6 +77,15 @@ def test_a_day_is_right_at_any_hour(settings):
     ) as (address, _):
         settings.LLM_URL, settings.LLM_MODEL = address, "a-model"
         assert "WRONG" not in evaluate(only="Book a drone for Friday")
+
+
+@pytest.mark.parametrize("weekday", range(7))
+def test_wednesday_to_thursday_is_two_days_on_any_day(weekday):
+    monday = date(2027, 1, 4)
+    scene = Scene(Company(), {}, monday + timedelta(days=weekday))
+    start = scene.day("wednesday")
+    assert scene.day("thursday", after=start) - start == timedelta(days=1)
+    assert timedelta(0) < start - scene.today <= timedelta(days=7)
 
 
 def test_it_fails_if_too_much_is_wrong():

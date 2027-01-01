@@ -181,9 +181,10 @@ class Answering:
             arguments=values.model_dump(mode="json"),
             defaults={"summary": summary},
         )
-        name = self.work.access.person.full_name
+        # Small models repeat what they read, so this is something that they can repeat.
         return Outcome(
-            f"Ready, but not done yet: {summary}. {name} has to press the button below your answer."
+            f"Nothing has changed yet. There's a button now: {summary}.\nTell them this, in their"
+            " language: It's ready. Press the button if that's what you want."
         )
 
 

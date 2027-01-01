@@ -8,6 +8,7 @@ it, and is exactly the right change prepared, or none at all.
 import re
 import tomllib
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -75,14 +76,16 @@ def problems_with_change(
     if len(proposals) != 1:
         return [f"prepared {len(proposals)} changes"]
     given = {"tool": proposals[0].tool} | proposals[0].arguments
+    # On a Wednesday, "Wednesday to Thursday" starts in a week, and doesn't end tomorrow.
+    start = scene.day(wanted["start"].split()[0]) if "start" in wanted else None
     return [
         f"{name} is {given.get(name)}"
         for name, value in wanted.items()
-        if not fits(name, value, given.get(name), scene)
+        if not fits(name, value, given.get(name), scene, start)
     ]
 
 
-def fits(name: str, wanted: Any, given: Any, scene: Scene) -> bool:
+def fits(name: str, wanted: Any, given: Any, scene: Scene, after: date | None) -> bool:
     match name:
         case "booking_id":
             return bool(given == scene.their_booking)
@@ -91,7 +94,7 @@ def fits(name: str, wanted: Any, given: Any, scene: Scene) -> bool:
         case "start" | "end" | "until":
             # Any time on that day is fine, if there's no time in the question.
             day, _, hour = wanted.partition(" ")
-            return str(given).startswith(f"{scene.day(day)}T{hour}")
+            return str(given).startswith(f"{scene.day(day, after)}T{hour}")
         case "tag" | "tool":
             return bool(re.fullmatch(wanted, str(given)))
     return bool(given == wanted)

@@ -19,8 +19,9 @@ permissions:
 jobs:
   answers:
     name: Answers from ${{ matrix.model }}
-    # One that's nearly done isn't thrown away. The next one waits for it.
-    concurrency: ${{ github.workflow }}-${{ matrix.model }}-${{ github.ref }}
+    concurrency:
+      group: ${{ github.workflow }}-${{ matrix.model }}-${{ github.ref }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 120
     strategy:

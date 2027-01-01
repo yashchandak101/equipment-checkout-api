@@ -62,13 +62,14 @@ class Scene:
     today: date
     their_booking: int = 0
 
-    def day(self, name: str) -> date:
-        """ "friday" is the next one. "+2" is the day after tomorrow."""
+    def day(self, name: str, after: date | None = None) -> date:
+        """The next "friday", or "+2" for the day after tomorrow. Never before `after`."""
         if name[0] in "+-":
             return self.today + timedelta(days=int(name))
         wanted = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
         ahead = (wanted.index(name) - self.today.weekday() - 1) % 7 + 1
-        return self.today + timedelta(days=ahead)
+        found = self.today + timedelta(days=ahead)
+        return found if after is None or found >= after else found + timedelta(days=7)
 
     def at(self, name: str, hour: int) -> datetime:
         return datetime.combine(self.day(name), time(hour), ZONE)
