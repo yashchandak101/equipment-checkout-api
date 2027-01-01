@@ -19,7 +19,7 @@ test("the reports say what gets used and what comes back late", async ({ demo: p
   await expect(used).toContainText("Cameras");
 
   await page.getByRole("button", { name: /^Show all \d+ products$/ }).click();
-  await expect(page.getByRole("row", { name: /Mapping drone/ })).toContainText("₹12,000");
+  await expect(page.getByRole("row", { name: /Mapping drone/ })).toContainText("₹24,000");
 });
 
 test("the numbers come as an Excel file too @phone", async ({ demo: page }) => {

@@ -56,7 +56,7 @@ test("an answer has no barriers @phone", async ({ demo: page }) => {
 
 test("a shop has no barriers for its customers @phone", async ({ demo: page }) => {
   await page.goto("/rentals");
-  await page.locator("tbody a").first().click();
+  await page.getByRole("link", { name: "Ananya Bose" }).click();
   const rental = page.getByRole("link", { name: "See what the customer sees" });
   const invoice = page.getByRole("link", { name: /^Invoice/ });
   const paths = [await rental.getAttribute("href"), await invoice.getAttribute("href")];

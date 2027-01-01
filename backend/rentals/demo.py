@@ -105,9 +105,9 @@ class Visit(NamedTuple):
 VISITS = [
     Visit("DRO-004", "Meher Shah", first=-83, days=2, back=-82),
     Visit("CAM-008", "Dev Malhotra", first=-71, days=7, back=-65),
-    Visit("LIG-007", "Zoya Khan", first=-58, days=3, back=-56),
-    Visit("DRO-004", "Kavya Menon", first=-45, days=3, back=-42),
-    Visit("CAM-008", "Rahul Verma", first=-38, days=3, back=-36, damage=1200),
+    Visit("LIG-007", "Tara Pillai", first=-58, days=3, back=-56),
+    Visit("DRO-004", "Nandini Rao", first=-45, days=3, back=-42),
+    Visit("CAM-008", "Vikram Desai", first=-38, days=3, back=-36, damage=1200),
     Visit("AUD-007", "Ira Joshi", first=-29, days=4, back=-26),
     Visit("LEN-007", "Dev Malhotra", first=-17, days=7, back=-11),
     Visit("DRO-004", "Meher Shah", first=-12, days=2, back=-11),
